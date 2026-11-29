@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.27",
-      buildNumber: 28,
+      version: "1.0.28",
+      buildNumber: 29,
       forceUpdate: false,
-      releaseNotes: "• Print Layouts: Redesigned GC (A5 Landscape), GDM (true multi-page), and CEWB (Form GST EWB-02) in 100% monochrome black minimal-ink style\n• Fixed GC copy labels, GDM multi-page overflow, and CEWB column widths for 12–15 digit EWBs"
+      releaseNotes: "• GC Print Layout: Print-shop-grade A5 Landscape monochrome Goods Consignment Note with Times Bold header, full-height table grids, ruled goods columns, fixed-height freight breakdown & full-width signature bar\n• Fixed PDF font glyph compatibility (pure ASCII separators)"
     },
     android: {
       version: "1.0.8",
