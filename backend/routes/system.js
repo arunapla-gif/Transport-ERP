@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.26",
-      buildNumber: 27,
+      version: "1.0.27",
+      buildNumber: 28,
       forceUpdate: false,
-      releaseNotes: "• System Boot: Added 6-hour cached non-blocking WhiteBooks EWB Gateway check\n• E-Way Bill: Future-proofed all local validators & QR scanners for 12–15 digit EWBs (Jan 2027 ready)"
+      releaseNotes: "• Print Layouts: Redesigned GC (A5 Landscape), GDM (true multi-page), and CEWB (Form GST EWB-02) in 100% monochrome black minimal-ink style\n• Fixed GC copy labels, GDM multi-page overflow, and CEWB column widths for 12–15 digit EWBs"
     },
     android: {
       version: "1.0.8",

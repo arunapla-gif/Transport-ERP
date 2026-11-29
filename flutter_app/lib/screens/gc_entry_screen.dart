@@ -869,7 +869,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               icon: const Icon(Icons.print_rounded, size: 16),
               label: const Text('Print GC'),
               onPressed: () async {
-                final pdfBytes = await PdfService.generateGcPdf([createdGc], ['CONSIGNOR', 'CONSIGNEE', 'DRIVER']);
+                final pdfBytes = await PdfService.generateGcPdf([createdGc], ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY']);
                 await Printing.layoutPdf(onLayout: (_) async => pdfBytes, name: '${createdGc.gcNumber}.pdf');
               },
             ),
