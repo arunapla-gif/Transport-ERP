@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.29",
-      buildNumber: 30,
+      version: "1.0.30",
+      buildNumber: 31,
       forceUpdate: false,
-      releaseNotes: "• CEWB PDF: Converted to true MultiPage so 10+ GC manifests never overflow or crash\n• GDM Order: Preserves exact GC entry order in GDM saves & prints, and fixed S.NO column wrap\n• A5 GC Print: Long party names wrap cleanly to 2 lines without clipping"
+      releaseNotes: "• GC Entry Godown: Header Default + Row Override dropdowns linked to Godown Master (supports both single-godown & split-godown GCs)\n• GC Register: Added Godown Bay filter chips, 'In Godown Only (Unloaded)' toggle, and per-GC Godown badges\n• Backend: Added row-level ?groupBy=godown support to /api/godown-stock"
     },
     android: {
       version: "1.0.8",

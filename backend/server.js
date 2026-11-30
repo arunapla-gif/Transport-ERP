@@ -2533,10 +2533,53 @@ app.get('/api/godown-stock', async (req, res) => {
     const pendingGcs = await prisma.gC.findMany({
       where: { gdmId: null },
       include: {
+        consignor: true,
         consignee: true,
         goods: true
-      }
+      },
+      orderBy: { date: 'desc' }
     });
+
+    // Optional bay-wise stock view: ?groupBy=godown (reads row-level GCItem.godown first)
+    if (req.query.groupBy === 'godown') {
+      const bayMap = {};
+      pendingGcs.forEach(gc => {
+        const items = (gc.goods && gc.goods.length > 0)
+          ? gc.goods
+          : [{ articleCount: 0, weight: 0, godown: gc.godown, units: '', description: '' }];
+        items.forEach(item => {
+          const bay = ((item.godown || gc.godown || 'Unassigned') + '').trim() || 'Unassigned';
+          if (!bayMap[bay]) {
+            bayMap[bay] = {
+              godown: bay,
+              totalGCs: 0,
+              totalArticles: 0,
+              totalWeight: 0,
+              _gcSet: new Set(),
+              items: []
+            };
+          }
+          bayMap[bay]._gcSet.add(gc.gcNumber);
+          bayMap[bay].totalGCs = bayMap[bay]._gcSet.size;
+          bayMap[bay].totalArticles += (item.articleCount || 0);
+          bayMap[bay].totalWeight += (item.weight || 0);
+          bayMap[bay].items.push({
+            gcId: gc.id,
+            gcNumber: gc.gcNumber,
+            date: gc.date,
+            consignorName: gc.consignor?.name || '-',
+            consigneeName: gc.consignee?.name || '-',
+            destination: gc.consignee?.city || '-',
+            articles: item.articleCount || 0,
+            units: item.units || '',
+            description: item.description || '',
+            weight: item.weight || 0
+          });
+        });
+      });
+      const result = Object.values(bayMap).map(({ _gcSet, ...rest }) => rest);
+      return res.json(result);
+    }
     
     // Group by Consignee
     const stockMap = {};

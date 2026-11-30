@@ -75,6 +75,7 @@ class Gc {
   final String? status;
   final int? gdmId;
   final String? privateMark;
+  final String? godown;
   final List<GcItem> goods;
 
   Gc({
@@ -102,8 +103,26 @@ class Gc {
     this.status,
     this.gdmId,
     this.privateMark,
+    this.godown,
     this.goods = const [],
   });
+
+  /// Returns all distinct godown names where this GC's goods are stored
+  /// (reads row-level GCItem.godown first, falling back to header GC.godown).
+  Set<String> get godownNames {
+    final Set<String> names = {};
+    for (final item in goods) {
+      final g = (item.godown ?? '').trim();
+      if (g.isNotEmpty) names.add(g);
+    }
+    if (names.isEmpty && (godown ?? '').trim().isNotEmpty) {
+      for (final part in godown!.split(',')) {
+        final p = part.trim();
+        if (p.isNotEmpty) names.add(p);
+      }
+    }
+    return names;
+  }
 
   factory Gc.fromJson(Map<String, dynamic> json) {
     List<GcItem> items = [];
@@ -153,6 +172,7 @@ class Gc {
       status: json['status']?.toString(),
       gdmId: json['gdmId'] != null ? int.tryParse(json['gdmId'].toString()) : null,
       privateMark: json['privateMark']?.toString(),
+      godown: json['godown']?.toString(),
       goods: items,
     );
   }

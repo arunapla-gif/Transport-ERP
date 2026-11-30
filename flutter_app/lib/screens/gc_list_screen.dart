@@ -15,11 +15,29 @@ class _GcListScreenState extends State<GcListScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   String _selectedFilter = 'ALL';
+  String _selectedGodown = 'ALL';
+  bool _onlyInGodown = false;
+  List<String> _godownOptions = [];
 
   @override
   void initState() {
     super.initState();
     _loadGcs();
+    _loadGodowns();
+  }
+
+  Future<void> _loadGodowns() async {
+    try {
+      final list = await ApiService.getGodowns();
+      if (!mounted) return;
+      setState(() {
+        _godownOptions = list
+            .map((g) => (g['name'] ?? '').toString().trim())
+            .where((n) => n.isNotEmpty)
+            .toSet()
+            .toList();
+      });
+    } catch (_) {}
   }
 
   @override
@@ -522,6 +540,64 @@ class _GcListScreenState extends State<GcListScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Text('Filter Godown:', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF64748B), letterSpacing: 0.5)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ...['ALL', ..._godownOptions].map((g) {
+                            final isSelected = _selectedGodown == g;
+                            return ChoiceChip(
+                              label: Text(
+                                g == 'ALL' ? 'All Godowns' : g,
+                                style: TextStyle(
+                                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                  fontSize: 12,
+                                  color: isSelected ? Colors.white : const Color(0xFF0F766E),
+                                ),
+                              ),
+                              selected: isSelected,
+                              selectedColor: const Color(0xFF0D9488),
+                              backgroundColor: const Color(0xFFF0FDFA),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: BorderSide(color: isSelected ? const Color(0xFF0D9488) : const Color(0xFFCCFBF1)),
+                              ),
+                              onSelected: (selected) {
+                                if (selected) setState(() => _selectedGodown = g);
+                              },
+                            );
+                          }),
+                          FilterChip(
+                            label: Text(
+                              'In Godown Only (Unloaded)',
+                              style: TextStyle(
+                                fontWeight: _onlyInGodown ? FontWeight.w800 : FontWeight.w600,
+                                fontSize: 12,
+                                color: _onlyInGodown ? Colors.white : const Color(0xFF9A3412),
+                              ),
+                            ),
+                            selected: _onlyInGodown,
+                            selectedColor: const Color(0xFFEA580C),
+                            backgroundColor: const Color(0xFFFFF7ED),
+                            checkmarkColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              side: BorderSide(color: _onlyInGodown ? const Color(0xFFEA580C) : const Color(0xFFFED7AA)),
+                            ),
+                            onSelected: (v) => setState(() => _onlyInGodown = v),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -565,8 +641,19 @@ class _GcListScreenState extends State<GcListScreen> {
                 }
 
                 final filteredList = snapshot.data!.where((gc) {
-                  if (_selectedFilter == 'ALL') return true;
-                  return gc.paymentType.toUpperCase() == _selectedFilter;
+                  if (_selectedFilter != 'ALL' && gc.paymentType.toUpperCase() != _selectedFilter) {
+                    return false;
+                  }
+                  if (_onlyInGodown && gc.gdmId != null) {
+                    return false;
+                  }
+                  if (_selectedGodown != 'ALL') {
+                    final bays = gc.godownNames.map((e) => e.toLowerCase()).toSet();
+                    if (!bays.contains(_selectedGodown.toLowerCase())) {
+                      return false;
+                    }
+                  }
+                  return true;
                 }).toList();
 
                 if (filteredList.isEmpty) {
@@ -650,17 +737,43 @@ class _GcListScreenState extends State<GcListScreen> {
                                         ),
                                       ],
                                     ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: paymentColor.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: paymentColor.withValues(alpha: 0.3)),
-                                      ),
-                                      child: Text(
-                                        item.paymentType.replaceAll('_', ' '),
-                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: paymentColor),
-                                      ),
+                                    Row(
+                                      children: [
+                                        if (item.godownNames.isNotEmpty) ...[
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF0FDFA),
+                                              borderRadius: BorderRadius.circular(20),
+                                              border: Border.all(color: const Color(0xFF99F6E4)),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(Icons.warehouse_rounded, size: 12, color: Color(0xFF0F766E)),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  item.godownNames.join(', '),
+                                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F766E)),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: paymentColor.withValues(alpha: 0.1),
+                                            borderRadius: BorderRadius.circular(20),
+                                            border: Border.all(color: paymentColor.withValues(alpha: 0.3)),
+                                          ),
+                                          child: Text(
+                                            item.paymentType.replaceAll('_', ' '),
+                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: paymentColor),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),

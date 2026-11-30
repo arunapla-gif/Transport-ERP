@@ -144,6 +144,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   List<Consignor> _consignors = [];
   List<Consignee> _consignees = [];
+  List<String> _godownNames = [];
+  String _defaultGodown = '';
 
   bool _isLoadingMasters = true;
   bool _isSubmitting = false;
@@ -238,6 +240,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
       // Goods
       final goods = gc['goods'] as List<dynamic>?;
+      final headerGodown = (gc['godown'] ?? '').toString().trim();
+      if (headerGodown.isNotEmpty && !headerGodown.contains(',')) {
+        _defaultGodown = headerGodown;
+      }
       if (goods != null && goods.isNotEmpty) {
         for (final r in _itemRows) {
           r.dispose();
@@ -259,7 +265,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           row.unitCategory = cat;
           row.units = rawUnit;
           row.hsnController.text = item['hsn'] ?? '';
-          row.godownController.text = item['godown'] ?? '';
+          row.godownController.text = (item['godown'] ?? '').toString().trim().isNotEmpty
+              ? item['godown'].toString().trim()
+              : _defaultGodown;
           row.descriptionController.text = item['description'] ?? '';
           _itemRows.add(row);
         }
@@ -394,6 +402,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         ApiService.getConsignors(),
         ApiService.getConsignees(),
         ApiService.getUnits(),
+        ApiService.getGodowns().catchError((_) => <dynamic>[]),
       ]);
 
       if (mounted) {
@@ -407,6 +416,20 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               hierarchy.putIfAbsent(u.category, () => []).add(u);
             }
             _unitHierarchy = hierarchy;
+          }
+          final godownsRaw = results[3];
+          _godownNames = godownsRaw
+              .map((g) => (g['name'] ?? '').toString().trim())
+              .where((name) => name.isNotEmpty)
+              .toSet()
+              .toList();
+          if (_defaultGodown.isEmpty && _godownNames.isNotEmpty) {
+            _defaultGodown = _godownNames.first;
+            for (final row in _itemRows) {
+              if (row.godownController.text.trim().isEmpty) {
+                row.godownController.text = _defaultGodown;
+              }
+            }
           }
           _isLoadingMasters = false;
         });
@@ -432,7 +455,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     row.unitCategory = defaultCategory;
     row.units = defaultUnits?.description ?? 'Cases of Fireworks';
     row.hsnController.text = defaultUnits?.hsn ?? '3604';
-    row.godownController.text = '';
+    row.godownController.text = _defaultGodown;
     row.descriptionController.text = defaultUnits?.goodsDesc ?? 'Fireworks';
     return row;
   }
@@ -785,6 +808,15 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         }
       }
 
+      final distinctGodowns = goods
+          .map((g) => (g['godown'] ?? '').toString().trim())
+          .where((g) => g.isNotEmpty)
+          .toSet()
+          .toList();
+      final headerGodownSummary = distinctGodowns.isNotEmpty
+          ? distinctGodowns.join(', ')
+          : (_defaultGodown.trim().isNotEmpty ? _defaultGodown.trim() : null);
+
       final payload = {
         'gcNumber': fullGc,
         'financialYear': _financialYear,
@@ -810,7 +842,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
             ? (_fetchedEwbDetails!['ewayBillNo'] ?? _fetchedEwbDetails!['ewbNo'])?.toString()
             : (_ewbNumberController.text.isNotEmpty ? _ewbNumberController.text : null),
         'ewbRawData': _fetchedEwbDetails?['rawData'],
-        'godown': goods.isNotEmpty ? goods.first['godown'] : null,
+        'godown': headerGodownSummary,
         'branch': ApiService.activeBranch,
         'goods': goods,
       };
@@ -1704,6 +1736,48 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       onChanged: (v) => setState(() => _type = v!),
                                     ),
                                   ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Builder(
+                                      builder: (_) {
+                                        final headerOptions = <String>[
+                                          '',
+                                          ..._godownNames,
+                                          if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
+                                        ];
+                                        return DropdownButtonFormField<String>(
+                                          isExpanded: true,
+                                          value: headerOptions.contains(_defaultGodown) ? _defaultGodown : '',
+                                          decoration: const InputDecoration(
+                                            labelText: 'Godown (Default)',
+                                            border: OutlineInputBorder(),
+                                          ),
+                                          items: headerOptions
+                                              .map((g) => DropdownMenuItem(
+                                                    value: g,
+                                                    child: Text(
+                                                      g.isEmpty ? 'None' : g,
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  ))
+                                              .toList(),
+                                          onChanged: (v) {
+                                            final next = v ?? '';
+                                            final prev = _defaultGodown;
+                                            setState(() {
+                                              _defaultGodown = next;
+                                              for (final row in _itemRows) {
+                                                final cur = row.godownController.text.trim();
+                                                if (cur.isEmpty || cur == prev) {
+                                                  row.godownController.text = next;
+                                                }
+                                              }
+                                            });
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],
@@ -2233,7 +2307,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     SizedBox(width: 8),
                                     Expanded(flex: 1, child: Text('HSN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 8),
-                                    Expanded(flex: 1, child: Text('GODOWN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                    Expanded(flex: 2, child: Text('GODOWN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 8),
                                     Expanded(flex: 4, child: Text('DESCRIPTION OF GOODS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 72),
@@ -2330,10 +2404,39 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
-                                        flex: 1,
-                                        child: TextFormField(
-                                          controller: row.godownController,
-                                          decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
+                                        flex: 2,
+                                        child: Builder(
+                                          builder: (_) {
+                                            final rowVal = row.godownController.text.trim();
+                                            final rowOptions = <String>[
+                                              '',
+                                              ..._godownNames,
+                                              if (rowVal.isNotEmpty && !_godownNames.contains(rowVal)) rowVal,
+                                            ];
+                                            return DropdownButtonFormField<String>(
+                                              isExpanded: true,
+                                              value: rowOptions.contains(rowVal) ? rowVal : '',
+                                              decoration: const InputDecoration(
+                                                border: OutlineInputBorder(),
+                                                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                              ),
+                                              items: rowOptions
+                                                  .map((g) => DropdownMenuItem(
+                                                        value: g,
+                                                        child: Text(
+                                                          g.isEmpty ? '-' : g,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(fontSize: 12),
+                                                        ),
+                                                      ))
+                                                  .toList(),
+                                              onChanged: (val) {
+                                                setState(() {
+                                                  row.godownController.text = val ?? '';
+                                                });
+                                              },
+                                            );
+                                          },
                                         ),
                                       ),
                                       const SizedBox(width: 8),
