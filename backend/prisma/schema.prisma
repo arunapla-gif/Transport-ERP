@@ -183,6 +183,7 @@ model GC {
   paidToTransport Float?   @default(0)
 
   gdmId          Int?
+  gdmOrder       Int?
   gdm            GDM?      @relation(fields: [gdmId], references: [id])
   
   trackingLogs   GcTrackingLog[]

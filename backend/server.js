@@ -1105,6 +1105,7 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
         include: {
           vehicle: true,
           gcs: {
+            orderBy: [{ gdmOrder: 'asc' }, { id: 'asc' }],
             include: {
               consignor: true,
               consignee: true,
@@ -1123,6 +1124,7 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
       include: {
         vehicle: true,
         gcs: {
+          orderBy: [{ gdmOrder: 'asc' }, { id: 'asc' }],
           include: {
             consignor: true,
             consignee: true,
@@ -1138,6 +1140,7 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
         include: {
           vehicle: true,
           gcs: {
+            orderBy: [{ gdmOrder: 'asc' }, { id: 'asc' }],
             include: { consignor: true, consignee: true, goods: true }
           }
         }
@@ -1210,12 +1213,16 @@ app.post('/api/gdms', async (req, res) => {
       }
     });
 
-    // 2. Attach the selected GCs to this newly created GDM
+    // 2. Attach the selected GCs to this newly created GDM in exact entry order
     if (gcIds && gcIds.length > 0) {
-      await prisma.gC.updateMany({
-        where: { id: { in: gcIds.map(id => parseInt(id)) } },
-        data: { gdmId: gdm.id, status: 'In Transit' }
-      });
+      await prisma.$transaction(
+        gcIds.map((id, idx) =>
+          prisma.gC.update({
+            where: { id: parseInt(id) },
+            data: { gdmId: gdm.id, gdmOrder: idx, status: 'In Transit' }
+          })
+        )
+      );
     }
 
     res.json(gdm);
@@ -1291,15 +1298,19 @@ app.put('/api/gdms/:id', async (req, res) => {
     // 2. Detach old GCs
     await prisma.gC.updateMany({
       where: { gdmId: gdmId },
-      data: { gdmId: null, status: 'Created' }
+      data: { gdmId: null, gdmOrder: null, status: 'Created' }
     });
 
-    // 3. Attach new GCs
+    // 3. Attach new GCs in exact entry order
     if (gcIds && gcIds.length > 0) {
-      await prisma.gC.updateMany({
-        where: { id: { in: gcIds.map(id => parseInt(id)) } },
-        data: { gdmId: gdm.id, status: 'In Transit' }
-      });
+      await prisma.$transaction(
+        gcIds.map((id, idx) =>
+          prisma.gC.update({
+            where: { id: parseInt(id) },
+            data: { gdmId: gdm.id, gdmOrder: idx, status: 'In Transit' }
+          })
+        )
+      );
     }
 
     res.json(gdm);

@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.28",
-      buildNumber: 29,
+      version: "1.0.29",
+      buildNumber: 30,
       forceUpdate: false,
-      releaseNotes: "• GC Print Layout: Print-shop-grade A5 Landscape monochrome Goods Consignment Note with Times Bold header, full-height table grids, ruled goods columns, fixed-height freight breakdown & full-width signature bar\n• Fixed PDF font glyph compatibility (pure ASCII separators)"
+      releaseNotes: "• CEWB PDF: Converted to true MultiPage so 10+ GC manifests never overflow or crash\n• GDM Order: Preserves exact GC entry order in GDM saves & prints, and fixed S.NO column wrap\n• A5 GC Print: Long party names wrap cleanly to 2 lines without clipping"
     },
     android: {
       version: "1.0.8",

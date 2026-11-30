@@ -567,11 +567,11 @@ class PdfService {
                                       pw.Text(
                                         cnorName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.2,
+                                          fontSize: 9,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
-                                        maxLines: 1,
+                                        maxLines: 2,
                                       ),
                                       if (cnorAddr.isNotEmpty) ...[
                                         pw.SizedBox(height: 1),
@@ -610,11 +610,11 @@ class PdfService {
                                       pw.Text(
                                         cneeName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.2,
+                                          fontSize: 9,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
-                                        maxLines: 1,
+                                        maxLines: 2,
                                       ),
                                       if (cneeAddr.isNotEmpty) ...[
                                         pw.SizedBox(height: 1),
@@ -1462,7 +1462,7 @@ class PdfService {
                 verticalInside: pw.BorderSide(color: black, width: thinLine),
               ),
               columnWidths: const {
-                0: pw.FixedColumnWidth(26),
+                0: pw.FixedColumnWidth(32),
                 1: pw.FixedColumnWidth(68),
                 2: pw.FlexColumnWidth(2.6),
                 3: pw.FlexColumnWidth(2.8),
@@ -1538,18 +1538,10 @@ class PdfService {
   }
 
   /// Official NIC Consolidated E-Way Bill (Form GST EWB-02) with QR Code
-  /// 100% monochrome black, minimal-ink hairline design with fixed column widths for 12–15 digit EWBs.
+  /// 100% monochrome black, minimal-ink hairline design using true MultiPage pagination
+  /// so multi-line addresses & 12–15 digit EWBs never overflow or crash.
   static void _addOfficialCewbPages(pw.Document pdf, Map<String, dynamic> gdm) {
     final gcs = gdm['gcs'] as List? ?? [];
-    final List<List<dynamic>> chunks = [];
-    if (gcs.isEmpty) {
-      chunks.add([]);
-    } else {
-      for (int i = 0; i < gcs.length; i += 10) {
-        chunks.add(gcs.sublist(i, (i + 10 > gcs.length) ? gcs.length : i + 10));
-      }
-    }
-
     final firstGc = gcs.isNotEmpty ? gcs.first as Map<String, dynamic> : {};
     final firstGcNo = (firstGc['gcNumber'] ?? '').toString().toUpperCase();
     final gdmNo = (gdm['gdmNumber'] ?? '').toString().toUpperCase();
@@ -1582,15 +1574,46 @@ class PdfService {
       fontWeight: pw.FontWeight.bold,
       color: black,
     );
-    const cellStyle = pw.TextStyle(fontSize: 7.5, color: black);
+    const cellStyle = pw.TextStyle(fontSize: 7.4, color: black);
     const tinyStyle = pw.TextStyle(fontSize: 7.2, color: labelGrey);
 
-    for (int chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
-      final chunk = chunks[chunkIdx];
-      final List<List<String>> itemRows = [];
+    final List<pw.TableRow> itemTableRows = [
+      pw.TableRow(
+        repeat: true,
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(
+            bottom: pw.BorderSide(color: black, width: outerLine),
+          ),
+        ),
+        children: [
+          _gdmHeaderCell('S.No.', align: pw.TextAlign.center),
+          _gdmHeaderCell('E-WayBill No. & Date'),
+          _gdmHeaderCell('E-WayBill By'),
+          _gdmHeaderCell('Document No. & Date'),
+          _gdmHeaderCell('Value', align: pw.TextAlign.right),
+          _gdmHeaderCell('To'),
+          _gdmHeaderCell('Valid Till', align: pw.TextAlign.center),
+        ],
+      ),
+    ];
 
-      for (int i = 0; i < chunk.length; i++) {
-        final gc = chunk[i] as Map<String, dynamic>;
+    if (gcs.isEmpty) {
+      itemTableRows.add(
+        pw.TableRow(
+          children: [
+            _gdmCell('-', cellStyle, align: pw.TextAlign.center),
+            _gdmCell('No Consignments Attached', cellStyle),
+            _gdmCell('-', cellStyle),
+            _gdmCell('-', cellStyle),
+            _gdmCell('-', cellStyle, align: pw.TextAlign.right),
+            _gdmCell('-', cellStyle),
+            _gdmCell('-', cellStyle, align: pw.TextAlign.center),
+          ],
+        ),
+      );
+    } else {
+      for (int i = 0; i < gcs.length; i++) {
+        final gc = gcs[i] as Map<String, dynamic>;
         final rawEwb = gc['ewbRawData'] as Map<String, dynamic>? ?? {};
         final ewbNo = (gc['ewbNumber'] ?? gc['privateMark'] ?? '-').toString();
         final ewbDate = _formatDdMmYyyy(rawEwb['ewayBillDate'] ?? gc['date']);
@@ -1611,192 +1634,191 @@ class PdfService {
             : '-';
 
         final invVal = double.tryParse(gc['invoiceValue']?.toString() ?? '');
-        itemRows.add([
-          '${chunkIdx * 10 + i + 1}',
-          '$ewbNo\n$ewbDate',
-          ewbBy,
-          '$docNo\n$docDate',
-          invVal != null ? invVal.toStringAsFixed(2) : '-',
-          toCol,
-          validTill,
-        ]);
+        itemTableRows.add(
+          pw.TableRow(
+            children: [
+              _gdmCell('${i + 1}', cellStyle, align: pw.TextAlign.center),
+              _gdmCell('$ewbNo\n$ewbDate', cellStyle),
+              _gdmCell(ewbBy, cellStyle),
+              _gdmCell('$docNo\n$docDate', cellStyle),
+              _gdmCell(
+                invVal != null ? invVal.toStringAsFixed(2) : '-',
+                cellStyle,
+                align: pw.TextAlign.right,
+              ),
+              _gdmCell(toCol, cellStyle),
+              _gdmCell(validTill, cellStyle, align: pw.TextAlign.center),
+            ],
+          ),
+        );
       }
+    }
 
-      pdf.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-          build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.fromLTRB(20, 20, 20, 20),
+        header: (pw.Context context) {
+          if (context.pageNumber > 1) {
+            return pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 6),
+              padding: const pw.EdgeInsets.only(bottom: 4),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: black, width: thinLine),
+                ),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'CONSOLIDATED E-WAY BILL (FORM GST EWB-02) - Cont.',
+                    style: boldValStyle,
+                  ),
+                  pw.Text(
+                    'CEWB: ${cewbNo.isNotEmpty ? cewbNo : 'PENDING'}  |  Vehicle: $vehicleNo',
+                    style: tinyStyle,
+                  ),
+                ],
+              ),
+            );
+          }
+          return pw.SizedBox();
+        },
+        footer: (pw.Context context) {
+          return pw.Container(
+            margin: const pw.EdgeInsets.only(top: 6),
+            padding: const pw.EdgeInsets.only(top: 4),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(
+                top: pw.BorderSide(color: black, width: thinLine),
+              ),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                // Outlined Monochrome Title Bar (zero grey fill)
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 6),
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: black, width: outerLine),
-                  ),
-                  alignment: pw.Alignment.center,
-                  child: pw.Text(
-                    'CONSOLIDATED E-WAY BILL (FORM GST EWB-02)',
-                    style: pw.TextStyle(
-                      fontSize: 12,
-                      fontWeight: pw.FontWeight.bold,
-                      color: black,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                ),
-                pw.SizedBox(height: 10),
                 pw.Text(
-                  '1. Consolidated E-Way Bill Details',
-                  style: pw.TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: black,
-                  ),
+                  'CEWB: ${cewbNo.isNotEmpty ? cewbNo : 'PENDING'}  |  Vehicle: $vehicleNo  |  Total EWBs: ${gcs.length}',
+                  style: tinyStyle,
                 ),
-                pw.SizedBox(height: 5),
-                pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Expanded(
-                      flex: 3,
-                      child: pw.Table(
-                        border: pw.TableBorder.all(color: black, width: thinLine),
-                        columnWidths: const {
-                          0: pw.FlexColumnWidth(2),
-                          1: pw.FlexColumnWidth(3),
-                        },
-                        children: [
-                          _cewbMetaRow(
-                            'Consolidated E-Way Bill No',
-                            cewbNo.isNotEmpty ? cewbNo : 'PENDING',
-                            labelStyle,
-                            boldValStyle,
-                          ),
-                          _cewbMetaRow('Date', formattedDate, labelStyle, boldValStyle),
-                          _cewbMetaRow(
-                            'Transporter ID',
-                            transporterGstin,
-                            labelStyle,
-                            boldValStyle,
-                          ),
-                          _cewbMetaRow('Vehicle No', vehicleNo, labelStyle, boldValStyle),
-                          _cewbMetaRow('From', fromPlace, labelStyle, boldValStyle),
-                          _cewbMetaRow('Mode', 'Road', labelStyle, boldValStyle),
-                        ],
-                      ),
-                    ),
-                    pw.SizedBox(width: 14),
-                    pw.Expanded(
-                      flex: 1,
-                      child: pw.Container(
-                        height: 108,
-                        decoration: pw.BoxDecoration(
-                          border: pw.Border.all(color: black, width: thinLine),
-                        ),
-                        alignment: pw.Alignment.center,
-                        child: cewbNo.isNotEmpty
-                            ? pw.BarcodeWidget(
-                                barcode: pw.Barcode.qrCode(),
-                                data: cewbNo,
-                                width: 92,
-                                height: 92,
-                              )
-                            : pw.Text(
-                                'PENDING\nCEWB QR',
-                                textAlign: pw.TextAlign.center,
-                                style: tinyStyle,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-                pw.SizedBox(height: 14),
                 pw.Text(
-                  '2. Item Details',
-                  style: pw.TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: black,
-                  ),
+                  'Page ${context.pageNumber} of ${context.pagesCount}',
+                  style: tinyStyle,
                 ),
-                pw.SizedBox(height: 5),
-                pw.TableHelper.fromTextArray(
-                  headers: [
-                    'S.No.',
-                    'E-WayBill No. & Date',
-                    'E-WayBill By',
-                    'Document No. & Date',
-                    'Value',
-                    'To',
-                    'Valid Till',
-                  ],
-                  data: itemRows.isEmpty
-                      ? [
-                          ['-', 'No Consignments Attached', '-', '-', '-', '-', '-']
-                        ]
-                      : itemRows,
-                  border: pw.TableBorder.all(color: black, width: thinLine),
-                  columnWidths: const {
-                    0: pw.FixedColumnWidth(26),
-                    1: pw.FixedColumnWidth(92),
-                    2: pw.FixedColumnWidth(84),
-                    3: pw.FlexColumnWidth(1.5),
-                    4: pw.FixedColumnWidth(58),
-                    5: pw.FlexColumnWidth(1.8),
-                    6: pw.FixedColumnWidth(56),
-                  },
-                  headerStyle: pw.TextStyle(
-                    fontWeight: pw.FontWeight.bold,
-                    fontSize: 7.8,
-                    color: black,
-                  ),
-                  headerDecoration: const pw.BoxDecoration(
-                    border: pw.Border(
-                      bottom: pw.BorderSide(color: black, width: outerLine),
-                    ),
-                  ),
-                  cellStyle: cellStyle,
-                  cellPadding: const pw.EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 3.5,
-                  ),
-                  cellAlignments: {
-                    0: pw.Alignment.center,
-                    4: pw.Alignment.centerRight,
-                    6: pw.Alignment.center,
-                  },
+              ],
+            ),
+          );
+        },
+        build: (pw.Context context) {
+          return [
+            // Outlined Monochrome Title Bar (zero grey fill)
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(vertical: 6),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: black, width: outerLine),
+              ),
+              alignment: pw.Alignment.center,
+              child: pw.Text(
+                'CONSOLIDATED E-WAY BILL (FORM GST EWB-02)',
+                style: pw.TextStyle(
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                  color: black,
+                  letterSpacing: 0.3,
                 ),
-                pw.Spacer(),
-                pw.Container(
-                  padding: const pw.EdgeInsets.only(top: 5),
-                  decoration: const pw.BoxDecoration(
-                    border: pw.Border(
-                      top: pw.BorderSide(color: black, width: thinLine),
-                    ),
-                  ),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              ),
+            ),
+            pw.SizedBox(height: 10),
+            pw.Text(
+              '1. Consolidated E-Way Bill Details',
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: black,
+              ),
+            ),
+            pw.SizedBox(height: 5),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.SizedBox(
+                  width: 425,
+                  child: pw.Table(
+                    border: pw.TableBorder.all(color: black, width: thinLine),
+                    columnWidths: const {
+                      0: pw.FixedColumnWidth(155),
+                      1: pw.FixedColumnWidth(270),
+                    },
                     children: [
-                      pw.Text(
-                        'CEWB: ${cewbNo.isNotEmpty ? cewbNo : 'PENDING'}  |  Vehicle: $vehicleNo  |  Total EWBs: ${gcs.length}',
-                        style: tinyStyle,
+                      _cewbMetaRow(
+                        'Consolidated E-Way Bill No',
+                        cewbNo.isNotEmpty ? cewbNo : 'PENDING',
+                        labelStyle,
+                        boldValStyle,
                       ),
-                      pw.Text(
-                        'Page ${chunkIdx + 1} of ${chunks.length}',
-                        style: tinyStyle,
+                      _cewbMetaRow('Date', formattedDate, labelStyle, boldValStyle),
+                      _cewbMetaRow(
+                        'Transporter ID',
+                        transporterGstin,
+                        labelStyle,
+                        boldValStyle,
                       ),
+                      _cewbMetaRow('Vehicle No', vehicleNo, labelStyle, boldValStyle),
+                      _cewbMetaRow('From', fromPlace, labelStyle, boldValStyle),
+                      _cewbMetaRow('Mode', 'Road', labelStyle, boldValStyle),
                     ],
                   ),
                 ),
+                pw.SizedBox(width: 14),
+                pw.Container(
+                  width: 116,
+                  height: 112,
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border.all(color: black, width: thinLine),
+                  ),
+                  alignment: pw.Alignment.center,
+                  child: cewbNo.isNotEmpty
+                      ? pw.BarcodeWidget(
+                          barcode: pw.Barcode.qrCode(),
+                          data: cewbNo,
+                          width: 92,
+                          height: 92,
+                        )
+                      : pw.Text(
+                          'PENDING\nCEWB QR',
+                          textAlign: pw.TextAlign.center,
+                          style: tinyStyle,
+                        ),
+                ),
               ],
-            );
-          },
-        ),
-      );
-    }
+            ),
+            pw.SizedBox(height: 12),
+            pw.Text(
+              '2. Item Details',
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: black,
+              ),
+            ),
+            pw.SizedBox(height: 5),
+            pw.Table(
+              border: pw.TableBorder.all(color: black, width: thinLine),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(30),
+                1: pw.FixedColumnWidth(88),
+                2: pw.FixedColumnWidth(84),
+                3: pw.FlexColumnWidth(1.5),
+                4: pw.FixedColumnWidth(58),
+                5: pw.FlexColumnWidth(1.8),
+                6: pw.FixedColumnWidth(56),
+              },
+              children: itemTableRows,
+            ),
+          ];
+        },
+      ),
+    );
   }
 
   static pw.TableRow _cewbMetaRow(
