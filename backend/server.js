@@ -2959,6 +2959,10 @@ app.delete('/api/admin/sessions/:id', authorizeAdmin, async (req, res) => {
   }
 });
 
+// Admin-only QA Test Pack Seed & Cleanup (remove before final go-live)
+const qaRoutes = require('./routes/qa');
+app.use('/api/admin', authorizeAdmin, qaRoutes);
+
 app.get('/api/admin/backup', authorizeAdmin, async (req, res) => {
   try {
     const workbook = xlsx.utils.book_new();
