@@ -23,6 +23,7 @@ import 'reports_screen.dart';
 import 'home_dashboard_screen.dart';
 import 'freight_entry_screen.dart';
 import 'warehouse_statement_screen.dart';
+import 'warehouse_intelligence_screen.dart';
 import 'company_master_screen.dart';
 import 'unit_master_screen.dart';
 import 'retail_gc_entry_screen.dart';
@@ -218,6 +219,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'title': 'Legacy Rapid Entry', 'screen': const LegacyRapidEntryScreen()}, // 28
       {'title': 'Legacy MDB Viewer', 'screen': const LegacyViewerScreen()},   // 29
       {'title': 'Remote Scanner', 'screen': const RemoteScannerScreen()},     // 30
+      {'title': 'Warehouse Intelligence', 'screen': const WarehouseIntelligenceScreen()}, // 31
     ];
   }
 
@@ -286,6 +288,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'desc': 'Daily stock audit sheet',
         'index': 20,
         'icon': Icons.inventory_2_outlined,
+      },
+      {
+        'title': 'Warehouse Intelligence',
+        'desc': 'Live bays, aging, customer & peak analytics',
+        'index': 31,
+        'icon': Icons.analytics_rounded,
       },
       {
         'title': 'Godown Planner AI',

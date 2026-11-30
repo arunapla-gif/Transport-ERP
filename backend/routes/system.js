@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.30",
-      buildNumber: 31,
+      version: "1.0.31",
+      buildNumber: 32,
       forceUpdate: false,
-      releaseNotes: "• GC Entry Godown: Header Default + Row Override dropdowns linked to Godown Master (supports both single-godown & split-godown GCs)\n• GC Register: Added Godown Bay filter chips, 'In Godown Only (Unloaded)' toggle, and per-GC Godown badges\n• Backend: Added row-level ?groupBy=godown support to /api/godown-stock"
+      releaseNotes: "• Warehouse Intelligence: New 4-tab analytics module (Live Godown Floor Map, Dwell-Time Aging Monitor, Annual Customer Storage Profile with monthly drill-down, Peak Season & Bay Utilization)\n• Added 1-click minimal-ink Live Floor Stock PDF printout"
     },
     android: {
       version: "1.0.8",

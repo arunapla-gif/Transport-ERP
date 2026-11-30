@@ -1453,4 +1453,22 @@ class ApiService {
       return {'status': 'waiting'};
     }
   }
+
+  // --- Warehouse Intelligence & Analytics ---
+  static Future<Map<String, dynamic>> getWarehouseIntelligence({
+    String fy = 'ALL',
+    String partyType = 'consignor',
+  }) async {
+    final uri = Uri.parse(
+      '$baseUrl/warehouse-intelligence?fy=${Uri.encodeComponent(fy)}&partyType=${Uri.encodeComponent(partyType)}',
+    );
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      return decoded is Map<String, dynamic> ? decoded : {};
+    } else {
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+      throw Exception(decoded['error'] ?? 'Failed to load warehouse intelligence (${response.statusCode})');
+    }
+  }
 }
