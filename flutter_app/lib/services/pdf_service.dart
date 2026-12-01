@@ -245,6 +245,8 @@ class PdfService {
         final normalizedCopy = rawCopyType.trim().toUpperCase();
         final isLorryCopy =
             normalizedCopy == 'LORRY COPY' || normalizedCopy == 'DRIVER';
+        final isConsigneeCopy =
+            normalizedCopy == 'CONSIGNEE' || normalizedCopy == 'CONSIGNEE COPY';
         final displayCopyLabel = isLorryCopy
             ? 'LORRY COPY'
             : (normalizedCopy.endsWith('COPY')
@@ -492,7 +494,7 @@ class PdfService {
                                             pw.SizedBox(height: 1),
                                             pw.Text(
                                               companyAddress,
-                                              style: pw.TextStyle(
+                                              style: const pw.TextStyle(
                                                 fontSize: 7.4,
                                                 color: black,
                                               ),
@@ -1138,6 +1140,665 @@ class PdfService {
                 ],
               );
 
+        pw.Widget buildModernConsigneeCard() {
+          final invOneLine =
+              (invNoRaw.isNotEmpty && invNoRaw != '-' && invDateStr != '-')
+                  ? '$invNoRaw  ($invDateStr)'
+                  : invNoRaw;
+          final int modernRows = goodsList.length > 4 ? goodsList.length : 4;
+          final List<pw.TableRow> modernGoodsRows = [
+            pw.TableRow(
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  top: pw.BorderSide(color: black, width: 0.9),
+                  bottom: pw.BorderSide(color: black, width: 0.7),
+                ),
+              ),
+              children: [
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                  child: pw.Text(
+                    '#',
+                    style: labelBoldStyle,
+                    textAlign: pw.TextAlign.center,
+                  ),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    'DESCRIPTION OF GOODS & PACKING (SAID TO CONTAIN)',
+                    style: labelBoldStyle,
+                  ),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    'PKGS',
+                    style: labelBoldStyle,
+                    textAlign: pw.TextAlign.right,
+                  ),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    'WEIGHT',
+                    style: labelBoldStyle,
+                    textAlign: pw.TextAlign.right,
+                  ),
+                ),
+              ],
+            ),
+          ];
+
+          for (int i = 0; i < modernRows; i++) {
+            if (i < goodsList.length) {
+              final g = goodsList[i];
+              final qty = g['articleCount']?.toString() ??
+                  g['articles']?.toString() ??
+                  '0';
+              final unitDesc = [
+                (g['units'] ?? '').toString().trim(),
+                (g['description'] ?? '').toString().trim(),
+              ].where((s) => s.isNotEmpty).join(' - ').toUpperCase();
+              final wt =
+                  (g['weight'] ?? (i == 0 ? gc['actualWeight'] : null) ?? '-')
+                      .toString();
+              modernGoodsRows.add(
+                pw.TableRow(
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 4),
+                      child: pw.Text(
+                        '${i + 1}',
+                        style: tinyStyle,
+                        textAlign: pw.TextAlign.center,
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(
+                        unitDesc.isNotEmpty ? unitDesc : '-',
+                        style: bodyStyle,
+                        maxLines: 2,
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(
+                        qty,
+                        style: pw.TextStyle(
+                          fontSize: 9.8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: black,
+                        ),
+                        textAlign: pw.TextAlign.right,
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(
+                        wt,
+                        style: bodyStyle,
+                        textAlign: pw.TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            } else {
+              modernGoodsRows.add(
+                pw.TableRow(
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 4),
+                      child: pw.Text(' ', style: tinyStyle),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(' ', style: bodyStyle),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(' ', style: bodyStyle),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 3.6, horizontal: 6),
+                      child: pw.Text(' ', style: bodyStyle),
+                    ),
+                  ],
+                ),
+              );
+            }
+          }
+
+          modernGoodsRows.add(
+            pw.TableRow(
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  top: pw.BorderSide(color: black, width: 0.7),
+                  bottom: pw.BorderSide(color: black, width: 0.9),
+                ),
+              ),
+              children: [
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                  child: pw.Text('', style: labelBoldStyle),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    'TOTAL PACKAGES',
+                    style: labelBoldStyle,
+                  ),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    totalPkgs > 0 ? '$totalPkgs' : '-',
+                    style: pw.TextStyle(
+                      fontSize: 10,
+                      fontWeight: pw.FontWeight.bold,
+                      color: black,
+                    ),
+                    textAlign: pw.TextAlign.right,
+                  ),
+                ),
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
+                  child: pw.Text(
+                    (gc['actualWeight'] ?? '-').toString(),
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: black,
+                    ),
+                    textAlign: pw.TextAlign.right,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              // 1. ARCHITECTURAL TOP ACCENT BAR
+              pw.Container(height: 2.0, color: black),
+              pw.SizedBox(height: 6),
+
+              // 2. MODERN EDITORIAL MASTHEAD (Left Brand | Right GC Identity)
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(
+                    flex: 65,
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Container(
+                          width: 30,
+                          height: 30,
+                          alignment: pw.Alignment.center,
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: black, width: 1.1),
+                          ),
+                          child: pw.Text(
+                            isAp ? 'AP' : 'BL',
+                            style: pw.TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: pw.FontWeight.bold,
+                              letterSpacing: 0.6,
+                              color: black,
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(width: 9),
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(
+                                companyName,
+                                style: pw.TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                  letterSpacing: 0.6,
+                                  color: black,
+                                ),
+                              ),
+                              pw.SizedBox(height: 1.5),
+                              pw.Text(
+                                companyAddress,
+                                style: const pw.TextStyle(
+                                  fontSize: 7.4,
+                                  color: muted,
+                                ),
+                              ),
+                              pw.SizedBox(height: 1),
+                              pw.Text(
+                                'GSTIN: $companyGstin$companyPhone',
+                                style: labelBoldStyle,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.Expanded(
+                    flex: 35,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: black, width: 0.8),
+                          ),
+                          child: pw.Text(
+                            'CONSIGNEE COPY',
+                            style: pw.TextStyle(
+                              fontSize: 7.2,
+                              fontWeight: pw.FontWeight.bold,
+                              letterSpacing: 0.8,
+                              color: black,
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(height: 3.5),
+                        pw.Text(
+                          gcNo.isNotEmpty ? gcNo : '-',
+                          style: pw.TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: pw.FontWeight.bold,
+                            letterSpacing: 0.3,
+                            color: black,
+                          ),
+                        ),
+                        pw.SizedBox(height: 1.5),
+                        pw.Text(
+                          'Date: ${_formatDdMmYyyy(gc['date'])}  |  $freightType',
+                          style: smallStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+
+              // 3. CLEAN ROUTE & TRANSIT RIBBON (4 Open KPIs, hairline top/bottom)
+              pw.Container(
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border(
+                    top: pw.BorderSide(color: black, width: 0.6),
+                    bottom: pw.BorderSide(color: PdfColors.grey500, width: hairLine),
+                  ),
+                ),
+                padding: const pw.EdgeInsets.symmetric(vertical: 4.5),
+                child: pw.Row(
+                  children: [
+                    pw.Expanded(
+                      flex: 22,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('ORIGIN', style: tinyStyle),
+                          pw.SizedBox(height: 1),
+                          pw.Text(originCity, style: valStyle),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 26,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('DESTINATION', style: tinyStyle),
+                          pw.SizedBox(height: 1),
+                          pw.Text(destCity, style: valStyle),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 24,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('FREIGHT CHARGED UPTO', style: tinyStyle),
+                          pw.SizedBox(height: 1),
+                          pw.Text(chargedUpto, style: valStyle),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 28,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          pw.Text('LORRY / VEHICLE NO.', style: tinyStyle),
+                          pw.SizedBox(height: 1.5),
+                          if (vehicleNo.isNotEmpty)
+                            pw.Text(vehicleNo, style: valStyle)
+                          else
+                            pw.Container(
+                              width: 105,
+                              height: 9,
+                              decoration: const pw.BoxDecoration(
+                                border: pw.Border(
+                                  bottom: pw.BorderSide(
+                                    color: PdfColors.grey600,
+                                    width: thinLine,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 4. OPEN 50/50 CONSIGNOR & CONSIGNEE BLOCKS (Single subtle center hairline)
+              pw.Table(
+                border: const pw.TableBorder(
+                  verticalInside: pw.BorderSide(
+                    color: PdfColors.grey400,
+                    width: hairLine,
+                  ),
+                ),
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(1),
+                  1: pw.FlexColumnWidth(1),
+                },
+                children: [
+                  pw.TableRow(
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.fromLTRB(0, 6, 10, 6),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'FROM  /  CONSIGNOR',
+                              style: const pw.TextStyle(
+                                fontSize: 6.8,
+                                letterSpacing: 0.6,
+                                color: muted,
+                              ),
+                            ),
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              cnorName,
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                fontWeight: pw.FontWeight.bold,
+                                color: black,
+                              ),
+                              maxLines: 2,
+                            ),
+                            if (cnorAddr.isNotEmpty) ...[
+                              pw.SizedBox(height: 1.5),
+                              pw.Text(
+                                cnorAddr,
+                                style: tinyStyle,
+                                maxLines: 2,
+                              ),
+                            ],
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              '$cnorCity  |  GSTIN: $cnorGstin',
+                              style: smallStyle,
+                              maxLines: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.fromLTRB(10, 6, 0, 6),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'TO  /  CONSIGNEE',
+                              style: const pw.TextStyle(
+                                fontSize: 6.8,
+                                letterSpacing: 0.6,
+                                color: muted,
+                              ),
+                            ),
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              cneeName,
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                fontWeight: pw.FontWeight.bold,
+                                color: black,
+                              ),
+                              maxLines: 2,
+                            ),
+                            if (cneeAddr.isNotEmpty) ...[
+                              pw.SizedBox(height: 1.5),
+                              pw.Text(
+                                cneeAddr,
+                                style: tinyStyle,
+                                maxLines: 2,
+                              ),
+                            ],
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              '$destCity  |  GSTIN: $cneeGstin',
+                              style: smallStyle,
+                              maxLines: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              // 5. FULL-WIDTH SWISS GOODS TABLE (Horizontal hairlines only, zero clutter)
+              pw.Table(
+                border: const pw.TableBorder(
+                  horizontalInside: pw.BorderSide(
+                    color: PdfColors.grey300,
+                    width: hairLine,
+                  ),
+                ),
+                columnWidths: const {
+                  0: pw.FixedColumnWidth(26),
+                  1: pw.FlexColumnWidth(1),
+                  2: pw.FixedColumnWidth(56),
+                  3: pw.FixedColumnWidth(66),
+                },
+                children: modernGoodsRows,
+              ),
+
+              // 6. CLEAN 4-COLUMN SHIPMENT METADATA STRIP (No E-Way Bill)
+              pw.Container(
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border(
+                    bottom: pw.BorderSide(
+                      color: PdfColors.grey500,
+                      width: thinLine,
+                    ),
+                  ),
+                ),
+                padding: const pw.EdgeInsets.symmetric(vertical: 5),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Expanded(
+                      flex: 30,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('INVOICE NO. & DATE', style: tinyStyle),
+                          pw.SizedBox(height: 1.5),
+                          pw.Text(invOneLine, style: valStyle, maxLines: 2),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 20,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('DECLARED VALUE', style: tinyStyle),
+                          pw.SizedBox(height: 1.5),
+                          pw.Text(invValStr, style: valStyle, maxLines: 1),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 22,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('PRIVATE MARK', style: tinyStyle),
+                          pw.SizedBox(height: 1.5),
+                          pw.Text(
+                            pvtMark.isNotEmpty ? pvtMark : 'AS PER BILL',
+                            style: valStyle,
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      flex: 28,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          pw.Text('FREIGHT & TRANSIT RISK', style: tinyStyle),
+                          pw.SizedBox(height: 1.5),
+                          pw.Text(
+                            '$freightType (FIXED)  |  OWNER\'S RISK',
+                            style: valStyle,
+                            textAlign: pw.TextAlign.right,
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 6),
+
+              // 7. EXECUTIVE FOOTER (Delivery / Transhipment Left | For Company Right)
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Expanded(
+                    flex: 65,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Row(
+                          children: [
+                            pw.Text(
+                              'DELIVERY AT / TRANSHIPMENT :  ',
+                              style: tinyStyle,
+                            ),
+                            pw.Expanded(
+                              child: pw.Text(
+                                deliveryAt,
+                                style: valStyle,
+                                maxLines: 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                        pw.SizedBox(height: 11),
+                        pw.Text(
+                          'GST RCM PAYABLE BY CONSIGNEE / CONSIGNOR',
+                          style: labelBoldStyle,
+                        ),
+                        pw.SizedBox(height: 1.5),
+                        pw.Text(
+                          'Unloading charges payable by party. Not responsible for fire, theft, leakage or breakage.',
+                          style: const pw.TextStyle(fontSize: 6.4, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.Expanded(
+                    flex: 35,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'For $companyName',
+                          style: pw.TextStyle(
+                            fontSize: 8.2,
+                            fontWeight: pw.FontWeight.bold,
+                            color: black,
+                          ),
+                        ),
+                        pw.SizedBox(height: 18),
+                        pw.Container(
+                          width: 115,
+                          height: hairLine,
+                          color: PdfColors.grey600,
+                        ),
+                        pw.SizedBox(height: 2.5),
+                        pw.Text(
+                          'Authorised Signatory',
+                          style: tinyStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+
+              // 8. SUBTLE BOTTOM MICRO-FOOTER
+              pw.Container(
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border(
+                    top: pw.BorderSide(color: PdfColors.grey400, width: hairLine),
+                  ),
+                ),
+                padding: const pw.EdgeInsets.only(top: 3),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Subject to Sivakasi Jurisdiction',
+                      style: const pw.TextStyle(fontSize: 6.5, color: muted),
+                    ),
+                    pw.Text(
+                      invocationText,
+                      style: pw.TextStyle(
+                        font: isAp ? null : timesItalic,
+                        fontSize: 7.0,
+                        fontWeight: pw.FontWeight.bold,
+                        color: muted,
+                      ),
+                    ),
+                    pw.Text(
+                      'AT OWNER\'S RISK',
+                      style: const pw.TextStyle(fontSize: 6.5, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        final pw.Widget Function() activeCardBuilder =
+            isConsigneeCopy ? buildModernConsigneeCard : buildGcCard;
+
         if (isA4Half) {
           pdf.addPage(
             pw.Page(
@@ -1149,7 +1810,7 @@ class PdfService {
                   children: [
                     pw.Container(
                       padding: const pw.EdgeInsets.fromLTRB(22, 18, 22, 10),
-                      child: buildGcCard(),
+                      child: activeCardBuilder(),
                     ),
                     // Crisp minimal-ink dotted tear/cut line placed right below the GC receipt
                     pw.Padding(
@@ -1178,7 +1839,7 @@ class PdfService {
             pw.Page(
               pageFormat: PdfPageFormat.a5.landscape,
               margin: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
-              build: (pw.Context context) => buildGcCard(),
+              build: (pw.Context context) => activeCardBuilder(),
             ),
           );
         }

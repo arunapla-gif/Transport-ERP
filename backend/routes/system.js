@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.37",
-      buildNumber: 38,
+      version: "1.0.38",
+      buildNumber: 39,
       forceUpdate: false,
-      releaseNotes: "• Precision GC Print Grid Alignment: Unified 65/35 vertical spine across Header, Main Body & Footer, aligned 4-box strip directly with BALANCE row, added continuous vertical Amount column rule, and replaced underscore vehicle line with crisp baseline rule"
+      releaseNotes: "• Complete Modern Consignee Copy Revamp: Swiss-minimalist borderless editorial design with 2pt architectural accent bar, open 4-KPI transit ribbon, full-width horizontal-ruled Goods table (no wasted FIXED ledger), 4-column shipment metadata strip, and executive Delivery/Signature footer"
     },
     android: {
       version: "1.0.8",
