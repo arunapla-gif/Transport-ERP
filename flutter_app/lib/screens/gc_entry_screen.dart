@@ -901,7 +901,13 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               icon: const Icon(Icons.print_rounded, size: 16),
               label: const Text('Print GC'),
               onPressed: () async {
-                final pdfBytes = await PdfService.generateGcPdf([createdGc], ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY']);
+                final prefs = await SharedPreferences.getInstance();
+                final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
+                final pdfBytes = await PdfService.generateGcPdf(
+                  [createdGc],
+                  ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
+                  paperMode: paperMode,
+                );
                 await Printing.layoutPdf(onLayout: (_) async => pdfBytes, name: '${createdGc.gcNumber}.pdf');
               },
             ),

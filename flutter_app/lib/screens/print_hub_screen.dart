@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 
@@ -47,10 +48,12 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   // Modals state
   bool _isPrinting = false;
   Printer? _cachedPrinter;
+  String _gcPaperMode = 'a5'; // 'a5' or 'a4_half'
 
   @override
   void initState() {
     super.initState();
+    _loadPaperMode();
     _fetchGcs(1);
     _fetchGdms(1);
 
@@ -148,6 +151,24 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     }
   }
 
+  Future<void> _loadPaperMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('gc_print_paper_mode');
+      if (mounted && (saved == 'a5' || saved == 'a4_half')) {
+        setState(() => _gcPaperMode = saved!);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _savePaperMode(String mode) async {
+    setState(() => _gcPaperMode = mode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('gc_print_paper_mode', mode);
+    } catch (_) {}
+  }
+
   void _showGcCopiesModal(List<String> gcNumbers, {List<String>? initialCopies}) {
     List<String> selectedCopies = List<String>.from(initialCopies ?? ['CONSIGNOR COPY']);
     showDialog(
@@ -193,6 +214,86 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       ),
                     );
                   }),
+                  const SizedBox(height: 10),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'PAPER LOADED IN PRINTER',
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.grey, letterSpacing: 0.5),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            _savePaperMode('a5');
+                            setModalState(() {});
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                            decoration: BoxDecoration(
+                              color: _gcPaperMode == 'a5' ? Colors.indigo.shade50 : Colors.transparent,
+                              border: Border.all(
+                                color: _gcPaperMode == 'a5' ? Colors.indigo : Colors.grey.shade300,
+                                width: _gcPaperMode == 'a5' ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'A5 Paper',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: _gcPaperMode == 'a5' ? Colors.indigo.shade900 : Colors.grey.shade700,
+                                  ),
+                                ),
+                                const Text('Pre-cut A5 sheet', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            _savePaperMode('a4_half');
+                            setModalState(() {});
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                            decoration: BoxDecoration(
+                              color: _gcPaperMode == 'a4_half' ? Colors.teal.shade50 : Colors.transparent,
+                              border: Border.all(
+                                color: _gcPaperMode == 'a4_half' ? Colors.teal : Colors.grey.shade300,
+                                width: _gcPaperMode == 'a4_half' ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'A4 Top-Half',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: _gcPaperMode == 'a4_half' ? Colors.teal.shade900 : Colors.grey.shade700,
+                                  ),
+                                ),
+                                const Text('With dotted cut line', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
               actionsAlignment: MainAxisAlignment.center,
@@ -254,7 +355,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final gcFutures = gcNumbers.map((id) => ApiService.fetchGcRaw(id));
       final gcs = await Future.wait(gcFutures);
 
-      final pdfBytes = await PdfService.generateGcPdf(gcs, copies);
+      final pdfBytes = await PdfService.generateGcPdf(gcs, copies, paperMode: _gcPaperMode);
       await _dispatchPdfBytes(pdfBytes, directPrint: directPrint);
     } catch (e) {
       if (mounted) {

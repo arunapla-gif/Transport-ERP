@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.31",
-      buildNumber: 32,
+      version: "1.0.32",
+      buildNumber: 33,
       forceUpdate: false,
-      releaseNotes: "• Warehouse Intelligence: New 4-tab analytics module (Live Godown Floor Map, Dwell-Time Aging Monitor, Annual Customer Storage Profile with monthly drill-down, Peak Season & Bay Utilization)\n• Added 1-click minimal-ink Live Floor Stock PDF printout"
+      releaseNotes: "• GC Print Paper Mode: Added remembered per-PC toggle between 'A5 Paper' (pre-cut A5) and 'A4 Top-Half' (upright A4 portrait top-half with dotted cut line so A4 printers never rotate sideways)"
     },
     android: {
       version: "1.0.8",

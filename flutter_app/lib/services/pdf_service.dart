@@ -107,8 +107,9 @@ class PdfService {
   /// - CONSIGNOR COPY & CONSIGNEE COPY: Freight figures masked as 'FIXED'.
   static Future<Uint8List> generateGcPdf(
     List<Map<String, dynamic>> gcs,
-    List<String> copies,
-  ) async {
+    List<String> copies, {
+    String paperMode = 'a5', // 'a5' (pre-cut A5 landscape) or 'a4_half' (A4 portrait top-half + dotted cut line)
+  }) async {
     final pdf = pw.Document();
 
     final timesBold = pw.Font.timesBold();
@@ -359,14 +360,11 @@ class PdfService {
           ),
         );
 
-        pdf.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a5.landscape,
-            margin: const pw.EdgeInsets.fromLTRB(16, 12, 16, 12),
-            build: (pw.Context context) {
-              return pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                children: [
+        final isA4Half = paperMode == 'a4_half';
+
+        pw.Widget buildGcCard() => pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
                   // 1. TOP BAR (Outside main border — crisp, authoritative, zero fill)
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -921,9 +919,52 @@ class PdfService {
                   ),
                 ],
               );
-            },
-          ),
-        );
+
+        if (isA4Half) {
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a4,
+              margin: pw.EdgeInsets.zero,
+              build: (pw.Context context) {
+                return pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Container(
+                      height: PdfPageFormat.a4.height / 2,
+                      padding: const pw.EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: buildGcCard(),
+                    ),
+                    // Crisp minimal-ink dotted tear/cut line across the middle of A4 (148.5mm)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 10),
+                      child: pw.Row(
+                        children: List.generate(
+                          64,
+                          (i) => pw.Expanded(
+                            child: pw.Container(
+                              height: 0.5,
+                              margin: const pw.EdgeInsets.symmetric(horizontal: 1.5),
+                              color: PdfColors.grey600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    pw.Expanded(child: pw.SizedBox()),
+                  ],
+                );
+              },
+            ),
+          );
+        } else {
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a5.landscape,
+              margin: const pw.EdgeInsets.fromLTRB(16, 12, 16, 12),
+              build: (pw.Context context) => buildGcCard(),
+            ),
+          );
+        }
       }
     }
     return pdf.save();
