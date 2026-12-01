@@ -141,20 +141,20 @@ class PdfService {
     const double thinLine = 0.45;
     const double hairLine = 0.3;
 
-    const labelStyle = pw.TextStyle(fontSize: 7.5, color: muted);
+    const labelStyle = pw.TextStyle(fontSize: 7.2, color: muted);
     final labelBoldStyle = pw.TextStyle(
-      fontSize: 8,
+      fontSize: 7.6,
       fontWeight: pw.FontWeight.bold,
       color: black,
     );
     final valStyle = pw.TextStyle(
-      fontSize: 9.5,
+      fontSize: 8.8,
       fontWeight: pw.FontWeight.bold,
       color: black,
     );
-    const bodyStyle = pw.TextStyle(fontSize: 9.2, color: black);
-    const smallStyle = pw.TextStyle(fontSize: 8.2, color: black);
-    const tinyStyle = pw.TextStyle(fontSize: 7.4, color: muted);
+    const bodyStyle = pw.TextStyle(fontSize: 8.6, color: black);
+    const smallStyle = pw.TextStyle(fontSize: 7.8, color: black);
+    const tinyStyle = pw.TextStyle(fontSize: 7.0, color: muted);
 
     for (final gc in gcs) {
       final gcNo = (gc['gcNumber'] ?? '').toString().trim();
@@ -278,7 +278,7 @@ class PdfService {
           ),
         ];
 
-        final int rowCount = goodsList.length > 6 ? goodsList.length : 6;
+        final int rowCount = goodsList.length > 5 ? goodsList.length : 5;
         for (int i = 0; i < rowCount; i++) {
           if (i < goodsList.length) {
             final g = goodsList[i];
@@ -295,11 +295,11 @@ class PdfService {
               pw.TableRow(
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 4),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 4),
                     child: pw.Text(
                       qty,
                       style: pw.TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: pw.FontWeight.bold,
                         color: black,
                       ),
@@ -307,15 +307,15 @@ class PdfService {
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 6),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 6),
                     child: pw.Text(
                       unitDesc.isNotEmpty ? unitDesc : '-',
                       style: bodyStyle,
-                      maxLines: 1,
+                      maxLines: 2,
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 5),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 5),
                     child: pw.Text(
                       wt,
                       style: bodyStyle,
@@ -330,15 +330,15 @@ class PdfService {
               pw.TableRow(
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 4),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 4),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 6),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 6),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 5),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 5),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                 ],
@@ -600,7 +600,7 @@ class PdfService {
                                         pw.Text(
                                           cnorAddr,
                                           style: tinyStyle,
-                                          maxLines: 1,
+                                          maxLines: 2,
                                         ),
                                       ],
                                       pw.SizedBox(height: 1.5),
@@ -643,7 +643,7 @@ class PdfService {
                                         pw.Text(
                                           cneeAddr,
                                           style: tinyStyle,
-                                          maxLines: 1,
+                                          maxLines: 2,
                                         ),
                                       ],
                                       pw.SizedBox(height: 1.5),
@@ -667,9 +667,9 @@ class PdfService {
                             verticalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
                           columnWidths: const {
-                            0: pw.FlexColumnWidth(22),
-                            1: pw.FlexColumnWidth(18),
-                            2: pw.FlexColumnWidth(34),
+                            0: pw.FlexColumnWidth(29),
+                            1: pw.FlexColumnWidth(17),
+                            2: pw.FlexColumnWidth(28),
                             3: pw.FlexColumnWidth(26),
                           },
                           children: [
@@ -973,12 +973,12 @@ class PdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
                     pw.Container(
-                      padding: const pw.EdgeInsets.fromLTRB(14, 12, 14, 10),
+                      padding: const pw.EdgeInsets.fromLTRB(22, 18, 22, 10),
                       child: buildGcCard(),
                     ),
                     // Crisp minimal-ink dotted tear/cut line placed right below the GC receipt
                     pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 10),
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 18),
                       child: pw.Row(
                         children: List.generate(
                           64,
@@ -1002,7 +1002,7 @@ class PdfService {
           pdf.addPage(
             pw.Page(
               pageFormat: PdfPageFormat.a5.landscape,
-              margin: const pw.EdgeInsets.fromLTRB(14, 10, 14, 10),
+              margin: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
               build: (pw.Context context) => buildGcCard(),
             ),
           );
@@ -1025,7 +1025,7 @@ class PdfService {
         children: [
           pw.Text(label, style: labelStyle),
           pw.SizedBox(height: 1.5),
-          pw.Text(value, style: valueStyle, maxLines: 1),
+          pw.Text(value, style: valueStyle, maxLines: 2),
         ],
       ),
     );

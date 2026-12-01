@@ -10,6 +10,7 @@ import '../models/unit_model.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import '../services/pdf_service.dart';
 
@@ -902,13 +903,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               label: const Text('Print GC'),
               onPressed: () async {
                 final prefs = await SharedPreferences.getInstance();
-                final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
+                final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a4_half';
                 final pdfBytes = await PdfService.generateGcPdf(
                   [createdGc],
                   ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
                   paperMode: paperMode,
                 );
-                await Printing.layoutPdf(onLayout: (_) async => pdfBytes, name: '${createdGc.gcNumber}.pdf');
+                await Printing.layoutPdf(
+                  format: paperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape,
+                  onLayout: (_) async => pdfBytes,
+                  name: '${createdGc.gcNumber}.pdf',
+                );
               },
             ),
             ElevatedButton(

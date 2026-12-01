@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.34",
-      buildNumber: 35,
+      version: "1.0.35",
+      buildNumber: 36,
       forceUpdate: false,
-      releaseNotes: "• GC A4 Top-Half & A5 Sizing: Scaled up fonts & row heights (19pt title, 13pt GC No, 11pt Freight/Balance, 6 goods rows) and placed dotted cut line tightly 10pt below the GC box with zero awkward white gap"
+      releaseNotes: "• Fixed A4 GC Print Clipping: Safe 22pt (~8mm) printer margins, explicit PdfPageFormat passed to Chrome Print Preview, 2-line wrapping on Invoice/Address/Goods, and A4 Top-Half default"
     },
     android: {
       version: "1.0.8",

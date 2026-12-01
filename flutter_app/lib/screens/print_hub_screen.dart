@@ -48,7 +48,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   // Modals state
   bool _isPrinting = false;
   Printer? _cachedPrinter;
-  String _gcPaperMode = 'a5'; // 'a5' or 'a4_half'
+  String _gcPaperMode = 'a4_half'; // 'a4_half' or 'a5'
 
   @override
   void initState() {
@@ -328,7 +328,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     );
   }
 
-  Future<void> _dispatchPdfBytes(Uint8List pdfBytes, {required bool directPrint}) async {
+  Future<void> _dispatchPdfBytes(
+    Uint8List pdfBytes, {
+    required bool directPrint,
+    PdfPageFormat format = PdfPageFormat.a4,
+  }) async {
     final isDesktop = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.macOS ||
@@ -339,12 +343,16 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       if (_cachedPrinter != null) {
         await Printing.directPrintPdf(
           printer: _cachedPrinter!,
-          onLayout: (format) => pdfBytes,
+          format: format,
+          onLayout: (_) => pdfBytes,
         );
         return;
       }
     }
-    await Printing.layoutPdf(onLayout: (format) => pdfBytes);
+    await Printing.layoutPdf(
+      format: format,
+      onLayout: (_) => pdfBytes,
+    );
   }
 
   Future<void> _printGcs(List<String> gcNumbers, List<String> copies, {required bool directPrint}) async {
@@ -356,7 +364,8 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final gcs = await Future.wait(gcFutures);
 
       final pdfBytes = await PdfService.generateGcPdf(gcs, copies, paperMode: _gcPaperMode);
-      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint);
+      final targetFormat = _gcPaperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape;
+      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, format: targetFormat);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error printing GC: $e')));
