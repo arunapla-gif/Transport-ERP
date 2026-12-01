@@ -276,7 +276,7 @@ class PdfService {
           ),
         ];
 
-        final int rowCount = goodsList.length > 4 ? goodsList.length : 4;
+        final int rowCount = goodsList.length > 5 ? goodsList.length : 5;
         for (int i = 0; i < rowCount; i++) {
           if (i < goodsList.length) {
             final g = goodsList[i];
@@ -328,15 +328,15 @@ class PdfService {
               pw.TableRow(
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 4),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 4),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 6),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 6),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 5),
+                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 5),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                 ],
@@ -436,23 +436,24 @@ class PdfService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                       children: [
-                        // 2A. COMPANY HEADER + G.C. NOTE NO. BOX
+                        // 2A. COMPANY HEADER + G.C. NOTE NO. BOX (Master 65% | 35% vertical spine)
                         pw.Table(
                           border: const pw.TableBorder(
                             bottom: pw.BorderSide(color: black, width: thinLine),
                             verticalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
                           columnWidths: const {
-                            0: pw.FlexColumnWidth(72),
-                            1: pw.FlexColumnWidth(28),
+                            0: pw.FlexColumnWidth(65),
+                            1: pw.FlexColumnWidth(35),
                           },
                           children: [
                             pw.TableRow(
+                              verticalAlignment: pw.TableCellVerticalAlignment.full,
                               children: [
                                 // Company Branding
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
-                                    horizontal: 9,
+                                    horizontal: 8,
                                     vertical: 5,
                                   ),
                                   child: pw.Row(
@@ -474,7 +475,7 @@ class PdfService {
                                           ),
                                         ),
                                       ),
-                                      pw.SizedBox(width: 9),
+                                      pw.SizedBox(width: 8),
                                       pw.Expanded(
                                         child: pw.Column(
                                           crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -483,15 +484,18 @@ class PdfService {
                                               companyName,
                                               style: pw.TextStyle(
                                                 font: timesBold,
-                                                fontSize: 18.5,
-                                                letterSpacing: 0.7,
+                                                fontSize: 17.5,
+                                                letterSpacing: 0.5,
                                                 color: black,
                                               ),
                                             ),
                                             pw.SizedBox(height: 1),
                                             pw.Text(
                                               companyAddress,
-                                              style: smallStyle,
+                                              style: pw.TextStyle(
+                                                fontSize: 7.4,
+                                                color: black,
+                                              ),
                                               textAlign: pw.TextAlign.center,
                                             ),
                                             pw.SizedBox(height: 1),
@@ -505,7 +509,7 @@ class PdfService {
                                     ],
                                   ),
                                 ),
-                                // GC Number / Date / Terms Box
+                                // GC Number / Date / Terms Box (aligned to 65/35 spine)
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -526,7 +530,7 @@ class PdfService {
                                         ),
                                       ),
                                       pw.Container(
-                                        margin: const pw.EdgeInsets.symmetric(vertical: 2),
+                                        margin: const pw.EdgeInsets.symmetric(vertical: 2.5),
                                         height: hairLine,
                                         color: PdfColors.grey400,
                                       ),
@@ -536,7 +540,7 @@ class PdfService {
                                         labelStyle,
                                         valStyle,
                                       ),
-                                      pw.SizedBox(height: 1.5),
+                                      pw.SizedBox(height: 2),
                                       _kvRow(
                                         'Terms',
                                         freightType,
@@ -564,34 +568,47 @@ class PdfService {
                           ),
                           child: pw.Row(
                             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
                             children: [
                               pw.Row(
+                                crossAxisAlignment: pw.CrossAxisAlignment.end,
                                 children: [
                                   pw.Text('Lorry / Vehicle No. :  ', style: labelStyle),
-                                  pw.Text(
-                                    vehicleNo.isNotEmpty ? vehicleNo : '______________________',
-                                    style: valStyle,
-                                  ),
+                                  if (vehicleNo.isNotEmpty)
+                                    pw.Text(vehicleNo, style: valStyle)
+                                  else
+                                    pw.Container(
+                                      width: 115,
+                                      height: 8,
+                                      decoration: const pw.BoxDecoration(
+                                        border: pw.Border(
+                                          bottom: pw.BorderSide(
+                                            color: PdfColors.grey600,
+                                            width: thinLine,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                               pw.Text(
-                                'FROM: $originCity   ->   TO: $destCity',
+                                'FROM: $originCity   |   TO: $destCity',
                                 style: labelBoldStyle,
                               ),
                             ],
                           ),
                         ),
 
-                        // 2C. 3-COLUMN CONSIGNOR | FREIGHT (CHARGED UPTO) | CONSIGNEE
+                        // 2C. 3-COLUMN CONSIGNOR | FREIGHT (CHARGED UPTO) | CONSIGNEE (Symmetric 42 | 16 | 42)
                         pw.Table(
                           border: const pw.TableBorder(
                             bottom: pw.BorderSide(color: black, width: thinLine),
                             verticalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
                           columnWidths: const {
-                            0: pw.FlexColumnWidth(41),
-                            1: pw.FlexColumnWidth(18),
-                            2: pw.FlexColumnWidth(41),
+                            0: pw.FlexColumnWidth(42),
+                            1: pw.FlexColumnWidth(16),
+                            2: pw.FlexColumnWidth(42),
                           },
                           children: [
                             pw.TableRow(
@@ -600,7 +617,7 @@ class PdfService {
                                 // Consignor
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
-                                    horizontal: 7,
+                                    horizontal: 8,
                                     vertical: 4.5,
                                   ),
                                   child: pw.Column(
@@ -611,7 +628,7 @@ class PdfService {
                                       pw.Text(
                                         cnorName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.6,
+                                          fontSize: 9.5,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
@@ -637,7 +654,7 @@ class PdfService {
                                 // Classic Center Freight Charged Upto Box
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
-                                    horizontal: 5,
+                                    horizontal: 4,
                                     vertical: 4.5,
                                   ),
                                   child: pw.Column(
@@ -647,7 +664,7 @@ class PdfService {
                                       pw.Text(
                                         'FREIGHT',
                                         style: pw.TextStyle(
-                                          fontSize: 8.4,
+                                          fontSize: 8.2,
                                           fontWeight: pw.FontWeight.bold,
                                           letterSpacing: 0.4,
                                           color: black,
@@ -659,7 +676,7 @@ class PdfService {
                                       pw.Text(
                                         chargedUpto,
                                         style: pw.TextStyle(
-                                          fontSize: 9.4,
+                                          fontSize: 9.0,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
@@ -672,7 +689,7 @@ class PdfService {
                                 // Consignee
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
-                                    horizontal: 7,
+                                    horizontal: 8,
                                     vertical: 4.5,
                                   ),
                                   child: pw.Column(
@@ -683,7 +700,7 @@ class PdfService {
                                       pw.Text(
                                         cneeName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.6,
+                                          fontSize: 9.5,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
@@ -711,257 +728,288 @@ class PdfService {
                           ],
                         ),
 
-                        // 2D. MAIN BODY: GOODS TABLE + CLASSIC 4-BOX STRIP (64%) | FREIGHT BREAKDOWN (36%)
+                        // 2D. MAIN BODY (Master 65% | 35% spine, 2 stacked rows so horizontal lines meet cleanly!)
                         pw.Table(
                           border: const pw.TableBorder(
                             bottom: pw.BorderSide(color: black, width: thinLine),
                             verticalInside: pw.BorderSide(color: black, width: thinLine),
+                            horizontalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
                           columnWidths: const {
-                            0: pw.FlexColumnWidth(64),
-                            1: pw.FlexColumnWidth(36),
+                            0: pw.FlexColumnWidth(65),
+                            1: pw.FlexColumnWidth(35),
                           },
                           children: [
+                            // ROW 2D-A: Ruled Goods Table (65%) | Freight Charges with Amount Divider (35%)
                             pw.TableRow(
                               verticalAlignment: pw.TableCellVerticalAlignment.full,
                               children: [
-                                // Left: Ruled Goods Table + Classic 4-Box Strip (NO E-Way Bill)
-                                pw.Column(
-                                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    pw.Table(
-                                      border: const pw.TableBorder(
-                                        verticalInside: pw.BorderSide(
-                                          color: PdfColors.grey500,
-                                          width: hairLine,
-                                        ),
-                                        horizontalInside: pw.BorderSide(
-                                          color: PdfColors.grey300,
-                                          width: hairLine,
-                                        ),
-                                      ),
-                                      columnWidths: const {
-                                        0: pw.FixedColumnWidth(42),
-                                        1: pw.FlexColumnWidth(1),
-                                        2: pw.FixedColumnWidth(48),
-                                      },
-                                      children: goodsTableRows,
+                                pw.Table(
+                                  border: const pw.TableBorder(
+                                    verticalInside: pw.BorderSide(
+                                      color: PdfColors.grey500,
+                                      width: hairLine,
                                     ),
-                                    // Classic 4-box strip: Bill No. & Date | Private Mark | AT OWNER'S RISK | Goods Value
-                                    pw.Table(
-                                      border: const pw.TableBorder(
-                                        top: pw.BorderSide(color: black, width: thinLine),
-                                        verticalInside: pw.BorderSide(color: black, width: thinLine),
+                                    horizontalInside: pw.BorderSide(
+                                      color: PdfColors.grey300,
+                                      width: hairLine,
+                                    ),
+                                  ),
+                                  columnWidths: const {
+                                    0: pw.FixedColumnWidth(42),
+                                    1: pw.FlexColumnWidth(1),
+                                    2: pw.FixedColumnWidth(48),
+                                  },
+                                  children: goodsTableRows,
+                                ),
+                                pw.Table(
+                                  border: const pw.TableBorder(
+                                    verticalInside: pw.BorderSide(
+                                      color: PdfColors.grey500,
+                                      width: hairLine,
+                                    ),
+                                    horizontalInside: pw.BorderSide(
+                                      color: PdfColors.grey300,
+                                      width: hairLine,
+                                    ),
+                                  ),
+                                  columnWidths: const {
+                                    0: pw.FlexColumnWidth(56),
+                                    1: pw.FlexColumnWidth(44),
+                                  },
+                                  children: [
+                                    pw.TableRow(
+                                      decoration: const pw.BoxDecoration(
+                                        border: pw.Border(
+                                          bottom: pw.BorderSide(
+                                            color: black,
+                                            width: thinLine,
+                                          ),
+                                        ),
                                       ),
-                                      columnWidths: const {
-                                        0: pw.FlexColumnWidth(29),
-                                        1: pw.FlexColumnWidth(23),
-                                        2: pw.FlexColumnWidth(20),
-                                        3: pw.FlexColumnWidth(28),
-                                      },
                                       children: [
-                                        pw.TableRow(
-                                          verticalAlignment: pw.TableCellVerticalAlignment.full,
-                                          children: [
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                horizontal: 5,
-                                                vertical: 3.5,
-                                              ),
-                                              child: pw.Column(
-                                                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                                                children: [
-                                                  pw.Text('Bill No. & Date', style: labelStyle),
-                                                  pw.SizedBox(height: 1.5),
-                                                  pw.Text(invNo, style: valStyle, maxLines: 2),
-                                                ],
-                                              ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            vertical: 3,
+                                            horizontal: 6,
+                                          ),
+                                          child: pw.Text(
+                                            'FREIGHT DETAILS',
+                                            style: labelBoldStyle,
+                                          ),
+                                        ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            vertical: 3,
+                                            horizontal: 6,
+                                          ),
+                                          child: pw.Text(
+                                            'AMOUNT (Rs.)',
+                                            style: labelBoldStyle,
+                                            textAlign: pw.TextAlign.right,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _freightRow(
+                                      'Freight',
+                                      isLorryCopy
+                                          ? _formatIndianNumber(totalFreight)
+                                          : 'FIXED',
+                                      prominent: true,
+                                    ),
+                                    _freightRow(
+                                      'Statistical Chg.',
+                                      isLorryCopy
+                                          ? (statChg > 0
+                                              ? _formatIndianNumber(statChg)
+                                              : '-')
+                                          : 'FIXED',
+                                    ),
+                                    _freightRow(
+                                      'Unloading Chg.',
+                                      isLorryCopy
+                                          ? (unloadChg > 0
+                                              ? _formatIndianNumber(unloadChg)
+                                              : '-')
+                                          : 'FIXED',
+                                    ),
+                                    _freightRow(
+                                      'Less: Advance',
+                                      isLorryCopy
+                                          ? (advance > 0
+                                              ? _formatIndianNumber(advance)
+                                              : '-')
+                                          : '-',
+                                    ),
+                                    for (int s = 0; s < (rowCount - 5); s++)
+                                      pw.TableRow(
+                                        children: [
+                                          pw.Padding(
+                                            padding: const pw.EdgeInsets.symmetric(
+                                              vertical: 3.8,
+                                              horizontal: 6,
                                             ),
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                horizontal: 5,
-                                                vertical: 3.5,
-                                              ),
-                                              child: pw.Column(
-                                                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                                                children: [
-                                                  pw.Text('Private Mark', style: labelStyle),
-                                                  pw.SizedBox(height: 1.5),
-                                                  pw.Text(
-                                                    pvtMark.isNotEmpty ? pvtMark : 'AS PER BILL',
-                                                    style: valStyle,
-                                                    maxLines: 2,
-                                                  ),
-                                                ],
-                                              ),
+                                            child: pw.Text(' ', style: bodyStyle),
+                                          ),
+                                          pw.Padding(
+                                            padding: const pw.EdgeInsets.symmetric(
+                                              vertical: 3.8,
+                                              horizontal: 6,
                                             ),
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                horizontal: 4,
-                                                vertical: 3.5,
+                                            child: pw.Text(' ', style: bodyStyle),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+
+                            // ROW 2D-B: Classic 4-Box Strip (65%) | BALANCE Box aligned to exact same horizontal & vertical lines (35%)
+                            pw.TableRow(
+                              verticalAlignment: pw.TableCellVerticalAlignment.full,
+                              children: [
+                                pw.Table(
+                                  border: const pw.TableBorder(
+                                    verticalInside: pw.BorderSide(color: black, width: thinLine),
+                                  ),
+                                  columnWidths: const {
+                                    0: pw.FlexColumnWidth(29),
+                                    1: pw.FlexColumnWidth(23),
+                                    2: pw.FlexColumnWidth(20),
+                                    3: pw.FlexColumnWidth(28),
+                                  },
+                                  children: [
+                                    pw.TableRow(
+                                      verticalAlignment: pw.TableCellVerticalAlignment.full,
+                                      children: [
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          child: pw.Column(
+                                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                            mainAxisAlignment: pw.MainAxisAlignment.center,
+                                            children: [
+                                              pw.Text('Bill No. & Date', style: labelStyle),
+                                              pw.SizedBox(height: 1.5),
+                                              pw.Text(invNo, style: valStyle, maxLines: 2),
+                                            ],
+                                          ),
+                                        ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          child: pw.Column(
+                                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                            mainAxisAlignment: pw.MainAxisAlignment.center,
+                                            children: [
+                                              pw.Text('Private Mark', style: labelStyle),
+                                              pw.SizedBox(height: 1.5),
+                                              pw.Text(
+                                                pvtMark.isNotEmpty ? pvtMark : 'AS PER BILL',
+                                                style: valStyle,
+                                                maxLines: 2,
                                               ),
-                                              child: pw.Center(
-                                                child: pw.Text(
-                                                  'AT\nOWNER\'S\nRISK',
-                                                  style: pw.TextStyle(
-                                                    fontSize: 7.5,
-                                                    fontWeight: pw.FontWeight.bold,
-                                                    color: black,
-                                                  ),
-                                                  textAlign: pw.TextAlign.center,
+                                            ],
+                                          ),
+                                        ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                            vertical: 4,
+                                          ),
+                                          child: pw.Center(
+                                            child: pw.Text(
+                                              'AT\nOWNER\'S\nRISK',
+                                              style: pw.TextStyle(
+                                                fontSize: 7.5,
+                                                fontWeight: pw.FontWeight.bold,
+                                                color: black,
+                                              ),
+                                              textAlign: pw.TextAlign.center,
+                                            ),
+                                          ),
+                                        ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          child: pw.Column(
+                                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                            mainAxisAlignment: pw.MainAxisAlignment.center,
+                                            children: [
+                                              pw.Text('Goods Value', style: labelStyle),
+                                              pw.SizedBox(height: 1),
+                                              pw.Text(invValStr, style: valStyle, maxLines: 1),
+                                              pw.SizedBox(height: 1),
+                                              pw.Text(
+                                                '(Unloading by Party)',
+                                                style: const pw.TextStyle(
+                                                  fontSize: 6.2,
+                                                  color: muted,
                                                 ),
                                               ),
-                                            ),
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                horizontal: 5,
-                                                vertical: 3.5,
-                                              ),
-                                              child: pw.Column(
-                                                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                                                children: [
-                                                  pw.Text('Goods Value', style: labelStyle),
-                                                  pw.SizedBox(height: 1),
-                                                  pw.Text(invValStr, style: valStyle, maxLines: 1),
-                                                  pw.SizedBox(height: 1),
-                                                  pw.Text(
-                                                    '(Unloading by Party)',
-                                                    style: const pw.TextStyle(
-                                                      fontSize: 6.2,
-                                                      color: muted,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
                                   ],
                                 ),
-
-                                // Right: Crisp Fixed-Row Freight Breakdown (BALANCE anchored flush to bottom)
-                                pw.Column(
-                                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    pw.Table(
-                                      border: const pw.TableBorder(
-                                        horizontalInside: pw.BorderSide(
-                                          color: PdfColors.grey400,
-                                          width: hairLine,
-                                        ),
-                                      ),
-                                      columnWidths: const {
-                                        0: pw.FlexColumnWidth(58),
-                                        1: pw.FlexColumnWidth(42),
-                                      },
-                                      children: [
-                                        pw.TableRow(
-                                          decoration: const pw.BoxDecoration(
-                                            border: pw.Border(
-                                              bottom: pw.BorderSide(
-                                                color: black,
-                                                width: thinLine,
-                                              ),
-                                            ),
-                                          ),
-                                          children: [
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                vertical: 3,
-                                                horizontal: 6,
-                                              ),
-                                              child: pw.Text(
-                                                'FREIGHT DETAILS',
-                                                style: labelBoldStyle,
-                                              ),
-                                            ),
-                                            pw.Padding(
-                                              padding: const pw.EdgeInsets.symmetric(
-                                                vertical: 3,
-                                                horizontal: 6,
-                                              ),
-                                              child: pw.Text(
-                                                'AMOUNT (Rs.)',
-                                                style: labelBoldStyle,
-                                                textAlign: pw.TextAlign.right,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        _freightRow(
-                                          'Freight',
-                                          isLorryCopy
-                                              ? _formatIndianNumber(totalFreight)
-                                              : 'FIXED',
-                                          prominent: true,
-                                        ),
-                                        _freightRow(
-                                          'Statistical Chg.',
-                                          isLorryCopy
-                                              ? (statChg > 0
-                                                  ? _formatIndianNumber(statChg)
-                                                  : '-')
-                                              : 'FIXED',
-                                        ),
-                                        _freightRow(
-                                          'Unloading Chg.',
-                                          isLorryCopy
-                                              ? (unloadChg > 0
-                                                  ? _formatIndianNumber(unloadChg)
-                                                  : '-')
-                                              : 'FIXED',
-                                        ),
-                                        _freightRow(
-                                          'Less: Advance',
-                                          isLorryCopy
-                                              ? (advance > 0
-                                                  ? _formatIndianNumber(advance)
-                                                  : '-')
-                                              : '-',
-                                        ),
-                                      ],
+                                // Right: BALANCE Box sharing the exact 56% | 44% amount column divider!
+                                pw.Table(
+                                  border: const pw.TableBorder(
+                                    verticalInside: pw.BorderSide(
+                                      color: PdfColors.grey500,
+                                      width: hairLine,
                                     ),
-                                    pw.Container(
-                                      decoration: const pw.BoxDecoration(
-                                        border: pw.Border(
-                                          top: pw.BorderSide(
-                                            color: black,
-                                            width: outerLine,
+                                  ),
+                                  columnWidths: const {
+                                    0: pw.FlexColumnWidth(56),
+                                    1: pw.FlexColumnWidth(44),
+                                  },
+                                  children: [
+                                    pw.TableRow(
+                                      verticalAlignment: pw.TableCellVerticalAlignment.middle,
+                                      children: [
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 8,
                                           ),
-                                        ),
-                                      ),
-                                      padding: const pw.EdgeInsets.symmetric(
-                                        vertical: 6,
-                                        horizontal: 6,
-                                      ),
-                                      child: pw.Row(
-                                        mainAxisAlignment:
-                                            pw.MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          pw.Text(
-                                            'BALANCE ($freightType)',
+                                          child: pw.Text(
+                                            'BALANCE\n($freightType)',
                                             style: pw.TextStyle(
                                               fontSize: 8.6,
                                               fontWeight: pw.FontWeight.bold,
                                               color: black,
                                             ),
                                           ),
-                                          pw.Text(
+                                        ),
+                                        pw.Padding(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 8,
+                                          ),
+                                          child: pw.Text(
                                             isLorryCopy
                                                 ? _formatIndianNumber(balance)
                                                 : 'FIXED',
                                             style: pw.TextStyle(
-                                              fontSize: 11,
+                                              fontSize: 11.5,
                                               fontWeight: pw.FontWeight.bold,
                                               color: black,
                                             ),
+                                            textAlign: pw.TextAlign.right,
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -979,7 +1027,7 @@ class PdfService {
                           ),
                           padding: const pw.EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 4,
+                            vertical: 4.5,
                           ),
                           child: pw.Row(
                             crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -1005,14 +1053,14 @@ class PdfService {
                           ),
                         ),
 
-                        // 2F. BOTTOM 68/32 FOOTER (Delivery At / Transhipment + RCM Left | For Company Right)
+                        // 2F. BOTTOM FOOTER (Snapped to Master 65% | 35% vertical spine!)
                         pw.Table(
                           border: const pw.TableBorder(
                             verticalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
                           columnWidths: const {
-                            0: pw.FlexColumnWidth(68),
-                            1: pw.FlexColumnWidth(32),
+                            0: pw.FlexColumnWidth(65),
+                            1: pw.FlexColumnWidth(35),
                           },
                           children: [
                             pw.TableRow(
@@ -1039,7 +1087,7 @@ class PdfService {
                                           ),
                                         ],
                                       ),
-                                      pw.SizedBox(height: 10),
+                                      pw.SizedBox(height: 11),
                                       pw.Row(
                                         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                                         children: [
@@ -1049,7 +1097,7 @@ class PdfService {
                                           ),
                                           pw.Text(
                                             'Not responsible for fire, leakage or breakage.',
-                                            style: const pw.TextStyle(fontSize: 6.4, color: muted),
+                                            style: const pw.TextStyle(fontSize: 6.2, color: muted),
                                           ),
                                         ],
                                       ),

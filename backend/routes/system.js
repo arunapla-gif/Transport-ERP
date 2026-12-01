@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.36",
-      buildNumber: 37,
+      version: "1.0.37",
+      buildNumber: 38,
       forceUpdate: false,
-      releaseNotes: "• Classic Bell/Sivakasi GC Receipt Polish: Removed E-Way Bill, added Thiruchendur Murugan Thunai & (Opp. TNEB) landmark, Lorry/Vehicle No. strip, 3-col Consignor | Freight Charged Upto | Consignee row, classic 4-box Bill/Private Mark/Owner's Risk/Goods Value strip, full-width Rupees bar, and Delivery At / Transhipment space"
+      releaseNotes: "• Precision GC Print Grid Alignment: Unified 65/35 vertical spine across Header, Main Body & Footer, aligned 4-box strip directly with BALANCE row, added continuous vertical Amount column rule, and replaced underscore vehicle line with crisp baseline rule"
     },
     android: {
       version: "1.0.8",
