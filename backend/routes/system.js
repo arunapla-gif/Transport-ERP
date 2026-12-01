@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.38",
-      buildNumber: 39,
+      version: "1.0.39",
+      buildNumber: 40,
       forceUpdate: false,
-      releaseNotes: "• Complete Modern Consignee Copy Revamp: Swiss-minimalist borderless editorial design with 2pt architectural accent bar, open 4-KPI transit ribbon, full-width horizontal-ruled Goods table (no wasted FIXED ledger), 4-column shipment metadata strip, and executive Delivery/Signature footer"
+      releaseNotes: "• Old-ERP Plain-Paper A5 Consignee Copy: Faithful Sivakasi A5 layout with full-height No. of Articles column, open Said to Contain box, tucked boxed GST RCM stamp above the 4-box Bill/Private Mark/Owner's Risk/Goods Value strip, classic Freight Fixed/Advance/Balance/Statistical/Total To-Pay block, full-width Rupees row, and Delivery At / For Company footer"
     },
     android: {
       version: "1.0.8",
