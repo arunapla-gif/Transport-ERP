@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.33",
-      buildNumber: 34,
+      version: "1.0.34",
+      buildNumber: 35,
       forceUpdate: false,
-      releaseNotes: "• GC Print Polish: Clean 68/32 footer (Authorised Signatory only, removed Receiver & Driver signatures), prominent Freight matching Balance size, Indian comma currency formatting, and Invoice Date next to Invoice No."
+      releaseNotes: "• GC A4 Top-Half & A5 Sizing: Scaled up fonts & row heights (19pt title, 13pt GC No, 11pt Freight/Balance, 6 goods rows) and placed dotted cut line tightly 10pt below the GC box with zero awkward white gap"
     },
     android: {
       version: "1.0.8",
