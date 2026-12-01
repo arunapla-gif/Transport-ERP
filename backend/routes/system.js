@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.32",
-      buildNumber: 33,
+      version: "1.0.33",
+      buildNumber: 34,
       forceUpdate: false,
-      releaseNotes: "• GC Print Paper Mode: Added remembered per-PC toggle between 'A5 Paper' (pre-cut A5) and 'A4 Top-Half' (upright A4 portrait top-half with dotted cut line so A4 printers never rotate sideways)"
+      releaseNotes: "• GC Print Polish: Clean 68/32 footer (Authorised Signatory only, removed Receiver & Driver signatures), prominent Freight matching Balance size, Indian comma currency formatting, and Invoice Date next to Invoice No."
     },
     android: {
       version: "1.0.8",

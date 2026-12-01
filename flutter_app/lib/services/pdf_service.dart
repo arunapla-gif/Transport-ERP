@@ -101,6 +101,26 @@ class PdfService {
     return s.split(' ').first;
   }
 
+  static String _formatIndianNumber(num value, {int decimals = 2}) {
+    final bool neg = value < 0;
+    final fixed = value.abs().toStringAsFixed(decimals);
+    final parts = fixed.split('.');
+    final intPart = parts[0];
+    final decPart = parts.length > 1 ? '.${parts[1]}' : '';
+
+    if (intPart.length <= 3) {
+      return '${neg ? '-' : ''}$intPart$decPart';
+    }
+    final lastThree = intPart.substring(intPart.length - 3);
+    final rest = intPart.substring(0, intPart.length - 3);
+    final buf = StringBuffer();
+    for (int i = 0; i < rest.length; i++) {
+      if (i > 0 && (rest.length - i) % 2 == 0) buf.write(',');
+      buf.write(rest[i]);
+    }
+    return '${neg ? '-' : ''}${buf.toString()},$lastThree$decPart';
+  }
+
   /// Generates Multi-Copy GC PDF in A5 Landscape (210mm x 148mm), 100% monochrome black
   /// with hairline borders, zero background fills, and print-shop grid alignment.
   /// - LORRY COPY: Full numeric Freight, Statistical, Unloading, Advance, Balance & Rupees in words.
@@ -178,10 +198,14 @@ class PdfService {
           .toUpperCase();
       final ewbNo = (gc['ewbNumber'] ?? '').toString().trim();
       final pvtMark = (gc['privateMark'] ?? '').toString().trim().toUpperCase();
-      final invNo = (gc['invoiceNumber'] ?? '-').toString().trim();
+      final invNoRaw = (gc['invoiceNumber'] ?? '-').toString().trim();
+      final invDateStr = _formatDdMmYyyy(gc['invoiceDate']);
+      final invNo = (invNoRaw.isNotEmpty && invNoRaw != '-' && invDateStr != '-')
+          ? '$invNoRaw ($invDateStr)'
+          : invNoRaw;
       final invValRaw = double.tryParse(gc['invoiceValue']?.toString() ?? '');
       final invValStr = invValRaw != null && invValRaw > 0
-          ? 'Rs. ${invValRaw.toStringAsFixed(0)}'
+          ? 'Rs. ${_formatIndianNumber(invValRaw, decimals: 0)}'
           : '-';
       final destCity = (cnee['city'] ?? gc['destination'] ?? '-')
           .toString()
@@ -651,7 +675,7 @@ class PdfService {
                           children: [
                             pw.TableRow(
                               children: [
-                                _gcMetaCell('INVOICE NO.', invNo, labelStyle, valStyle),
+                                _gcMetaCell('INVOICE NO. & DATE', invNo, labelStyle, valStyle),
                                 _gcMetaCell('INVOICE VALUE', invValStr, labelStyle, valStyle),
                                 _gcMetaCell(
                                   'E-WAY BILL NO.',
@@ -797,14 +821,15 @@ class PdfService {
                                     _freightRow(
                                       'Freight',
                                       isLorryCopy
-                                          ? totalFreight.toStringAsFixed(2)
+                                          ? _formatIndianNumber(totalFreight)
                                           : 'FIXED',
+                                      prominent: true,
                                     ),
                                     _freightRow(
                                       'Statistical Chg.',
                                       isLorryCopy
                                           ? (statChg > 0
-                                              ? statChg.toStringAsFixed(2)
+                                              ? _formatIndianNumber(statChg)
                                               : '-')
                                           : 'FIXED',
                                     ),
@@ -812,7 +837,7 @@ class PdfService {
                                       'Unloading Chg.',
                                       isLorryCopy
                                           ? (unloadChg > 0
-                                              ? unloadChg.toStringAsFixed(2)
+                                              ? _formatIndianNumber(unloadChg)
                                               : '-')
                                           : 'FIXED',
                                     ),
@@ -820,7 +845,7 @@ class PdfService {
                                       'Less: Advance',
                                       isLorryCopy
                                           ? (advance > 0
-                                              ? advance.toStringAsFixed(2)
+                                              ? _formatIndianNumber(advance)
                                               : '-')
                                           : '-',
                                     ),
@@ -855,7 +880,7 @@ class PdfService {
                                           ),
                                           child: pw.Text(
                                             isLorryCopy
-                                                ? balance.toStringAsFixed(2)
+                                                ? _formatIndianNumber(balance)
                                                 : 'FIXED',
                                             style: pw.TextStyle(
                                               fontSize: 9.8,
@@ -874,45 +899,63 @@ class PdfService {
                           ],
                         ),
 
-                        // 2E. LEGAL CLAUSE + FULL-WIDTH 3-COLUMN SIGNATURES
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.fromLTRB(8, 5, 8, 6),
-                          child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                            children: [
-                              pw.Row(
-                                mainAxisAlignment:
-                                    pw.MainAxisAlignment.spaceBetween,
-                                children: [
-                                  pw.Expanded(
-                                    child: pw.Text(
-                                      'Note: Not responsible for fire, theft, leakage, damage or breakage. Unloading charges payable by party.',
-                                      style: tinyStyle,
-                                    ),
-                                  ),
-                                  pw.SizedBox(width: 8),
-                                  pw.Text(
-                                    'GST RCM PAYABLE BY CONSIGNEE / CONSIGNOR',
-                                    style: labelBoldStyle,
-                                  ),
-                                ],
-                              ),
-                              pw.SizedBox(height: 22),
-                              pw.Row(
-                                mainAxisAlignment:
-                                    pw.MainAxisAlignment.spaceBetween,
-                                children: [
-                                  _sigBlock('Consignee / Receiver Signature', 135),
-                                  _sigBlock('Driver Signature', 115),
-                                  _sigBlock(
-                                    'For $companyName',
-                                    145,
-                                    bold: true,
-                                  ),
-                                ],
-                              ),
-                            ],
+                        // 2E. CLEAN 68/32 FOOTER (Legal Clause Left | Authorised Signatory Right)
+                        pw.Table(
+                          border: const pw.TableBorder(
+                            verticalInside: pw.BorderSide(color: black, width: thinLine),
                           ),
+                          columnWidths: const {
+                            0: pw.FlexColumnWidth(68),
+                            1: pw.FlexColumnWidth(32),
+                          },
+                          children: [
+                            pw.TableRow(
+                              children: [
+                                pw.Padding(
+                                  padding: const pw.EdgeInsets.fromLTRB(8, 6, 8, 6),
+                                  child: pw.Column(
+                                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      pw.Text(
+                                        'Note: Not responsible for fire, theft, leakage, damage or breakage. Unloading charges payable by party.',
+                                        style: tinyStyle,
+                                      ),
+                                      pw.SizedBox(height: 6),
+                                      pw.Text(
+                                        'GST RCM PAYABLE BY CONSIGNEE / CONSIGNOR',
+                                        style: labelBoldStyle,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                pw.Padding(
+                                  padding: const pw.EdgeInsets.fromLTRB(8, 5, 8, 5),
+                                  child: pw.Column(
+                                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      pw.Text(
+                                        'For $companyName',
+                                        style: pw.TextStyle(
+                                          fontSize: 7.8,
+                                          fontWeight: pw.FontWeight.bold,
+                                          color: black,
+                                        ),
+                                        textAlign: pw.TextAlign.center,
+                                      ),
+                                      pw.SizedBox(height: 18),
+                                      pw.Text(
+                                        'Authorised Signatory',
+                                        style: tinyStyle,
+                                        textAlign: pw.TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -989,44 +1032,30 @@ class PdfService {
     );
   }
 
-  static pw.TableRow _freightRow(String label, String value) {
+  static pw.TableRow _freightRow(String label, String value, {bool prominent = false}) {
     return pw.TableRow(
       children: [
         pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4.2, horizontal: 6),
+          padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 6),
           child: pw.Text(
             label,
-            style: const pw.TextStyle(fontSize: 7.8, color: PdfColors.grey700),
+            style: pw.TextStyle(
+              fontSize: prominent ? 8 : 7.8,
+              fontWeight: prominent ? pw.FontWeight.bold : pw.FontWeight.normal,
+              color: prominent ? PdfColors.black : PdfColors.grey700,
+            ),
           ),
         ),
         pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4.2, horizontal: 6),
+          padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 6),
           child: pw.Text(
             value,
             style: pw.TextStyle(
-              fontSize: 8.4,
+              fontSize: prominent ? 9.8 : 8.4,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.black,
             ),
             textAlign: pw.TextAlign.right,
-          ),
-        ),
-      ],
-    );
-  }
-
-  static pw.Widget _sigBlock(String label, double lineWidth, {bool bold = false}) {
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.Container(width: lineWidth, height: 0.45, color: PdfColors.black),
-        pw.SizedBox(height: 3),
-        pw.Text(
-          label,
-          style: pw.TextStyle(
-            fontSize: 7.2,
-            fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-            color: bold ? PdfColors.black : PdfColors.grey700,
           ),
         ),
       ],
