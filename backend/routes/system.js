@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.35",
-      buildNumber: 36,
+      version: "1.0.36",
+      buildNumber: 37,
       forceUpdate: false,
-      releaseNotes: "• Fixed A4 GC Print Clipping: Safe 22pt (~8mm) printer margins, explicit PdfPageFormat passed to Chrome Print Preview, 2-line wrapping on Invoice/Address/Goods, and A4 Top-Half default"
+      releaseNotes: "• Classic Bell/Sivakasi GC Receipt Polish: Removed E-Way Bill, added Thiruchendur Murugan Thunai & (Opp. TNEB) landmark, Lorry/Vehicle No. strip, 3-col Consignor | Freight Charged Upto | Consignee row, classic 4-box Bill/Private Mark/Owner's Risk/Goods Value strip, full-width Rupees bar, and Delivery At / Transhipment space"
     },
     android: {
       version: "1.0.8",
