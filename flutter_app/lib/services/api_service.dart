@@ -439,6 +439,51 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> getAssignedEWayBills({
+    String company = 'BOTH',
+    String? date,
+  }) async {
+    await _ensureAuth();
+    final params = <String, String>{'company': company};
+    if (date != null && date.trim().isNotEmpty) {
+      params['date'] = date.trim();
+    }
+    final uri = Uri.parse('$baseUrl/ewaybill/assigned').replace(queryParameters: params);
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      String msg = 'Failed to fetch assigned E-Way Bills';
+      try {
+        msg = jsonDecode(response.body)['error'] ?? msg;
+      } catch (_) {}
+      throw Exception(msg);
+    }
+  }
+
+  static Future<Map<String, dynamic>> getEWayBillReports({
+    String company = 'ALL',
+    int days = 30,
+  }) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ewaybill/reports').replace(
+      queryParameters: {
+        'company': company,
+        'days': days.toString(),
+      },
+    );
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      String msg = 'Failed to load E-Way Bill reports';
+      try {
+        msg = jsonDecode(response.body)['error'] ?? msg;
+      } catch (_) {}
+      throw Exception(msg);
+    }
+  }
+
   static Future<Map<String, dynamic>> fetchEWayBill(String ewbNumber, {String? company}) async {
     await _ensureAuth();
     final query = company != null && company.isNotEmpty ? '?company=$company' : '';

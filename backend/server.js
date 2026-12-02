@@ -1431,6 +1431,443 @@ app.put('/api/gdms/:id', async (req, res) => {
 // ==============================
 // E-WAY BILL ENDPOINTS (WhiteBooks Live GSP)
 // ==============================
+
+// Helper: Parse NIC E-Way Bill date strings like "17/12/2026 11:59:00 PM" or "17/12/2026 12.00:00 PM"
+function parseNicDateTime(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/\./g, ':');
+  const m = cleaned.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
+  if (!m) {
+    const fallback = new Date(raw);
+    return isNaN(fallback.getTime()) ? null : fallback;
+  }
+  const day = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10) - 1;
+  const year = parseInt(m[3], 10);
+  let hour = m[4] ? parseInt(m[4], 10) : 23;
+  const min = m[5] ? parseInt(m[5], 10) : 59;
+  const sec = m[6] ? parseInt(m[6], 10) : 0;
+  const ampm = m[7] ? m[7].toUpperCase() : null;
+  if (ampm === 'PM' && hour < 12) hour += 12;
+  if (ampm === 'AM' && hour === 12) hour = 0;
+  // Interpret NIC timestamps in IST (+05:30)
+  const utcMs = Date.UTC(year, month, day, hour, min, sec) - (5.5 * 60 * 60 * 1000);
+  return new Date(utcMs);
+}
+
+// Helper: Today's date in IST as DD/MM/YYYY for NIC API
+function getTodayNicDateIST() {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const dd = String(istNow.getUTCDate()).padStart(2, '0');
+  const mm = String(istNow.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = istNow.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+// 1. Live NIC Portal: Get E-Way Bills Assigned to Transporter (AP / BELL / BOTH) by Date
+// Cross-checked in real time against PostgreSQL GC & WarehouseInward tables
+app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
+  try {
+    const companyParam = String(req.query.company || 'BOTH').toUpperCase();
+    const dateStr = (req.query.date && String(req.query.date).trim()) || getTodayNicDateIST();
+
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) {
+      return res.status(400).json({ error: 'Invalid date format. Expected DD/MM/YYYY.' });
+    }
+
+    const targets = companyParam === 'AP' ? ['AP']
+      : companyParam === 'BELL' ? ['BELL']
+      : ['AP', 'BELL'];
+
+    const fetchForCompany = async (comp) => {
+      try {
+        const { gstin, clientId, clientSecret, email } = getWhitebooksAuth(comp);
+        const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybillsfortransporter?email=${encodeURIComponent(email)}&date=${encodeURIComponent(dateStr)}`;
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'client_id': clientId,
+            'client_secret': clientSecret,
+            'gstin': gstin,
+            'ip_address': '127.0.0.1'
+          }
+        });
+
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (_) {
+          data = {};
+        }
+
+        const statusDesc = String(data.status_desc || data.message || data.error?.message || '').trim();
+        let parsedDesc = statusDesc;
+        if (statusDesc.startsWith('{')) {
+          try {
+            const inner = JSON.parse(statusDesc);
+            parsedDesc = inner.errorCodes || inner.message || statusDesc;
+          } catch (_) {}
+        }
+
+        if (!response.ok || data.status_cd === '0' || data.status_cd === 0) {
+          const lower = (parsedDesc || '').toLowerCase();
+          // NIC error codes 359 / 360 / "no records found" simply mean 0 EWBs assigned on this date
+          if (lower.includes('no record') || lower.includes('not found') || lower.includes('359') || lower.includes('360') || lower.includes('no e-way') || lower.includes('no eway')) {
+            return { company: comp, gstin, items: [], status: 'EMPTY', message: 'No E-Way Bills assigned on this date' };
+          }
+          return { company: comp, gstin, items: [], status: 'ERROR', message: parsedDesc || `NIC returned HTTP ${response.status}` };
+        }
+
+        logApiUsage('WhiteBooks', `Assigned EWBs (${comp})`, 'Success', 0.10);
+        const list = Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : []);
+        return {
+          company: comp,
+          gstin,
+          items: list.map((row) => ({ ...row, _company: comp, _transporterGstin: gstin })),
+          status: 'OK',
+          message: `${list.length} E-Way Bill(s) fetched`
+        };
+      } catch (err) {
+        return { company: comp, gstin: null, items: [], status: 'ERROR', message: err.message };
+      }
+    };
+
+    const companyResults = await Promise.all(targets.map(fetchForCompany));
+    const rawItems = companyResults.flatMap((r) => r.items);
+
+    const ewbNos = [...new Set(rawItems.map((i) => String(i.ewbNo || '').trim()).filter(Boolean))];
+    const genGstins = [...new Set(rawItems.map((i) => String(i.genGstin || '').trim().toUpperCase()).filter(Boolean))];
+
+    // Cross-check against ERP database (zero extra API cost)
+    const [matchedGcs, matchedInwards, matchedConsignors] = await Promise.all([
+      ewbNos.length > 0
+        ? prisma.gC.findMany({
+            where: { ewbNumber: { in: ewbNos } },
+            select: {
+              id: true,
+              gcNumber: true,
+              date: true,
+              status: true,
+              godown: true,
+              invoiceValue: true,
+              ewbNumber: true,
+              ewbRawData: true,
+              consignor: { select: { name: true, city: true } },
+              consignee: { select: { name: true, city: true } },
+              gdm: {
+                select: {
+                  id: true,
+                  gdmNumber: true,
+                  status: true,
+                  cewbNumber: true,
+                  vehicle: { select: { vehicleNumber: true } }
+                }
+              }
+            }
+          })
+        : [],
+      ewbNos.length > 0
+        ? prisma.warehouseInward.findMany({
+            where: { ewayBillNo: { in: ewbNos } },
+            select: {
+              id: true,
+              receiptNo: true,
+              ewayBillNo: true,
+              consignorName: true,
+              consigneeName: true,
+              consigneeCity: true,
+              articles: true,
+              godownNo: true,
+              createdAt: true
+            }
+          })
+        : [],
+      genGstins.length > 0
+        ? prisma.consignor.findMany({
+            where: { gstin: { in: genGstins } },
+            select: { id: true, name: true, gstin: true, city: true, phone: true }
+          })
+        : []
+    ]);
+
+    const gcByEwb = new Map(matchedGcs.map((g) => [String(g.ewbNumber).trim(), g]));
+    const inwardByEwb = new Map(matchedInwards.map((w) => [String(w.ewayBillNo).trim(), w]));
+    const consignorByGstin = new Map(matchedConsignors.map((c) => [String(c.gstin).trim().toUpperCase(), c]));
+
+    const nowMs = Date.now();
+    const enriched = rawItems.map((item) => {
+      const ewbNo = String(item.ewbNo || '').trim();
+      const genGstin = String(item.genGstin || '').trim().toUpperCase();
+      const gc = gcByEwb.get(ewbNo) || null;
+      const inward = inwardByEwb.get(ewbNo) || null;
+      const knownConsignor = consignorByGstin.get(genGstin) || null;
+
+      let erpStatus = 'EXPECTED';
+      if (gc) erpStatus = 'BOOKED';
+      else if (inward) erpStatus = 'IN_GODOWN';
+
+      const validDate = parseNicDateTime(item.validUpto);
+      const hoursLeft = validDate ? Math.round(((validDate.getTime() - nowMs) / 3600000) * 10) / 10 : null;
+      let expiryState = 'ACTIVE';
+      if (hoursLeft !== null) {
+        if (hoursLeft <= 0) expiryState = 'EXPIRED';
+        else if (hoursLeft <= 24) expiryState = 'EXPIRING_24H';
+        else if (hoursLeft <= 48) expiryState = 'EXPIRING_48H';
+      }
+
+      return {
+        ewbNo,
+        ewbDate: item.ewbDate || '',
+        genGstin,
+        consignorName: knownConsignor?.name || gc?.consignor?.name || inward?.consignorName || null,
+        consignorCity: knownConsignor?.city || gc?.consignor?.city || null,
+        consignorPhone: knownConsignor?.phone || null,
+        company: item._company,
+        transporterGstin: item._transporterGstin,
+        docNo: item.docNo || '',
+        docDate: item.docDate || '',
+        delPlace: item.delPlace || '',
+        delPinCode: item.delPinCode ? String(item.delPinCode) : '',
+        delStateCode: item.delStateCode ? String(item.delStateCode) : '',
+        validUpto: item.validUpto || '',
+        hoursLeft,
+        expiryState,
+        extendedTimes: item.extendedTimes ?? 0,
+        nicStatus: item.status || 'ACT',
+        rejectStatus: item.rejectStatus || 'N',
+        erpStatus,
+        gc: gc ? {
+          id: gc.id,
+          gcNumber: gc.gcNumber,
+          status: gc.status,
+          godown: gc.godown,
+          invoiceValue: gc.invoiceValue,
+          consigneeName: gc.consignee?.name || null,
+          consigneeCity: gc.consignee?.city || null,
+          gdmNumber: gc.gdm?.gdmNumber || null,
+          vehicleNumber: gc.gdm?.vehicle?.vehicleNumber || null,
+          cewbNumber: gc.gdm?.cewbNumber || null,
+          hasCachedRawData: Boolean(gc.ewbRawData)
+        } : null,
+        inward: inward ? {
+          id: inward.id,
+          receiptNo: inward.receiptNo,
+          godownNo: inward.godownNo,
+          articles: inward.articles,
+          consigneeName: inward.consigneeName,
+          consigneeCity: inward.consigneeCity,
+          createdAt: inward.createdAt
+        } : null
+      };
+    });
+
+    // Sort: EXPECTED first, then IN_GODOWN, then BOOKED; newest EWB first inside each bucket
+    const statusRank = { EXPECTED: 0, IN_GODOWN: 1, BOOKED: 2 };
+    enriched.sort((a, b) => {
+      const r = (statusRank[a.erpStatus] ?? 9) - (statusRank[b.erpStatus] ?? 9);
+      if (r !== 0) return r;
+      return b.ewbNo.localeCompare(a.ewbNo);
+    });
+
+    const summary = {
+      total: enriched.length,
+      expected: enriched.filter((e) => e.erpStatus === 'EXPECTED').length,
+      inGodown: enriched.filter((e) => e.erpStatus === 'IN_GODOWN').length,
+      booked: enriched.filter((e) => e.erpStatus === 'BOOKED').length,
+      apCount: enriched.filter((e) => e.company === 'AP').length,
+      bellCount: enriched.filter((e) => e.company === 'BELL').length
+    };
+
+    res.json({
+      date: dateStr,
+      company: companyParam,
+      summary,
+      companyStatus: companyResults.map(({ company, gstin, status, message, items }) => ({
+        company,
+        gstin,
+        status,
+        message,
+        count: items.length
+      })),
+      items: enriched
+    });
+  } catch (error) {
+    console.error('Assigned EWBs API Error:', error.message);
+    res.status(500).json({ error: error.message || 'Failed to fetch assigned E-Way Bills from NIC' });
+  }
+});
+
+// 2. Zero-Cost DB E-Way Bill Reports (Expiring Soon, Pending Part-B, CEWB Register)
+app.get('/api/ewaybill/reports', async (req, res) => {
+  try {
+    const companyParam = String(req.query.company || 'ALL').toUpperCase();
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 180);
+    const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    const apGstin = (process.env.WHITEBOOKS_GSTIN || process.env.TRANSPORTER_GSTIN || '33AADHP9192F1Z0').trim().toUpperCase();
+    const bellGstin = (process.env.BELL_WHITEBOOKS_GSTIN || '33AGKPK2374D1ZN').trim().toUpperCase();
+
+    const [ewbGcs, cewbGdms] = await Promise.all([
+      prisma.gC.findMany({
+        where: {
+          ewbNumber: { not: null },
+          NOT: { ewbNumber: '' },
+          date: { gte: sinceDate }
+        },
+        orderBy: { date: 'desc' },
+        take: 400,
+        select: {
+          id: true,
+          gcNumber: true,
+          date: true,
+          status: true,
+          branch: true,
+          godown: true,
+          invoiceNumber: true,
+          invoiceValue: true,
+          ewbNumber: true,
+          ewbRawData: true,
+          gdmId: true,
+          consignor: { select: { name: true, gstin: true, city: true } },
+          consignee: { select: { name: true, gstin: true, city: true } },
+          gdm: {
+            select: {
+              id: true,
+              gdmNumber: true,
+              status: true,
+              cewbNumber: true,
+              vehicle: { select: { vehicleNumber: true } }
+            }
+          }
+        }
+      }),
+      prisma.gDM.findMany({
+        where: {
+          cewbNumber: { not: null },
+          NOT: { cewbNumber: '' },
+          date: { gte: sinceDate }
+        },
+        orderBy: { date: 'desc' },
+        take: 150,
+        select: {
+          id: true,
+          gdmNumber: true,
+          date: true,
+          status: true,
+          branch: true,
+          fromLocation: true,
+          toName: true,
+          deliveryAt: true,
+          destination: true,
+          cewbNumber: true,
+          vehicle: { select: { vehicleNumber: true } },
+          gcs: {
+            select: {
+              id: true,
+              gcNumber: true,
+              ewbNumber: true,
+              invoiceValue: true
+            }
+          }
+        }
+      })
+    ]);
+
+    const nowMs = Date.now();
+    const mappedGcs = [];
+    for (const gc of ewbGcs) {
+      const raw = (gc.ewbRawData && typeof gc.ewbRawData === 'object') ? gc.ewbRawData : {};
+      const tId = String(raw.transporterId || '').trim().toUpperCase();
+      let detectedCompany = 'AP';
+      if (tId === bellGstin || String(gc.gcNumber || '').toUpperCase().startsWith('B')) {
+        detectedCompany = 'BELL';
+      } else if (tId === apGstin) {
+        detectedCompany = 'AP';
+      }
+      if (companyParam !== 'ALL' && detectedCompany !== companyParam) continue;
+
+      const validUptoStr = raw.validUpto || '';
+      const validDate = parseNicDateTime(validUptoStr);
+      const hoursLeft = validDate ? Math.round(((validDate.getTime() - nowMs) / 3600000) * 10) / 10 : null;
+      let expiryState = 'UNKNOWN';
+      if (hoursLeft !== null) {
+        if (hoursLeft <= 0) expiryState = 'EXPIRED';
+        else if (hoursLeft <= 24) expiryState = 'EXPIRING_24H';
+        else if (hoursLeft <= 48) expiryState = 'EXPIRING_48H';
+        else expiryState = 'ACTIVE';
+      }
+
+      mappedGcs.push({
+        gcId: gc.id,
+        gcNumber: gc.gcNumber,
+        gcDate: gc.date,
+        gcStatus: gc.status,
+        branch: gc.branch,
+        godown: gc.godown,
+        company: detectedCompany,
+        ewbNo: gc.ewbNumber,
+        ewayBillDate: raw.ewayBillDate || '',
+        validUpto: validUptoStr,
+        hoursLeft,
+        expiryState,
+        invoiceNumber: gc.invoiceNumber || raw.docNo || '',
+        invoiceValue: gc.invoiceValue || raw.totInvValue || 0,
+        consignorName: gc.consignor?.name || raw.fromTrdName || '',
+        consignorCity: gc.consignor?.city || raw.fromPlace || '',
+        consigneeName: gc.consignee?.name || raw.toTrdName || '',
+        consigneeCity: gc.consignee?.city || raw.toPlace || '',
+        gdmId: gc.gdmId,
+        gdmNumber: gc.gdm?.gdmNumber || null,
+        vehicleNumber: gc.gdm?.vehicle?.vehicleNumber || null,
+        cewbNumber: gc.gdm?.cewbNumber || null,
+        ewbRawData: Object.keys(raw).length > 0 ? raw : null
+      });
+    }
+
+    const isOpenGc = (g) => !['Delivered', 'Cancelled'].includes(g.gcStatus || '');
+    const expiringWatchlist = mappedGcs
+      .filter((g) => isOpenGc(g) && ['EXPIRED', 'EXPIRING_24H', 'EXPIRING_48H'].includes(g.expiryState))
+      .sort((a, b) => (a.hoursLeft ?? 9999) - (b.hoursLeft ?? 9999));
+
+    const pendingPartB = mappedGcs.filter((g) => isOpenGc(g) && !g.gdmId);
+
+    const cewbs = cewbGdms.map((g) => ({
+      gdmId: g.id,
+      gdmNumber: g.gdmNumber,
+      date: g.date,
+      status: g.status,
+      branch: g.branch,
+      fromLocation: g.fromLocation || 'SIVAKASI',
+      destination: g.deliveryAt || g.toName || g.destination || '',
+      vehicleNumber: g.vehicle?.vehicleNumber || '',
+      cewbNumber: g.cewbNumber,
+      gcCount: g.gcs.length,
+      ewbCount: g.gcs.filter((x) => x.ewbNumber).length,
+      totalValue: g.gcs.reduce((sum, x) => sum + (Number(x.invoiceValue) || 0), 0),
+      ewbNumbers: g.gcs.map((x) => x.ewbNumber).filter(Boolean)
+    }));
+
+    res.json({
+      days,
+      company: companyParam,
+      summary: {
+        totalTrackedEwbs: mappedGcs.length,
+        expiringCount: expiringWatchlist.length,
+        expiredCount: expiringWatchlist.filter((e) => e.expiryState === 'EXPIRED').length,
+        pendingPartBCount: pendingPartB.length,
+        cewbCount: cewbs.length
+      },
+      expiringWatchlist,
+      pendingPartB,
+      cewbs
+    });
+  } catch (error) {
+    console.error('EWB Reports API Error:', error.message);
+    res.status(500).json({ error: error.message || 'Failed to generate E-Way Bill reports' });
+  }
+});
+
 app.get('/api/ewaybill/:ewaybillno', paidApiLimiter, async (req, res) => {
   try {
     const ewaybillno = req.params.ewaybillno?.replace(/\s+/g, '');

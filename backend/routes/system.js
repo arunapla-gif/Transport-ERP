@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.43",
-      buildNumber: 44,
+      version: "1.0.44",
+      buildNumber: 45,
       forceUpdate: false,
-      releaseNotes: "• Low & Medium Polish Pass: Added consignorPhone column to WarehouseInward for WhatsApp receipts, fixed IST (+05:30) midnight date boundary, excluded FACTORY loads from live physical floor stock, filtered archived parties out of active dropdowns, prevented silent duplicate overwrites in Party & HSN Masters, wired Print Hub _isPrinting guard, and cleaned up placeholder buttons"
+      releaseNotes: "• New Assigned E-Way Bills (NIC) & Reports screen: Live AP/BELL incoming E-Way Bill radar cross-checked against Warehouse Inward & GC Register, Expiring & Pending Part-B watchlist, CEWB Register, and 1-click Form GST EWB-01 PDF with scannable NIC QR code"
     },
     android: {
       version: "1.0.8",

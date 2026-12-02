@@ -34,6 +34,7 @@ import 'godown_planner_screen.dart';
 import 'legacy_rapid_entry_screen.dart';
 import 'legacy_viewer_screen.dart';
 import 'remote_scanner_screen.dart';
+import 'assigned_ewb_screen.dart';
 import '../services/update_service.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -220,6 +221,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'title': 'Legacy MDB Viewer', 'screen': const LegacyViewerScreen()},   // 29
       {'title': 'Remote Scanner', 'screen': const RemoteScannerScreen()},     // 30
       {'title': 'Warehouse Intelligence', 'screen': const WarehouseIntelligenceScreen()}, // 31
+      {'title': 'Assigned EWBs (NIC)', 'screen': const AssignedEwbScreen()},             // 32
     ];
   }
 
@@ -396,6 +398,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'desc': 'E-Way bill & GST filings',
         'index': 15,
         'icon': Icons.shield_rounded,
+      },
+      {
+        'title': 'Assigned EWBs (NIC)',
+        'desc': 'Live AP/BELL incoming E-Way bills & QR print',
+        'index': 32,
+        'icon': Icons.radar_rounded,
       },
     ],
     'System': [
