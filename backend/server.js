@@ -1481,17 +1481,19 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
 
     const fetchForCompany = async (comp) => {
       try {
-        const { gstin, clientId, clientSecret, email } = getWhitebooksAuth(comp);
+        const { gstin, username, clientId, clientSecret, email } = getWhitebooksAuth(comp);
         const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybillsfortransporter?email=${encodeURIComponent(email)}&date=${encodeURIComponent(dateStr)}`;
+        const headers = {
+          'Content-Type': 'application/json',
+          'client_id': clientId,
+          'client_secret': clientSecret,
+          'gstin': gstin,
+          'ip_address': '127.0.0.1'
+        };
+        if (username) headers['user_name'] = username;
         const response = await fetch(url, {
           method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'client_id': clientId,
-            'client_secret': clientSecret,
-            'gstin': gstin,
-            'ip_address': '127.0.0.1'
-          }
+          headers
         });
 
         let data = {};
@@ -1971,18 +1973,20 @@ function getWhitebooksAuth(companyStr) {
   const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
   const email = process.env.WHITEBOOKS_EMAIL?.trim();
 
-  let gstin;
+  let gstin, username;
   if (companyStr === 'BELL') {
     gstin = process.env.BELL_WHITEBOOKS_GSTIN?.trim();
+    username = process.env.BELL_WHITEBOOKS_USERNAME?.trim();
   } else {
     gstin = process.env.WHITEBOOKS_GSTIN?.trim() || process.env.TRANSPORTER_GSTIN?.trim();
+    username = process.env.WHITEBOOKS_USERNAME?.trim();
   }
   
   if (!gstin || !clientId || !clientSecret || !email) {
     throw new Error(`Missing WhiteBooks Credentials for ${companyStr}`);
   }
 
-  return { gstin, clientId, clientSecret, email };
+  return { gstin, username, clientId, clientSecret, email };
 }
 
 app.post('/api/ewaybill/generate', paidApiLimiter, async (req, res) => {
