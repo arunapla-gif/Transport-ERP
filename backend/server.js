@@ -1544,7 +1544,8 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
           }
         }
 
-        const statusDesc = String(data.status_desc || data.message || data.error?.message || '').trim();
+        const errCode = String(data.error?.error_cd || data.errorCodes || '').trim();
+        const statusDesc = String(data.status_desc || data.error?.message || data.message || '').trim();
         let parsedDesc = statusDesc;
         if (statusDesc.startsWith('{')) {
           try {
@@ -1554,12 +1555,21 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
         }
 
         if (!response.ok || data.status_cd === '0' || data.status_cd === 0) {
-          const lower = (parsedDesc || '').toLowerCase();
-          // NIC error codes 359 / 360 / "no records found" simply mean 0 EWBs assigned on this date
-          if (lower.includes('no record') || lower.includes('not found') || lower.includes('359') || lower.includes('360') || lower.includes('no e-way') || lower.includes('no eway')) {
+          const lower = `${parsedDesc} ${errCode}`.toLowerCase();
+          // NIC error codes 359 / 360 / 604 / empty status_desc on HTTP 200 simply mean 0 EWBs assigned on this date
+          if (
+            (response.ok && !parsedDesc && !errCode) ||
+            lower.includes('no record') ||
+            lower.includes('not found') ||
+            lower.includes('359') ||
+            lower.includes('360') ||
+            lower.includes('604') ||
+            lower.includes('no e-way') ||
+            lower.includes('no eway')
+          ) {
             return { company: comp, gstin, items: [], status: 'EMPTY', message: 'No E-Way Bills assigned on this date' };
           }
-          return { company: comp, gstin, items: [], status: 'ERROR', message: parsedDesc || `NIC returned HTTP ${response.status}` };
+          return { company: comp, gstin, items: [], status: 'ERROR', message: parsedDesc || errCode || `NIC returned HTTP ${response.status}` };
         }
 
         logApiUsage('WhiteBooks', `Assigned EWBs (${comp})`, 'Success', 0.10);
