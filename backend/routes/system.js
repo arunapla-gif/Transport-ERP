@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.39",
-      buildNumber: 40,
+      version: "1.0.40",
+      buildNumber: 41,
       forceUpdate: false,
-      releaseNotes: "• Old-ERP Plain-Paper A5 Consignee Copy: Faithful Sivakasi A5 layout with full-height No. of Articles column, open Said to Contain box, tucked boxed GST RCM stamp above the 4-box Bill/Private Mark/Owner's Risk/Goods Value strip, classic Freight Fixed/Advance/Balance/Statistical/Total To-Pay block, full-width Rupees row, and Delivery At / For Company footer"
+      releaseNotes: "• Mandatory Godown Selection (1-8 or FACTORY) on GC Entry & API: New GCs start unselected so clerks consciously pick the bay or FACTORY, with hard form + server-side validation preventing unassigned stock"
     },
     android: {
       version: "1.0.8",

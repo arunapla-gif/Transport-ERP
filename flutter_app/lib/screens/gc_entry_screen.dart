@@ -424,14 +424,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               .where((name) => name.isNotEmpty)
               .toSet()
               .toList();
-          if (_defaultGodown.isEmpty && _godownNames.isNotEmpty) {
-            _defaultGodown = _godownNames.first;
-            for (final row in _itemRows) {
-              if (row.godownController.text.trim().isEmpty) {
-                row.godownController.text = _defaultGodown;
-              }
-            }
-          }
+          // New GCs intentionally start with no godown selected so clerks consciously pick 1-8 or FACTORY.
           _isLoadingMasters = false;
         });
       }
@@ -773,6 +766,16 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     if (_selectedConsignor == null || _selectedConsignee == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select Consignor and Consignee'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+    final hasMissingGodown = _itemRows.any((r) => r.godownController.text.trim().isEmpty);
+    if (hasMissingGodown) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a Godown (1-8 or FACTORY) for all goods items.'),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -1752,22 +1755,30 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     child: Builder(
                                       builder: (_) {
                                         final headerOptions = <String>[
-                                          '',
                                           ..._godownNames,
                                           if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
                                         ];
                                         return DropdownButtonFormField<String>(
                                           isExpanded: true,
-                                          value: headerOptions.contains(_defaultGodown) ? _defaultGodown : '',
+                                          value: headerOptions.contains(_defaultGodown) ? _defaultGodown : null,
+                                          hint: const Text('Select Godown *', overflow: TextOverflow.ellipsis),
                                           decoration: const InputDecoration(
-                                            labelText: 'Godown (Default)',
+                                            labelText: 'Godown (Default) *',
                                             border: OutlineInputBorder(),
                                           ),
+                                          validator: (v) {
+                                            final allRowsSet = _itemRows.isNotEmpty &&
+                                                _itemRows.every((r) => r.godownController.text.trim().isNotEmpty);
+                                            if ((v == null || v.trim().isEmpty) && !allRowsSet) {
+                                              return 'Select Godown';
+                                            }
+                                            return null;
+                                          },
                                           items: headerOptions
                                               .map((g) => DropdownMenuItem(
                                                     value: g,
                                                     child: Text(
-                                                      g.isEmpty ? 'None' : g,
+                                                      g,
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
                                                   ))
@@ -2318,7 +2329,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     SizedBox(width: 8),
                                     Expanded(flex: 1, child: Text('HSN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 8),
-                                    Expanded(flex: 2, child: Text('GODOWN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                    Expanded(flex: 2, child: Text('GODOWN *', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 8),
                                     Expanded(flex: 4, child: Text('DESCRIPTION OF GOODS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                     SizedBox(width: 72),
@@ -2420,22 +2431,28 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                           builder: (_) {
                                             final rowVal = row.godownController.text.trim();
                                             final rowOptions = <String>[
-                                              '',
                                               ..._godownNames,
                                               if (rowVal.isNotEmpty && !_godownNames.contains(rowVal)) rowVal,
                                             ];
                                             return DropdownButtonFormField<String>(
                                               isExpanded: true,
-                                              value: rowOptions.contains(rowVal) ? rowVal : '',
+                                              value: rowOptions.contains(rowVal) ? rowVal : null,
+                                              hint: const Text(
+                                                'Bay *',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                                              ),
                                               decoration: const InputDecoration(
                                                 border: OutlineInputBorder(),
                                                 contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                                               ),
+                                              validator: (val) =>
+                                                  (val == null || val.trim().isEmpty) ? 'Required' : null,
                                               items: rowOptions
                                                   .map((g) => DropdownMenuItem(
                                                         value: g,
                                                         child: Text(
-                                                          g.isEmpty ? '-' : g,
+                                                          g,
                                                           overflow: TextOverflow.ellipsis,
                                                           style: const TextStyle(fontSize: 12),
                                                         ),

@@ -820,15 +820,30 @@ app.post('/api/gcs', async (req, res) => {
     let { goods, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, branch = 'MAIN', ...gcData } = req.body;
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
 
+    // Enforce mandatory Godown (1-8 or FACTORY) on every new GC
+    const topGodown = (gcData.godown || '').toString().trim();
+    const normalizedGoods = Array.isArray(goods) ? goods.map(item => ({
+      ...item,
+      godown: (item.godown || '').toString().trim() || topGodown,
+    })) : [];
+    const hasMissingItemGodown = normalizedGoods.some(item => !item.godown);
+    if ((!topGodown && normalizedGoods.length === 0) || hasMissingItemGodown) {
+      return res.status(400).json({ error: 'Godown (1-8 or FACTORY) is mandatory for every GC.' });
+    }
+    const distinctGodowns = [...new Set(normalizedGoods.map(i => i.godown).filter(Boolean))];
+    if (distinctGodowns.length > 0) {
+      gcData.godown = distinctGodowns.join(', ');
+    }
+
     // Apply strict server-side calculation & consistency rules
-    recalculateAndValidateGcFinancials(gcData, goods);
+    recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
     const gc = await prisma.gC.create({
       data: {
         ...gcData,
         branch,
         goods: {
-          create: goods.map(item => ({
+          create: normalizedGoods.map(item => ({
             articleCount: item.articles ? parseInt(item.articles) : null,
             units: item.units,
             hsn: item.hsn,
@@ -868,8 +883,22 @@ app.put('/api/gcs/:id', async (req, res) => {
   try {
     const { goods, consignorId, consigneeId, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, ...gcData } = req.body;
     
+    const topGodown = (gcData.godown || '').toString().trim();
+    const normalizedGoods = Array.isArray(goods) ? goods.map(item => ({
+      ...item,
+      godown: (item.godown || '').toString().trim() || topGodown,
+    })) : [];
+    const hasMissingItemGodown = normalizedGoods.some(item => !item.godown);
+    if ((!topGodown && normalizedGoods.length === 0) || hasMissingItemGodown) {
+      return res.status(400).json({ error: 'Godown (1-8 or FACTORY) is mandatory for every GC.' });
+    }
+    const distinctGodowns = [...new Set(normalizedGoods.map(i => i.godown).filter(Boolean))];
+    if (distinctGodowns.length > 0) {
+      gcData.godown = distinctGodowns.join(', ');
+    }
+
     // Apply strict server-side calculation & consistency rules
-    recalculateAndValidateGcFinancials(gcData, goods);
+    recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
@@ -879,7 +908,7 @@ app.put('/api/gcs/:id', async (req, res) => {
         consignee: { connect: { id: parseInt(consigneeId) } },
         goods: {
           deleteMany: {}, // Delete all existing goods for this GC
-          create: goods.map(item => ({
+          create: normalizedGoods.map(item => ({
             articleCount: item.articles ? parseInt(item.articles) : null,
             units: item.units,
             hsn: item.hsn,
