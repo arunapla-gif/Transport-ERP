@@ -520,6 +520,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
     if (confirm != true) return;
     try {
       await ApiService.deleteParty(widget.endpoint, p.id);
+      if (_id == p.id) _clearForm();
       _showToast('Record archived');
       _fetchParties(1);
     } catch (e) {

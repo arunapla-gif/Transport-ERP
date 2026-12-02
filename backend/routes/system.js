@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.40",
-      buildNumber: 41,
+      version: "1.0.41",
+      buildNumber: 42,
       forceUpdate: false,
-      releaseNotes: "• Mandatory Godown Selection (1-8 or FACTORY) on GC Entry & API: New GCs start unselected so clerks consciously pick the bay or FACTORY, with hard form + server-side validation preventing unassigned stock"
+      releaseNotes: "• Full 4-Module Workflow Stabilization: Fixed post-Save GC Print TypeError & party includes, Recent GCs drawer names, Retail/Rapid/Freight GC bugs, Reports DateTime 500 crash & KPI totals, GDM Delivered status protection, Auto-Heal Part-B 500 crash, Warehouse Intelligence Tab 3 checkbox crash, Godown Master Redis cache invalidation, Party Ledger phantom credits, Trip Settlement branch lock, and instant Admin suspension lockout"
     },
     android: {
       version: "1.0.8",

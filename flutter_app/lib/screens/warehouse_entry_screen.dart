@@ -232,7 +232,7 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
     if (ewbData['itemList'] != null && ewbData['itemList'] is List) {
       int totalQty = 0;
       for (var item in (ewbData['itemList'] as List)) {
-        totalQty += int.tryParse(item['quantity']?.toString() ?? '0') ?? 0;
+        totalQty += double.tryParse(item['quantity']?.toString() ?? '0')?.round() ?? 0;
       }
       _articlesController.text = totalQty.toString();
     }
@@ -437,6 +437,9 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
               if (entry.id == null) return;
               try {
                 await ApiService.deleteWarehouseInward(entry.id!);
+                if (_editingInwardId == entry.id) {
+                  _cancelEdit();
+                }
                 setState(() {
                   _todayInwards.removeWhere((e) => e.id == entry.id);
                   if (_recentEntry?.id == entry.id) {

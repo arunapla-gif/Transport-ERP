@@ -872,6 +872,7 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                       child: SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: DataTable(
+                          showCheckboxColumn: false,
                           headingRowHeight: 40,
                           columns: const [
                             DataColumn(label: Text('CUSTOMER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800))),

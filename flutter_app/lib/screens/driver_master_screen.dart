@@ -229,6 +229,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
     if (confirm != true) return;
     try {
       await ApiService.deleteDriver(d.id);
+      if (_id == d.id) _clearForm();
       _showToast('Driver deleted');
       _fetchDrivers(1);
     } catch (e) {
@@ -273,7 +274,8 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
     return _drivers.where((d) {
       return d.name.toLowerCase().contains(term) ||
           d.licenseNumber.toLowerCase().contains(term) ||
-          (d.phone?.toLowerCase().contains(term) ?? false);
+          (d.phone?.toLowerCase().contains(term) ?? false) ||
+          (d.rto?.toLowerCase().contains(term) ?? false);
     }).toList();
   }
 

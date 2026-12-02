@@ -1459,10 +1459,12 @@ class ApiService {
     String fy = 'ALL',
     String partyType = 'consignor',
   }) async {
+    await _ensureAuth();
     final uri = Uri.parse(
       '$baseUrl/warehouse-intelligence?fy=${Uri.encodeComponent(fy)}&partyType=${Uri.encodeComponent(partyType)}',
     );
     final response = await _client.get(uri, headers: _headers);
+    _handleUnauthorized(response.statusCode);
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
       return decoded is Map<String, dynamic> ? decoded : {};

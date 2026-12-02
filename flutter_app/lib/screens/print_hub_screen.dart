@@ -89,6 +89,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     _debounce = Timer(const Duration(milliseconds: 500), () {
       _gcPage = 1;
       _recentGcs.clear();
+      _selectedGcs.clear();
       _hasMoreGcs = true;
       _fetchGcs(_gcPage);
     });
@@ -99,6 +100,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     _debounce = Timer(const Duration(milliseconds: 500), () {
       _gdmPage = 1;
       _recentGdms.clear();
+      _selectedGdms.clear();
       _hasMoreGdms = true;
       _fetchGdms(_gdmPage);
     });
@@ -861,8 +863,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       controller: _gcInputController,
                       disabled: false,
                       onPrint: () async {
-                        if (_gcInputController.text.trim().isEmpty) return;
-                        final num = '$_gcPrefix-${_gcInputController.text.trim()}';
+                        final rawIn = _gcInputController.text.trim().toUpperCase();
+                        if (rawIn.isEmpty) return;
+                        final num = (rawIn.startsWith('AP-') || rawIn.startsWith('BELL-') || rawIn.startsWith('RET-'))
+                            ? rawIn
+                            : '$_gcPrefix-$rawIn';
                         if (_gcSearchMode == 'gdm') {
                           try {
                             final gdm = await ApiService.getGdmDetails(num);
@@ -915,8 +920,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       controller: _gdmInputController,
                       disabled: false,
                       onPrint: () {
-                        if (_gdmInputController.text.trim().isEmpty) return;
-                        final num = '$_gdmPrefix-${_gdmInputController.text.trim()}';
+                        final rawIn = _gdmInputController.text.trim().toUpperCase();
+                        if (rawIn.isEmpty) return;
+                        final num = (rawIn.startsWith('AP-') || rawIn.startsWith('BELL-'))
+                            ? rawIn
+                            : '$_gdmPrefix-$rawIn';
                         _showGdmFormatModal([num]);
                       },
                     ),

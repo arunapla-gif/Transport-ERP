@@ -75,6 +75,7 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
 
   // Edit mode
   int? _editingId;
+  Map<String, dynamic>? _editingRecord;
 
   // Session table records
   List<dynamic> _savedRecords = [];
@@ -303,7 +304,8 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
 
         // Detected Company Mode
         if (ewbData['detectedCompany'] != null) {
-          _companyMode = ewbData['detectedCompany'] == 'BELL' ? 'B' : 'A';
+          final dc = ewbData['detectedCompany'].toString().toUpperCase();
+          _companyMode = (dc == 'B' || dc == 'BELL') ? 'B' : 'A';
         }
 
         setState(() {
@@ -441,6 +443,7 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
 
     setState(() {
       _editingId = record['id'] as int?;
+      _editingRecord = record is Map<String, dynamic> ? record : Map<String, dynamic>.from(record as Map);
       _errorMessage = null;
       _successMessage = null;
     });
@@ -461,6 +464,7 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
 
     setState(() {
       _editingId = null;
+      _editingRecord = null;
       _ewbRawData = null;
       _isNewConsignor = false;
       _isNewConsignee = false;
@@ -502,47 +506,57 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
 
     try {
       final prefix = _companyMode == 'A' ? 'AP' : 'BELL';
-      final finalGcNumber = '$prefix-$gcNum';
+      final finalGcNumber = (gcNum.toUpperCase().startsWith('AP-') ||
+              gcNum.toUpperCase().startsWith('BELL-') ||
+              gcNum.toUpperCase().startsWith('RET-'))
+          ? gcNum.toUpperCase()
+          : '$prefix-$gcNum';
       final dateStr = _formatDate(_selectedDate);
+      final existing = _editingRecord;
 
       final payload = {
-        'financialYear': '2026-2027',
+        'financialYear': existing?['financialYear'] ?? '2026-2027',
         'gcNumber': finalGcNumber,
-        'type': 'Regular',
+        'type': existing?['type'] ?? 'Regular',
         'date': dateStr,
-        'time': '12:00 PM',
+        'time': existing?['time'] ?? '12:00 PM',
         'godown': _selectedGodown,
-        'status': 'Created',
+        'status': existing?['status'] ?? 'Created',
         'consignorId': _selectedConsignor!.id,
         'consigneeId': _selectedConsignee!.id,
-        'invoiceDate': dateStr,
+        'invoiceDate': existing?['invoiceDate'] ?? dateStr,
         'invoiceNumber': _invoiceNumberController.text.trim(),
         'invoiceValue': double.tryParse(_invoiceValueController.text.trim()) ?? 0.0,
         'ewbNumber': _ewbNumberController.text.trim().isNotEmpty ? _ewbNumberController.text.trim() : null,
-        'ewbRawData': _ewbRawData,
-        'freightType': 'To Pay',
-        'freightFixed': 'Yes',
-        'freightRate': 0,
-        'freightTotal': 0,
-        'advancePaid': 0,
-        'balanceFreight': 0,
+        'ewbRawData': _ewbRawData ?? existing?['ewbRawData'],
+        'freightType': existing?['freightType'] ?? 'To Pay',
+        'freightFixed': existing?['freightFixed'] ?? 'Yes',
+        'freightRate': existing?['freightRate'] ?? 0,
+        'freightTotal': existing?['freightTotal'] ?? 0,
+        'advancePaid': existing?['advancePaid'] ?? 0,
+        'balanceFreight': existing?['balanceFreight'] ?? 0,
         'goods': _goodsRows.map((g) => {
           'articles': int.tryParse(g.articlesController.text.trim()),
           'units': g.units,
+          'godown': _selectedGodown,
           'hsn': g.hsnController.text.trim().isNotEmpty ? g.hsnController.text.trim() : '3604',
           'description': g.descriptionController.text.trim().isNotEmpty ? g.descriptionController.text.trim() : 'Legacy Goods',
         }).toList(),
       };
 
+      String? savedMsg;
       if (_editingId != null) {
         await ApiService.updateGc(_editingId!, payload);
-        _successMessage = 'GC $finalGcNumber updated successfully!';
+        savedMsg = 'GC $finalGcNumber updated successfully!';
       } else {
         await ApiService.createGc(payload);
-        _successMessage = 'GC $finalGcNumber saved successfully!';
+        savedMsg = 'GC $finalGcNumber saved successfully!';
       }
 
       _resetForm();
+      if (mounted) {
+        setState(() => _successMessage = savedMsg);
+      }
       await _fetchRecentRecords();
     } catch (err) {
       setState(() {

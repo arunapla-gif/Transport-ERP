@@ -88,7 +88,6 @@ class _CompanyMasterScreenState extends State<CompanyMasterScreen> {
           .join(', ');
 
       setState(() {
-        _editingId = null;
         _gstinController.text = gstin;
         _tradeNameController.text =
             (taxpayer['tradeNam'] ?? taxpayer['tradeName'] ?? taxpayer['lgnm'] ?? '').toString();

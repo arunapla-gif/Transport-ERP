@@ -82,7 +82,11 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
   }
 
   void _stopSpeaking() {
-    setState(() => _isSpeaking = false);
+    if (mounted) {
+      setState(() => _isSpeaking = false);
+    } else {
+      _isSpeaking = false;
+    }
     if (kIsWeb) {
       stopWebSpeech();
     }

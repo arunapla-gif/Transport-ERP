@@ -8,7 +8,10 @@ const prisma = require('../db');
 router.get('/warehouse-inward', async (req, res) => {
   try {
     const { date } = req.query;
-    const branch = req.user?.branch || req.headers['x-branch-id'] || 'MAIN';
+    const rawHeaderBranch = req.headers['x-branch-id'];
+    const branch = (req.user && req.user.role !== 'admin')
+      ? req.user.branch
+      : (rawHeaderBranch && rawHeaderBranch !== 'ALL' ? rawHeaderBranch : (req.query.branch || 'ALL'));
     let whereClause = {};
 
     if (branch && branch !== 'ALL') {
@@ -64,7 +67,10 @@ router.get('/warehouse-inward', async (req, res) => {
 
 router.post('/warehouse-inward', async (req, res) => {
   try {
-    const branch = req.user?.branch || req.headers['x-branch-id'] || 'MAIN';
+    const rawHeaderBranch = req.headers['x-branch-id'];
+    const branch = (req.user && req.user.role !== 'admin')
+      ? req.user.branch
+      : (rawHeaderBranch && rawHeaderBranch !== 'ALL' ? rawHeaderBranch : 'MAIN');
     const { consignorName, consigneeName, articles, godownNo, ewayBillNo, remarks, consigneeCity } = req.body;
 
     if (!consignorName || !consigneeName || !articles || !godownNo) {

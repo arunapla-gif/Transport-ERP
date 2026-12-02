@@ -142,6 +142,7 @@ class _WarehouseStatementScreenState extends State<WarehouseStatementScreen> {
     if (picked != null && picked != _selectedDate) {
       setState(() {
         _selectedDate = picked;
+        _selectedBayFilter = 'ALL';
       });
       _fetchInwards(1);
     }

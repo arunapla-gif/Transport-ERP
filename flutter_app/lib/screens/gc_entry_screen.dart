@@ -294,8 +294,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     super.dispose();
   }
 
+  bool get _isEditing => _editingGcId != null || widget.initialGc != null;
+
   Future<void> _saveDraft() async {
-    if (widget.initialGc != null) return;
+    if (_isEditing) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final draft = {
@@ -499,7 +501,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       });
 
       final detectedCompany = data['detectedCompany'];
-      if (detectedCompany != null && detectedCompany != _companyMode) {
+      if (!_isEditing && detectedCompany != null && detectedCompany != _companyMode) {
         setState(() {
           _companyMode = detectedCompany;
         });
@@ -602,7 +604,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
             final row = GcEntryItemRow();
             row.descriptionController.text = item['productName'] ?? '';
             row.hsnController.text = item['hsnCode']?.toString() ?? '';
-            row.articlesController.text = item['quantity']?.toString() ?? '1';
+            final parsedQty = double.tryParse(item['quantity']?.toString() ?? '')?.round();
+            row.articlesController.text = (parsedQty != null && parsedQty > 0) ? parsedQty.toString() : '1';
+            row.godownController.text = _defaultGodown;
             _itemRows.add(row);
           }
         }
@@ -757,9 +761,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   Future<void> _saveGC() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_gcNumber.trim().isEmpty || _gcNumber == 'ERROR' || _gcNumber == '...') {
+    if (_gcNumber.trim().isEmpty || _gcNumber == 'ERROR' || _gcNumber == '...' || _gcNumber == 'Loading...') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('GC Number is missing. Please retry fetching next GC number.'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('GC Number is still loading. Please wait a second and try again.'), backgroundColor: Colors.red),
       );
       return;
     }
@@ -878,14 +882,25 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save GC: $e'), backgroundColor: Colors.red),
-        );
+        final errStr = e.toString();
+        if (errStr.contains('already exists') && !_isEditing) {
+          _fetchNextGcNumber();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('GC Number was just taken by another desk — fetched the next number automatically. Click Save again.'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to save GC: $e'), backgroundColor: Colors.red),
+          );
+        }
       }
     }
   }
 
-  void _showSuccessDialog(createdGc) {
+  void _showSuccessDialog(Gc createdGc) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -907,8 +922,28 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               onPressed: () async {
                 final prefs = await SharedPreferences.getInstance();
                 final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a4_half';
+                final gcMap = createdGc.rawJson ??
+                    {
+                      'gcNumber': createdGc.gcNumber,
+                      'date': createdGc.date,
+                      'consignorName': createdGc.consignorName,
+                      'consigneeName': createdGc.consigneeName,
+                      'freightTotal': createdGc.freightTotal,
+                      'advancePaid': createdGc.advancePaid,
+                      'balanceFreight': createdGc.balanceFreight,
+                      'freightType': createdGc.paymentType,
+                      'privateMark': createdGc.privateMark,
+                      'goods': createdGc.goods
+                          .map((g) => {
+                                'articleCount': g.articleCount,
+                                'units': g.units,
+                                'description': g.description,
+                                'weight': g.weight,
+                              })
+                          .toList(),
+                    };
                 final pdfBytes = await PdfService.generateGcPdf(
-                  [createdGc],
+                  [gcMap],
                   ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
                   paperMode: paperMode,
                 );
@@ -1071,6 +1106,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _remarksController.clear();
     setState(() {
       _editingGcId = null;
+      _defaultGodown = '';
+      _status = 'Created';
+      _type = 'Regular';
+      _freightFixed = 'Yes';
+      _freightType = 'To Pay';
+      _draftStatus = '';
       _selectedConsignor = null;
       _selectedConsignee = null;
       _fetchedEwbDetails = null;
@@ -1245,7 +1286,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${gc['consignorName'] ?? 'Unknown'} → ${gc['consigneeName'] ?? 'Unknown'}',
+                                  '${gc['consignor']?['name'] ?? gc['consignorName'] ?? 'Unknown'} → ${gc['consignee']?['name'] ?? gc['consigneeName'] ?? 'Unknown'}',
                                   style: const TextStyle(fontSize: 12, color: kSlate600),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1365,7 +1406,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       ),
                     ],
                     const SizedBox(width: 16),
-                    if (widget.initialGc == null)
+                    if (!_isEditing)
                       Container(
                         decoration: BoxDecoration(
                           color: const Color(0xFFF1F5F9),
@@ -1710,7 +1751,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       isExpanded: true,
                                       value: _financialYear,
                                       decoration: const InputDecoration(labelText: 'Fin. Year *', border: OutlineInputBorder()),
-                                      items: ['2026-2027', '2025-2026'].map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
+                                      items: {
+                                        '2026-2027',
+                                        '2025-2026',
+                                        if (_financialYear.isNotEmpty) _financialYear,
+                                      }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
                                       onChanged: (v) => setState(() => _financialYear = v!),
                                     ),
                                   ),
@@ -1746,7 +1791,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       isExpanded: true,
                                       value: _type,
                                       decoration: const InputDecoration(labelText: 'Type *', border: OutlineInputBorder()),
-                                      items: ['Regular', 'Retail'].map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
+                                      items: {
+                                        'Regular',
+                                        'Retail',
+                                        if (_type.isNotEmpty) _type,
+                                      }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
                                       onChanged: (v) => setState(() => _type = v!),
                                     ),
                                   ),
@@ -2538,7 +2587,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       isExpanded: true,
                                       value: _freightType,
                                       decoration: const InputDecoration(labelText: 'Freight Type *', border: OutlineInputBorder()),
-                                      items: ['To Pay', 'Paid'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                                      items: {
+                                        'To Pay',
+                                        'Paid',
+                                        'T.B.B.',
+                                        if (_freightType.isNotEmpty) _freightType,
+                                      }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                                       onChanged: (val) => setState(() => _freightType = val!),
                                     ),
                                   ),
@@ -2716,7 +2770,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                           child: ElevatedButton.icon(
                             icon: const Icon(Icons.check_circle_outline_rounded, size: 17, color: Colors.white),
                             label: Text(
-                              widget.initialGc == null ? 'Save GC' : 'Update GC',
+                              _isEditing ? 'Update GC' : 'Save GC',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
                             ),
                             style: ElevatedButton.styleFrom(

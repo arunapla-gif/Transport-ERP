@@ -103,7 +103,7 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
       final goods = gc['goods'] as List<dynamic>?;
       if (goods != null && goods.isNotEmpty) {
         for (var item in goods) {
-          total += (item['articles'] as num?)?.toInt() ?? 0;
+          total += ((item['articleCount'] ?? item['articles']) as num?)?.toInt() ?? 0;
         }
       } else {
         total += (gc['totalArticles'] as num?)?.toInt() ?? 0;

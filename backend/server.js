@@ -165,10 +165,13 @@ const authenticate = async (req, res, next) => {
     try {
       const session = await prisma.session.findUnique({
         where: { token },
-        include: { user: { select: { permissions: true } } }
+        include: { user: { select: { permissions: true, status: true } } }
       });
       if (!session) {
         return res.status(403).json({ error: 'Session revoked. Please log in again.' });
+      }
+      if (session.user && session.user.status && session.user.status !== 'Active') {
+        return res.status(403).json({ error: 'Account suspended. Please contact administrator.' });
       }
       
       // Update last active time async at most once every 5 minutes to avoid DB write per request
@@ -623,12 +626,27 @@ app.get('/api/gcs', async (req, res) => {
       whereClause.freightType = req.query.freightType;
     }
     if (req.query.godown) {
-      whereClause.godown = req.query.godown;
+      whereClause.AND = [
+        ...(whereClause.AND || []),
+        {
+          OR: [
+            { godown: req.query.godown },
+            { goods: { some: { godown: req.query.godown } } }
+          ]
+        }
+      ];
     }
     if (req.query.fromDate || req.query.toDate) {
       whereClause.date = {};
-      if (req.query.fromDate) whereClause.date.gte = req.query.fromDate;
-      if (req.query.toDate) whereClause.date.lte = req.query.toDate;
+      if (req.query.fromDate) {
+        const fd = new Date(req.query.fromDate);
+        if (!isNaN(fd.getTime())) whereClause.date.gte = fd;
+      }
+      if (req.query.toDate) {
+        const rawTo = req.query.toDate.toString().trim();
+        const td = rawTo.length === 10 ? new Date(`${rawTo}T23:59:59.999Z`) : new Date(rawTo);
+        if (!isNaN(td.getTime())) whereClause.date.lte = td;
+      }
     }
     if (req.query.searchQuery) {
       const sq = req.query.searchQuery;
@@ -636,7 +654,8 @@ app.get('/api/gcs', async (req, res) => {
         { gcNumber: { contains: sq, mode: 'insensitive' } },
         { ewbNumber: { contains: sq, mode: 'insensitive' } },
         { consignor: { name: { contains: sq, mode: 'insensitive' } } },
-        { consignee: { name: { contains: sq, mode: 'insensitive' } } }
+        { consignee: { name: { contains: sq, mode: 'insensitive' } } },
+        { gdm: { vehicle: { vehicleNumber: { contains: sq, mode: 'insensitive' } } } }
       ];
     }
     
@@ -690,17 +709,22 @@ app.get('/api/gcs', async (req, res) => {
 app.get('/api/gcs/:gcNumber', async (req, res) => {
   try {
     const gcNumberParam = req.params.gcNumber;
+    let branchFilter = req.query.branch || req.headers['x-branch-id'];
+    if (req.user && req.user.role !== 'admin') branchFilter = req.user.branch;
+    const branchWhere = (branchFilter && branchFilter !== 'ALL') ? { branch: branchFilter } : {};
+    const gcInclude = {
+      consignor: true,
+      consignee: true,
+      goods: true,
+      gdm: { include: { vehicle: true } },
+    };
     
     // Support batch fetching for comma-separated GC numbers
     if (gcNumberParam.includes(',')) {
       const gcNumbers = gcNumberParam.split(',').map(n => n.trim()).filter(Boolean);
       const gcs = await prisma.gC.findMany({
-        where: { gcNumber: { in: gcNumbers } },
-        include: {
-          consignor: true,
-          consignee: true,
-          goods: true,
-        },
+        where: { ...branchWhere, gcNumber: { in: gcNumbers } },
+        include: gcInclude,
         orderBy: { gcNumber: 'asc' }
       });
       return res.json(gcs);
@@ -708,12 +732,8 @@ app.get('/api/gcs/:gcNumber', async (req, res) => {
     
     // Single fetching (backwards compatibility)
     const gc = await prisma.gC.findFirst({
-      where: { gcNumber: gcNumberParam },
-      include: {
-        consignor: true,
-        consignee: true,
-        goods: true,
-      }
+      where: { ...branchWhere, gcNumber: gcNumberParam },
+      include: gcInclude
     });
     if (!gc) return res.status(404).json({ error: 'GC not found' });
     res.json(gc);
@@ -726,16 +746,29 @@ app.get('/api/gcs/:gcNumber', async (req, res) => {
 app.put('/api/gcs/:id/freight', async (req, res) => {
   try {
     const { freightFixed, freightType, freightRate, freightTotal, advancePaid, balanceFreight, freightNote } = req.body;
+    const parseNum = (v) => (v !== undefined && v !== null && v !== '' && !isNaN(parseFloat(v))) ? Math.max(0, parseFloat(v)) : 0;
+    const rate = parseNum(freightRate);
+    const total = parseNum(freightTotal);
+    let adv = parseNum(advancePaid);
+    let bal = parseNum(balanceFreight);
+    const ft = (freightType || '').trim();
+    if (ft === 'Paid') {
+      adv = total;
+      bal = 0;
+    } else {
+      if (adv > total) adv = total;
+      bal = Math.max(0, total - adv);
+    }
     
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
       data: {
         freightFixed,
         freightType,
-        freightRate: freightRate ? parseFloat(freightRate) : null,
-        freightTotal: freightTotal ? parseFloat(freightTotal) : null,
-        advancePaid: advancePaid ? parseFloat(advancePaid) : null,
-        balanceFreight: balanceFreight ? parseFloat(balanceFreight) : null,
+        freightRate: rate,
+        freightTotal: total,
+        advancePaid: adv,
+        balanceFreight: bal,
         freightNote
       }
     });
@@ -794,11 +827,8 @@ function recalculateAndValidateGcFinancials(gcData, goods) {
   if (freightType === 'Paid') {
     advancePaid = freightTotal;
     balanceFreight = 0;
-  } else if (freightType === 'To Pay' || freightType === 'ToPay') {
-    advancePaid = 0;
-    balanceFreight = freightTotal;
   } else {
-    // T.B.B. or partial advance
+    // To Pay / T.B.B. / Billed — preserve intentional partial advance if entered
     if (advancePaid > freightTotal) {
       advancePaid = freightTotal;
     }
@@ -866,6 +896,8 @@ app.post('/api/gcs', async (req, res) => {
       },
       include: {
         goods: true,
+        consignor: true,
+        consignee: true,
         trackingLogs: true
       }
     });
@@ -921,7 +953,9 @@ app.put('/api/gcs/:id', async (req, res) => {
         }
       },
       include: {
-        goods: true
+        goods: true,
+        consignor: true,
+        consignee: true
       }
     });
     res.json(gc);
@@ -937,13 +971,21 @@ app.put('/api/gcs/:id', async (req, res) => {
 // --- REPORTS ENDPOINTS ---
 app.get('/api/reports/aggregations', async (req, res) => {
   try {
-    const { branch, fromDate, toDate } = req.query;
+    let { branch, fromDate, toDate } = req.query;
+    if (req.user && req.user.role !== 'admin') branch = req.user.branch;
     const whereClause = {};
     if (branch && branch !== 'ALL') whereClause.branch = branch;
     if (fromDate || toDate) {
       whereClause.date = {};
-      if (fromDate) whereClause.date.gte = fromDate;
-      if (toDate) whereClause.date.lte = toDate;
+      if (fromDate) {
+        const fd = new Date(fromDate);
+        if (!isNaN(fd.getTime())) whereClause.date.gte = fd;
+      }
+      if (toDate) {
+        const rawTo = toDate.toString().trim();
+        const td = rawTo.length === 10 ? new Date(`${rawTo}T23:59:59.999Z`) : new Date(rawTo);
+        if (!isNaN(td.getTime())) whereClause.date.lte = td;
+      }
     }
 
     // Since SQLite/Prisma doesn't natively support full complex cross-table aggregations easily without raw queries,
@@ -1058,8 +1100,15 @@ app.get('/api/gdms', async (req, res) => {
     }
     if (req.query.fromDate || req.query.toDate) {
       whereClause.date = {};
-      if (req.query.fromDate) whereClause.date.gte = req.query.fromDate;
-      if (req.query.toDate) whereClause.date.lte = req.query.toDate;
+      if (req.query.fromDate) {
+        const fd = new Date(req.query.fromDate);
+        if (!isNaN(fd.getTime())) whereClause.date.gte = fd;
+      }
+      if (req.query.toDate) {
+        const rawTo = req.query.toDate.toString().trim();
+        const td = rawTo.length === 10 ? new Date(`${rawTo}T23:59:59.999Z`) : new Date(rawTo);
+        if (!isNaN(td.getTime())) whereClause.date.lte = td;
+      }
     }
     if (req.query.searchQuery) {
       const sq = req.query.searchQuery;
@@ -1243,12 +1292,18 @@ app.post('/api/gdms', async (req, res) => {
     });
 
     // 2. Attach the selected GCs to this newly created GDM in exact entry order
+    // Draft GDMs keep GC status unchanged; Dispatched/Created GDMs move non-Delivered GCs to 'In Transit'
+    const isDraftGdm = (status || '').toString().toLowerCase() === 'draft';
     if (gcIds && gcIds.length > 0) {
       await prisma.$transaction(
         gcIds.map((id, idx) =>
           prisma.gC.update({
             where: { id: parseInt(id) },
-            data: { gdmId: gdm.id, gdmOrder: idx, status: 'In Transit' }
+            data: {
+              gdmId: gdm.id,
+              gdmOrder: idx,
+              ...(isDraftGdm ? {} : { status: 'In Transit' })
+            }
           })
         )
       );
@@ -1324,19 +1379,40 @@ app.put('/api/gdms/:id', async (req, res) => {
       }
     });
 
-    // 2. Detach old GCs
+    // 2. Detach ONLY removed GCs (never wipe 'Delivered' status on retained GCs!)
+    const incomingIds = Array.isArray(gcIds) ? gcIds.map(id => parseInt(id)) : [];
+    const isDraftGdm = (status || '').toString().toLowerCase() === 'draft';
     await prisma.gC.updateMany({
-      where: { gdmId: gdmId },
+      where: {
+        gdmId: gdmId,
+        ...(incomingIds.length > 0 ? { id: { notIn: incomingIds } } : {}),
+        status: { not: 'Delivered' }
+      },
       data: { gdmId: null, gdmOrder: null, status: 'Created' }
     });
+    if (incomingIds.length === 0) {
+      await prisma.gC.updateMany({
+        where: { gdmId: gdmId },
+        data: { gdmId: null, gdmOrder: null }
+      });
+    }
 
-    // 3. Attach new GCs in exact entry order
-    if (gcIds && gcIds.length > 0) {
+    // 3. Attach GCs in exact entry order while preserving any already-'Delivered' GCs
+    if (incomingIds.length > 0) {
+      const existingStatuses = await prisma.gC.findMany({
+        where: { id: { in: incomingIds } },
+        select: { id: true, status: true }
+      });
+      const deliveredSet = new Set(existingStatuses.filter(g => g.status === 'Delivered').map(g => g.id));
       await prisma.$transaction(
-        gcIds.map((id, idx) =>
+        incomingIds.map((id, idx) =>
           prisma.gC.update({
-            where: { id: parseInt(id) },
-            data: { gdmId: gdm.id, gdmOrder: idx, status: 'In Transit' }
+            where: { id },
+            data: {
+              gdmId: gdm.id,
+              gdmOrder: idx,
+              ...(!isDraftGdm && !deliveredSet.has(id) ? { status: 'In Transit' } : {})
+            }
           })
         )
       );
@@ -1744,7 +1820,7 @@ if (redisConnected && redis) {
           const hsnCode = item.hsn;
           let taxRate = 18;
           try {
-            const hsnRec = await prisma.hsn.findFirst({ where: { code: hsnCode } });
+            const hsnRec = await prisma.hSNMaster.findFirst({ where: { hsnCode } });
             if (hsnRec && hsnRec.gstRate) taxRate = hsnRec.gstRate;
           } catch (e) { /* ignore */ }
           
@@ -1765,7 +1841,7 @@ if (redisConnected && redis) {
 
       for (let i = 0; i < gcs.length; i++) {
         const gc = gcs[i];
-        let currentEwb = gc.privateMark;
+        let currentEwb = (gc.ewbNumber && gc.ewbNumber !== 'NO_EWB') ? gc.ewbNumber : ((gc.privateMark && gc.privateMark !== 'NO_EWB') ? gc.privateMark : null);
         const companyStr = gc.gcNumber?.startsWith('B') ? 'BELL' : 'AP';
         const vNo = (vehicleNo || '').replace(/[^A-Z0-9]/gi, '');
         
@@ -1781,7 +1857,7 @@ if (redisConnected && redis) {
              if (!genRes.ok) throw new Error(genData.error || 'Generate Failed');
              
              currentEwb = genData.ewayBillNo;
-             await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+             await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
           } 
           else if (gc.ewbAge > 15) {
              const regRes = await fetch(`http://127.0.0.1:${serverPort}/api/ewaybill/regenerate?company=${companyStr}`, {
@@ -1793,7 +1869,7 @@ if (redisConnected && redis) {
              if (!regRes.ok) throw new Error(regData.error || 'Regenerate Failed');
              
              currentEwb = regData.ewayBillNo;
-             await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+             await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
           }
           else {
              const updRes = await fetch(`http://127.0.0.1:${serverPort}/api/ewaybill/update-part-b?company=${companyStr}`, {
@@ -1815,7 +1891,7 @@ if (redisConnected && redis) {
                    if (!regRes.ok) throw new Error(regData.error || 'Regenerate Fallback Failed');
                    
                    currentEwb = regData.ewayBillNo;
-                   await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+                   await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
                 } else {
                    throw new Error(updData.error || 'Part B Update Failed');
                 }
@@ -1873,7 +1949,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
         const hsnCode = item.hsn;
         let taxRate = 18;
         try {
-          const hsnRec = await prisma.hsn.findFirst({ where: { code: hsnCode } });
+          const hsnRec = await prisma.hSNMaster.findFirst({ where: { hsnCode } });
           if (hsnRec && hsnRec.gstRate) taxRate = hsnRec.gstRate;
         } catch (e) { /* ignore */ }
         
@@ -1896,7 +1972,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
     
     for (let i = 0; i < gcs.length; i++) {
       const gc = gcs[i];
-      let currentEwb = gc.privateMark;
+      let currentEwb = (gc.ewbNumber && gc.ewbNumber !== 'NO_EWB') ? gc.ewbNumber : ((gc.privateMark && gc.privateMark !== 'NO_EWB') ? gc.privateMark : null);
       const companyStr = gc.gcNumber?.startsWith('B') ? 'BELL' : 'AP';
       const vNo = (vehicleNo || '').replace(/[^A-Z0-9]/gi, '');
       
@@ -1913,7 +1989,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
            if (!genRes.ok) throw new Error(genData.error || 'Generate Failed');
            
            currentEwb = genData.ewayBillNo;
-           await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+           await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
         } 
         else if (gc.ewbAge > 15) {
            // BUCKET 2: Regenerate
@@ -1926,7 +2002,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
            if (!regRes.ok) throw new Error(regData.error || 'Regenerate Failed');
            
            currentEwb = regData.ewayBillNo;
-           await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+           await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
         }
         else {
            // BUCKET 1: Update Part B
@@ -1950,7 +2026,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
                  if (!regRes.ok) throw new Error(regData.error || 'Regenerate Fallback Failed');
                  
                  currentEwb = regData.ewayBillNo;
-                 await prisma.goodsConsignment.update({ where: { id: gc.id }, data: { privateMark: currentEwb } });
+                 await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
               } else {
                  throw new Error(updData.error || 'Part B Update Failed');
               }
@@ -2209,9 +2285,12 @@ app.post('/api/gdms/attach-master-cewb', async (req, res) => {
 // Get all unassigned GDMs (GDMs without a Trip)
 app.get('/api/gdms-unassigned', async (req, res) => {
   try {
-    const branch = req.query.branch || 'MAIN';
+    let branch = req.query.branch || req.headers['x-branch-id'] || 'MAIN';
+    if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+    const whereClause = { tripId: null };
+    if (branch && branch !== 'ALL') whereClause.branch = branch;
     const gdms = await prisma.gDM.findMany({
-      where: { tripId: null, branch },
+      where: whereClause,
       include: {
         vehicle: true,
         gcs: {
@@ -2437,60 +2516,59 @@ app.get('/api/party-ledger/:partyType/:partyId', async (req, res) => {
     gcs.forEach(gc => {
       // Create a Debit entry for the Freight (Only for applicable Freight Types)
       const freight = parseFloat(gc.freightTotal) || 0;
-      if (freight > 0) {
-        let shouldDebit = false;
-        if (!isConsignee && (gc.freightType === 'T.B.B.' || gc.freightType === 'To Be Billed')) shouldDebit = true;
-        if (isConsignee && (gc.freightType === 'To Pay' || gc.freightType === 'ToPay')) shouldDebit = true;
-        
-        if (shouldDebit) {
-          ledgerEntries.push({
-            id: `gc-debit-${gc.id}`,
-            date: gc.date || new Date(),
-            type: 'DEBIT',
-            amount: freight,
-            reference: `GC: ${gc.gcNumber}`,
-            remarks: 'Freight Charges'
-          });
+      let shouldDebit = false;
+      if (!isConsignee && (gc.freightType === 'T.B.B.' || gc.freightType === 'To Be Billed' || gc.freightType === 'Billed')) shouldDebit = true;
+      if (isConsignee && (gc.freightType === 'To Pay' || gc.freightType === 'ToPay')) shouldDebit = true;
 
-          // If Consignor paid an advance at booking, credit it to ledger
-          const advancePaid = parseFloat(gc.advancePaid) || 0;
-          if (advancePaid > 0) {
-            ledgerEntries.push({
-              id: `gc-adv-${gc.id}`,
-              date: gc.date || new Date(),
-              type: 'CREDIT',
-              amount: advancePaid,
-              reference: `GC Advance: ${gc.gcNumber}`,
-              remarks: 'Advance Paid at Booking'
-            });
-          }
+      if (freight > 0 && shouldDebit) {
+        ledgerEntries.push({
+          id: `gc-debit-${gc.id}`,
+          date: gc.date || new Date(),
+          type: 'DEBIT',
+          amount: freight,
+          reference: `GC: ${gc.gcNumber}`,
+          remarks: 'Freight Charges'
+        });
+
+        // If party paid an advance at booking, credit it to ledger
+        const advancePaid = parseFloat(gc.advancePaid) || 0;
+        if (advancePaid > 0) {
+          ledgerEntries.push({
+            id: `gc-adv-${gc.id}`,
+            date: gc.date || new Date(),
+            type: 'CREDIT',
+            amount: advancePaid,
+            reference: `GC Advance: ${gc.gcNumber}`,
+            remarks: 'Advance Paid at Booking'
+          });
         }
       }
 
-      // Create a Credit entry if paid to Driver during Trip Settlement
-      const paidToDriver = parseFloat(gc.paidToDriver) || 0;
-      if (paidToDriver > 0) {
-        ledgerEntries.push({
-          id: `gc-driver-${gc.id}`,
-          date: gc.gdm?.trip?.settledDate || gc.gdm?.trip?.date || gc.date || new Date(),
-          type: 'CREDIT',
-          amount: paidToDriver,
-          reference: `GC: ${gc.gcNumber}`,
-          remarks: 'Paid to Driver (Trip Settlement)'
-        });
-      }
+      // Only credit trip-settlement collections to the party actually debited for this GC!
+      if (shouldDebit) {
+        const paidToDriver = parseFloat(gc.paidToDriver) || 0;
+        if (paidToDriver > 0) {
+          ledgerEntries.push({
+            id: `gc-driver-${gc.id}`,
+            date: gc.gdm?.trip?.settledDate || gc.gdm?.trip?.date || gc.date || new Date(),
+            type: 'CREDIT',
+            amount: paidToDriver,
+            reference: `GC: ${gc.gcNumber}`,
+            remarks: 'Paid to Driver (Trip Settlement)'
+          });
+        }
 
-      // Create a Credit entry if paid to Us during Trip Settlement
-      const paidToTransport = parseFloat(gc.paidToTransport) || 0;
-      if (paidToTransport > 0) {
-        ledgerEntries.push({
-          id: `gc-us-${gc.id}`,
-          date: gc.gdm?.trip?.settledDate || gc.gdm?.trip?.date || gc.date || new Date(),
-          type: 'CREDIT',
-          amount: paidToTransport,
-          reference: `GC: ${gc.gcNumber}`,
-          remarks: 'Paid to Us (Trip Settlement)'
-        });
+        const paidToTransport = parseFloat(gc.paidToTransport) || 0;
+        if (paidToTransport > 0) {
+          ledgerEntries.push({
+            id: `gc-us-${gc.id}`,
+            date: gc.gdm?.trip?.settledDate || gc.gdm?.trip?.date || gc.date || new Date(),
+            type: 'CREDIT',
+            amount: paidToTransport,
+            reference: `GC: ${gc.gcNumber}`,
+            remarks: 'Paid to Us (Trip Settlement)'
+          });
+        }
       }
     });
 
@@ -2781,10 +2859,14 @@ app.get('/api/daily-transactions', async (req, res) => {
   try {
     const page = req.query.page ? parseInt(req.query.page) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit) : undefined;
+    let branch = req.query.branch || req.headers['x-branch-id'];
+    if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+    const whereClause = (branch && branch !== 'ALL') ? { branch } : {};
 
-    // Calculate global totals regardless of pagination
+    // Calculate branch-scoped totals regardless of pagination
     const allAggregates = await prisma.dailyTransaction.groupBy({
       by: ['type'],
+      where: whereClause,
       _sum: { amount: true }
     });
     
@@ -2800,11 +2882,12 @@ app.get('/api/daily-transactions', async (req, res) => {
       const skip = (page - 1) * limit;
       const [transactions, total] = await Promise.all([
         prisma.dailyTransaction.findMany({
+          where: whereClause,
           orderBy: { date: 'desc' },
           skip,
           take: limit
         }),
-        prisma.dailyTransaction.count()
+        prisma.dailyTransaction.count({ where: whereClause })
       ]);
       
       return res.json({
@@ -2820,6 +2903,7 @@ app.get('/api/daily-transactions', async (req, res) => {
 
     // Fallback for unpaginated
     const transactions = await prisma.dailyTransaction.findMany({
+      where: whereClause,
       orderBy: { date: 'desc' }
     });
     res.json({
@@ -2947,10 +3031,15 @@ app.put('/api/admin/users/:id', authorizeAdmin, async (req, res) => {
       dataToUpdate.pin = bcrypt.hashSync(pin, 10);
     }
 
+    const userId = parseInt(req.params.id);
     const user = await prisma.user.update({
-      where: { id: parseInt(req.params.id) },
+      where: { id: userId },
       data: dataToUpdate
     });
+    // Immediately revoke active sessions if user was suspended
+    if (status && status !== 'Active') {
+      await prisma.session.deleteMany({ where: { userId } });
+    }
     res.json(user);
   } catch (error) {
     if (error.code === 'P2002') return res.status(400).json({ error: 'Username already exists' });

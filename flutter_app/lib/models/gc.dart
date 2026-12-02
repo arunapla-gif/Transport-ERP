@@ -77,6 +77,7 @@ class Gc {
   final String? privateMark;
   final String? godown;
   final List<GcItem> goods;
+  final Map<String, dynamic>? rawJson;
 
   Gc({
     this.id,
@@ -105,6 +106,7 @@ class Gc {
     this.privateMark,
     this.godown,
     this.goods = const [],
+    this.rawJson,
   });
 
   /// Returns all distinct godown names where this GC's goods are stored
@@ -155,7 +157,10 @@ class Gc {
       receiverPhone: json['receiverContactPhone']?.toString() ?? json['receiverPhone']?.toString() ?? json['consignee']?['phone']?.toString(),
       fromLocation: json['fromLocation']?.toString() ?? json['consignor']?['city']?.toString() ?? 'SIVAKASI',
       toLocation: json['toLocation']?.toString() ?? json['consignee']?['city']?.toString() ?? 'DESTINATION',
-      vehicleNumber: json['vehicleNumber']?.toString() ?? json['vehicle']?['vehicleNumber']?.toString() ?? json['vehicle']?['registrationNumber']?.toString(),
+      vehicleNumber: json['vehicleNumber']?.toString() ??
+          json['vehicle']?['vehicleNumber']?.toString() ??
+          json['vehicle']?['registrationNumber']?.toString() ??
+          json['gdm']?['vehicle']?['vehicleNumber']?.toString(),
       driverName: json['driverName']?.toString(),
       paymentType: normalizedPaymentType,
       freightTotal: (json['freightTotal'] != null)
@@ -174,6 +179,7 @@ class Gc {
       privateMark: json['privateMark']?.toString(),
       godown: json['godown']?.toString(),
       goods: items,
+      rawJson: Map<String, dynamic>.from(json),
     );
   }
 }

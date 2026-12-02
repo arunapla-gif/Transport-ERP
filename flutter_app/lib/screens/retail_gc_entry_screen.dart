@@ -25,7 +25,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
   final TextEditingController _articlesController = TextEditingController(text: '1');
   final TextEditingController _freightTotalController = TextEditingController();
   String _freightType = 'To Pay';
-  String _selectedGodown = '1';
+  String _selectedGodown = '';
 
   List<dynamic> _godowns = [];
   bool _isLoadingGodowns = false;
@@ -58,7 +58,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
         setState(() {
           _godowns = list;
           if (_godowns.isNotEmpty) {
-            _selectedGodown = _godowns.first['id']?.toString() ?? '1';
+            _selectedGodown = _godowns.first['name']?.toString().trim() ?? '';
           }
           _isLoadingGodowns = false;
         });
@@ -117,6 +117,10 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       return;
     }
 
+    if (_selectedGodown.trim().isEmpty) {
+      setState(() => _errorMessage = 'Please select a Target Godown (1-8 or FACTORY)');
+      return;
+    }
     setState(() => _isSaving = true);
 
     try {
@@ -124,6 +128,8 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       final dateStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
       final branch = ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN';
+      final fyStart = now.month >= 4 ? now.year : now.year - 1;
+      final fyStr = '$fyStart-${fyStart + 1}';
 
       final String retSeq = await ApiService.getNextGcNumber(mode: 'RET');
       final isPaid = _freightType == 'Paid';
@@ -131,17 +137,17 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       final payload = {
         'gcNumber': 'RET-$retSeq',
         'branch': branch,
-        'financialYear': '${now.year}-${now.year + 1}',
-        'type': 'RETAIL',
+        'financialYear': fyStr,
+        'type': 'Retail',
         'date': dateStr,
         'time': timeStr,
         'status': 'Created',
-        'godown': _selectedGodown,
+        'godown': _selectedGodown.trim(),
         'consignorId': _selectedSender!.id,
         'consigneeId': _selectedReceiver!.id,
         'senderContactPhone': _senderContactPhoneController.text.trim(),
         'receiverContactPhone': _receiverContactPhoneController.text.trim(),
-        'freightType': _freightType,
+        'freightType': _freightType == 'Billed' ? 'T.B.B.' : _freightType,
         'freightTotal': freightTotal,
         'freightRate': 0,
         'advancePaid': isPaid ? freightTotal : 0.0,
@@ -153,6 +159,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
           {
             'articles': articles,
             'units': 'Parcels',
+            'godown': _selectedGodown.trim(),
             'description': 'Retail Goods',
             'weight': 10,
             'rate': 0,
@@ -466,7 +473,8 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                                                 children: [1, 2, 5, 10].map((val) {
                                                   return InkWell(
                                                     onTap: () {
-                                                      setState(() => _articlesController.text = val.toString());
+                                                      final cur = int.tryParse(_articlesController.text.trim()) ?? 0;
+                                                      setState(() => _articlesController.text = (cur + val).toString());
                                                     },
                                                     borderRadius: BorderRadius.circular(6),
                                                     child: Container(
@@ -540,16 +548,21 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                                                         child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                                                       )
                                                     : DropdownButtonFormField<String>(
-                                                        value: _godowns.any((g) => g['id'].toString() == _selectedGodown)
+                                                        value: _godowns.any((g) => g['name']?.toString().trim() == _selectedGodown)
                                                             ? _selectedGodown
-                                                            : (_godowns.isNotEmpty ? _godowns.first['id'].toString() : '1'),
+                                                            : null,
+                                                        hint: const Text('Select Godown *', style: TextStyle(fontSize: 13)),
                                                         dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
                                                         decoration: _inputDecoration(isDark),
-                                                        items: _godowns.map((g) {
+                                                        items: _godowns
+                                                            .map((g) => g['name']?.toString().trim() ?? '')
+                                                            .where((n) => n.isNotEmpty)
+                                                            .toSet()
+                                                            .map((name) {
                                                           return DropdownMenuItem<String>(
-                                                            value: g['id'].toString(),
+                                                            value: name,
                                                             child: Text(
-                                                              g['name']?.toString() ?? 'Godown ${g['id']}',
+                                                              name,
                                                               overflow: TextOverflow.ellipsis,
                                                               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                                             ),

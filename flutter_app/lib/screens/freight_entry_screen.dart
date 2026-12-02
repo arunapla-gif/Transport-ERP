@@ -79,16 +79,21 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
     });
 
     final prefix = _companyMode == 'A' ? 'AP-' : 'BELL-';
-    final fullNumber = query.toUpperCase().startsWith('AP-') || query.toUpperCase().startsWith('BELL-')
-        ? query.toUpperCase()
+    final upperQ = query.toUpperCase();
+    final fullNumber = upperQ.startsWith('AP-') || upperQ.startsWith('BELL-') || upperQ.startsWith('RET-')
+        ? upperQ
         : '$prefix$query';
 
     try {
       final gc = await ApiService.fetchGcRaw(fullNumber);
       if (mounted) {
+        final isFixed = (gc['freightFixed'] ?? 'No').toString() == 'Yes';
+        final rateOrTotal = isFixed
+            ? (gc['freightTotal'] ?? gc['freightRate'] ?? '')
+            : (gc['freightRate'] ?? '');
         setState(() {
           _activeGc = gc;
-          _freightRateController.text = (gc['freightRate'] ?? '').toString();
+          _freightRateController.text = rateOrTotal.toString();
           _advancePaidController.text = (gc['advancePaid'] ?? '').toString();
           _freightNoteController.text = (gc['freightNote'] ?? '').toString();
           _freightType = (gc['freightType'] ?? 'To Pay').toString();
@@ -163,8 +168,9 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
         });
         await _fetchRecentActivities();
 
+        final savedId = gcId;
         Future.delayed(const Duration(seconds: 2), () {
-          if (mounted) {
+          if (mounted && _activeGc != null && _activeGc!['id']?.toString() == savedId.toString()) {
             setState(() {
               _successMessage = null;
               _activeGc = null;
@@ -769,12 +775,13 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
-                          value: _freightType,
+                          value: {'To Pay', 'Paid', 'T.B.B.', 'Billed'}.contains(_freightType) ? _freightType : 'To Pay',
                           isExpanded: true,
                           items: const [
                             DropdownMenuItem(value: 'To Pay', child: Text('To Pay (Receiver Pays)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
                             DropdownMenuItem(value: 'Paid', child: Text('Paid (Sender Paid)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
                             DropdownMenuItem(value: 'T.B.B.', child: Text('T.B.B. (To Be Billed / Account)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+                            DropdownMenuItem(value: 'Billed', child: Text('Billed (Retail Account)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
                           ],
                           onChanged: (val) {
                             if (val != null) setState(() => _freightType = val);
@@ -1079,9 +1086,13 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
 
                 return InkWell(
                   onTap: () {
+                    final isFixed = (gc['freightFixed'] ?? 'No').toString() == 'Yes';
+                    final rateOrTotal = isFixed
+                        ? (gc['freightTotal'] ?? gc['freightRate'] ?? '')
+                        : (gc['freightRate'] ?? '');
                     setState(() {
                       _activeGc = gc;
-                      _freightRateController.text = (gc['freightRate'] ?? '').toString();
+                      _freightRateController.text = rateOrTotal.toString();
                       _advancePaidController.text = (gc['advancePaid'] ?? '').toString();
                       _freightNoteController.text = (gc['freightNote'] ?? '').toString();
                       _freightType = (gc['freightType'] ?? 'To Pay').toString();

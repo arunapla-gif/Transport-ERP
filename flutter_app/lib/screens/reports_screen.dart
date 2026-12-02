@@ -162,7 +162,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
   double get _totalComputedFreight {
     double sum = 0;
     for (var r in _reportData) {
-      final f = r['Freight Amount'] ?? r['Freight'] ?? r['totalFreight'] ?? r['Invoice Value'] ?? 0;
+      final f = r['Freight Amount'] ??
+          r['Freight'] ??
+          r['TotalFreight'] ??
+          r['totalFreight'] ??
+          r['TotalBalance'] ??
+          r['Invoice Value'] ??
+          0;
       sum += double.tryParse(f.toString()) ?? 0;
     }
     return sum;
@@ -885,6 +891,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           items: const [
                             DropdownMenuItem(value: '', child: Text('All Statuses')),
                             DropdownMenuItem(value: 'Created', child: Text('Created')),
+                            DropdownMenuItem(value: 'Draft', child: Text('Draft')),
+                            DropdownMenuItem(value: 'Dispatched', child: Text('Dispatched')),
                             DropdownMenuItem(value: 'In Transit', child: Text('In Transit')),
                             DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
                           ],

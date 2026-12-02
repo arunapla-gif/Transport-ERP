@@ -330,6 +330,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     if (confirm != true) return;
     try {
       await ApiService.deleteVehicle(v.id);
+      if (_id == v.id) _clearForm();
       _showToast('Record deleted');
       _fetchVehicles(1);
     } catch (e) {

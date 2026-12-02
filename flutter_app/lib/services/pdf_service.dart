@@ -194,8 +194,9 @@ class PdfService {
 
       final cnor = gc['consignor'] as Map<String, dynamic>? ?? {};
       final cnee = gc['consignee'] as Map<String, dynamic>? ?? {};
-      final vehicleMap = gc['vehicle'] as Map<String, dynamic>? ?? {};
-      final vehicleNo = (vehicleMap['vehicleNumber'] ?? gc['vehicleNo'] ?? '')
+      final vehicleMap = gc['vehicle'] as Map<String, dynamic>? ??
+          (gc['gdm'] is Map ? (gc['gdm']['vehicle'] as Map<String, dynamic>? ?? {}) : {});
+      final vehicleNo = (vehicleMap['vehicleNumber'] ?? gc['vehicleNo'] ?? gc['vehicleNumber'] ?? '')
           .toString()
           .trim()
           .toUpperCase();
@@ -2633,8 +2634,9 @@ class PdfService {
         firstGcNo.startsWith('APB') ||
         gdmNo.contains('BNG') ||
         (gdm['branch']?.toString().toUpperCase().contains('BNG') ?? false);
-    final fromPlace = (gdm['fromPlace']?.toString().trim().isNotEmpty == true)
-        ? gdm['fromPlace'].toString().trim().toUpperCase()
+    final rawFrom = (gdm['fromLocation'] ?? gdm['fromPlace'] ?? '').toString().trim();
+    final fromPlace = rawFrom.isNotEmpty
+        ? rawFrom.toUpperCase()
         : (isBng ? 'BENGALURU-KARNATAKA' : 'SIVAKASI-TAMIL NADU');
 
     final transporterGstin = firstGc['ewbRawData']?['transporterId']?.toString() ??

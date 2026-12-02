@@ -425,12 +425,23 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     final text = (overrideValue ?? _searchGcController.text).trim().toUpperCase();
     if (text.isEmpty) return;
 
-    String rawGc = text;
-    if (rawGc.startsWith('AP-')) rawGc = rawGc.substring(3);
-    if (rawGc.startsWith('BELL-')) rawGc = rawGc.substring(5);
-
     final prefix = _gdmCompanyMode == 'A' ? 'AP-' : 'BELL-';
-    final targetGcNo = prefix + rawGc;
+    final otherPrefix = _gdmCompanyMode == 'A' ? 'BELL-' : 'AP-';
+    if (text.startsWith(otherPrefix)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Company mismatch: $text belongs to ${otherPrefix.replaceAll('-', '')}, but manifest is in ${prefix.replaceAll('-', '')} mode.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      _searchGcController.clear();
+      _gcScanFocusNode.requestFocus();
+      return;
+    }
+
+    final targetGcNo = (text.startsWith('AP-') || text.startsWith('BELL-') || text.startsWith('RET-'))
+        ? text
+        : prefix + text;
 
     _searchGcController.clear();
 
@@ -626,6 +637,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
         'overallRate': double.tryParse(_overallRateController.text.trim()) ?? 0,
         'cewbNumber': _cewbNumberController.text.trim().isEmpty ? null : _cewbNumberController.text.trim(),
         'status': status,
+        'dlData': _dlData,
         'gcIds': _linkedGcs.map((r) => r.gc.id).whereType<int>().toList(),
       };
 
