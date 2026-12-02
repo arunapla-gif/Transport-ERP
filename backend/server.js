@@ -1464,6 +1464,38 @@ function getTodayNicDateIST() {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+// In-memory WhiteBooks NIC session timestamp cache (tokens last ~6h on WhiteBooks; refresh every 5h or on expiry)
+const whitebooksAuthCache = new Map();
+
+async function ensureWhitebooksSession(comp, { force = false } = {}) {
+  const { gstin, username, password, clientId, clientSecret, email } = getWhitebooksAuth(comp);
+  if (!username || !password) {
+    return { ok: false, message: `Missing WhiteBooks username/password for ${comp}` };
+  }
+  const lastAuth = whitebooksAuthCache.get(comp) || 0;
+  if (!force && (Date.now() - lastAuth) < 5 * 60 * 60 * 1000) {
+    return { ok: true };
+  }
+  const authUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/authenticate?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
+  const authRes = await fetch(authUrl, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'client_id': clientId,
+      'client_secret': clientSecret,
+      'gstin': gstin,
+      'ip_address': '127.0.0.1'
+    }
+  });
+  let authData = {};
+  try { authData = await authRes.json(); } catch (_) {}
+  if (!authRes.ok || authData.status_cd === '0' || authData.status_cd === 0) {
+    return { ok: false, message: authData.status_desc || authData.message || `WhiteBooks auth failed (HTTP ${authRes.status})` };
+  }
+  whitebooksAuthCache.set(comp, Date.now());
+  return { ok: true };
+}
+
 // 1. Live NIC Portal: Get E-Way Bills Assigned to Transporter (AP / BELL / BOTH) by Date
 // Cross-checked in real time against PostgreSQL GC & WarehouseInward tables
 app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
@@ -1482,25 +1514,34 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
     const fetchForCompany = async (comp) => {
       try {
         const { gstin, username, clientId, clientSecret, email } = getWhitebooksAuth(comp);
-        const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybillsfortransporter?email=${encodeURIComponent(email)}&date=${encodeURIComponent(dateStr)}`;
-        const headers = {
-          'Content-Type': 'application/json',
-          'client_id': clientId,
-          'client_secret': clientSecret,
-          'gstin': gstin,
-          'ip_address': '127.0.0.1'
-        };
-        if (username) headers['user_name'] = username;
-        const response = await fetch(url, {
-          method: 'GET',
-          headers
-        });
+        const session = await ensureWhitebooksSession(comp);
+        if (!session.ok) {
+          return { company: comp, gstin, items: [], status: 'ERROR', message: session.message };
+        }
 
-        let data = {};
-        try {
-          data = await response.json();
-        } catch (_) {
-          data = {};
+        const callAssigned = async () => {
+          const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybillsfortransporter?email=${encodeURIComponent(email)}&date=${encodeURIComponent(dateStr)}`;
+          const headers = {
+            'Content-Type': 'application/json',
+            'client_id': clientId,
+            'client_secret': clientSecret,
+            'gstin': gstin,
+            'ip_address': '127.0.0.1'
+          };
+          if (username) headers['user_name'] = username;
+          const response = await fetch(url, { method: 'GET', headers });
+          let data = {};
+          try { data = await response.json(); } catch (_) { data = {}; }
+          return { response, data };
+        };
+
+        let { response, data } = await callAssigned();
+        const firstDesc = String(data.status_desc || data.message || '').toLowerCase();
+        if ((!response.ok || data.status_cd === '0' || data.status_cd === 0) && firstDesc.includes('token')) {
+          const reAuth = await ensureWhitebooksSession(comp, { force: true });
+          if (reAuth.ok) {
+            ({ response, data } = await callAssigned());
+          }
         }
 
         const statusDesc = String(data.status_desc || data.message || data.error?.message || '').trim();
@@ -1973,20 +2014,22 @@ function getWhitebooksAuth(companyStr) {
   const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
   const email = process.env.WHITEBOOKS_EMAIL?.trim();
 
-  let gstin, username;
+  let gstin, username, password;
   if (companyStr === 'BELL') {
     gstin = process.env.BELL_WHITEBOOKS_GSTIN?.trim();
     username = process.env.BELL_WHITEBOOKS_USERNAME?.trim();
+    password = process.env.BELL_WHITEBOOKS_PASSWORD?.trim();
   } else {
     gstin = process.env.WHITEBOOKS_GSTIN?.trim() || process.env.TRANSPORTER_GSTIN?.trim();
     username = process.env.WHITEBOOKS_USERNAME?.trim();
+    password = process.env.WHITEBOOKS_PASSWORD?.trim();
   }
   
   if (!gstin || !clientId || !clientSecret || !email) {
     throw new Error(`Missing WhiteBooks Credentials for ${companyStr}`);
   }
 
-  return { gstin, username, clientId, clientSecret, email };
+  return { gstin, username, password, clientId, clientSecret, email };
 }
 
 app.post('/api/ewaybill/generate', paidApiLimiter, async (req, res) => {
