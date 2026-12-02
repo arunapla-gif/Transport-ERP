@@ -1936,31 +1936,44 @@ app.get('/api/ewaybill/:ewaybillno', paidApiLimiter, async (req, res) => {
     }
 
     async function attemptFetch(isBell) {
-      let username, password, gstin;
-      if (isBell) {
-        username = process.env.BELL_WHITEBOOKS_USERNAME?.trim();
-        password = process.env.BELL_WHITEBOOKS_PASSWORD?.trim();
-        gstin = process.env.BELL_WHITEBOOKS_GSTIN?.trim();
-      } else {
-        username = process.env.WHITEBOOKS_USERNAME?.trim();
-        password = process.env.WHITEBOOKS_PASSWORD?.trim();
-        gstin = process.env.WHITEBOOKS_GSTIN?.trim() || process.env.TRANSPORTER_GSTIN?.trim();
+      const comp = isBell ? 'BELL' : 'AP';
+      const { gstin, username } = getWhitebooksAuth(comp);
+
+      // 1. Ensure WhiteBooks NIC session is active (5h cached)
+      const session = await ensureWhitebooksSession(comp);
+      if (!session.ok) {
+        throw new Error(`WhiteBooks Auth Failed for ${comp}: ${session.message}`);
       }
 
-      if (!gstin) {
-        throw new Error(`Missing WhiteBooks Credentials for ${isBell ? 'BELL' : 'AP'}`);
+      const callGetEwb = async () => {
+        const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${ewaybillno}`;
+        const headers = {
+          "Content-Type": "application/json",
+          "client_id": clientId,
+          "client_secret": clientSecret,
+          "gstin": gstin,
+          "ip_address": "127.0.0.1"
+        };
+        if (username) headers["user_name"] = username;
+        const response = await fetch(ewbUrl, { method: "GET", headers });
+        let data = {};
+        try { data = await response.json(); } catch (_) { data = {}; }
+        return { response, data };
+      };
+
+      // 2. Fetch E-Way Bill (auto-retry once if token expired)
+      let { response, data } = await callGetEwb();
+      const firstDesc = String(data.status_desc || data.message || '').toLowerCase();
+      if ((!response.ok || data.status_cd === "0" || data.status_cd === 0) && firstDesc.includes('token')) {
+        const reAuth = await ensureWhitebooksSession(comp, { force: true });
+        if (reAuth.ok) {
+          ({ response, data } = await callGetEwb());
+        }
       }
 
-      // 2. Fetch E-Way Bill
-      const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${ewaybillno}`;
-      const response = await fetch(ewbUrl, {
-        method: "GET",
-        headers: { "Content-Type": "application/json", "client_id": clientId, "client_secret": clientSecret, "gstin": gstin, "ip_address": "127.0.0.1" }
-      });
-
-      const data = await response.json();
-      if (!response.ok || data.status_cd === "0") {
-        throw new Error(`EWB Fetch Failed for ${isBell ? 'BELL' : 'AP'}`);
+      if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
+        const reason = data.status_desc || data.error?.message || data.message || `HTTP ${response.status}`;
+        throw new Error(`EWB Fetch Failed for ${comp}: ${reason}`);
       }
       logApiUsage('WhiteBooks', 'Fetch E-Way Bill (NIC)', 'Success', 0.10); // Log only on success
       return { ewb: data.data || data, detectedCompany: isBell ? 'B' : 'A' };
