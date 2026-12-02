@@ -1174,12 +1174,15 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
   if (req.params.gdmNumber === 'pending-cewb') return next();
   try {
     const gdmNumberParam = req.params.gdmNumber;
+    let branchFilter = req.query.branch || req.headers['x-branch-id'];
+    if (req.user && req.user.role !== 'admin') branchFilter = req.user.branch;
+    const branchWhere = (branchFilter && branchFilter !== 'ALL') ? { branch: branchFilter } : {};
     
     // Support batch fetching for comma-separated GDM numbers
     if (gdmNumberParam.includes(',')) {
       const gdmNumbers = gdmNumberParam.split(',').map(n => n.trim()).filter(Boolean);
       const gdms = await prisma.gDM.findMany({
-        where: { gdmNumber: { in: gdmNumbers } },
+        where: { ...branchWhere, gdmNumber: { in: gdmNumbers } },
         include: {
           vehicle: true,
           gcs: {
@@ -1198,7 +1201,7 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
     
     // Single fetching
     let gdm = await prisma.gDM.findFirst({
-      where: { gdmNumber: gdmNumberParam },
+      where: { ...branchWhere, gdmNumber: gdmNumberParam },
       include: {
         vehicle: true,
         gcs: {
@@ -2190,12 +2193,16 @@ app.post('/api/ewaybill/cewb', paidApiLimiter, async (req, res) => {
       throw new Error(`Missing WhiteBooks Credentials for ${isBell ? 'BELL' : 'AP'}`);
     }
 
-    // 2. Build CEWB Payload
+    // 2. Build CEWB Payload (auto-detect Karnataka state 29 for Bengaluru dispatches)
+    const resolvedFromPlace = (fromPlace || "Sivakasi").toString().trim();
+    const isKarnataka = resolvedFromPlace.toUpperCase().includes('BENGALURU') || resolvedFromPlace.toUpperCase().includes('BANGALORE');
     const cewbPayload = {
       vehicleNo: vehicleNo,
-      fromPlace: fromPlace || "Sivakasi",
-      fromState: 33, // Default Tamil Nadu
+      fromPlace: resolvedFromPlace,
+      fromState: isKarnataka ? 29 : 33,
       transMode: "1", // Road
+      ...(transDocNo ? { transDocNo } : {}),
+      ...(transDocDate ? { transDocDate } : {}),
       tripSheetEwbBills: ewbNos.map(no => ({ ewbNo: Number(no?.toString().replace(/\s+/g, '')) }))
     };
 
@@ -2637,8 +2644,15 @@ app.get('/api/party-ledger/:partyType/:partyId', async (req, res) => {
 // ==========================================
 app.get('/api/godown-stock', async (req, res) => {
   try {
+    let branch = req.query.branch || req.headers['x-branch-id'];
+    if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+    const whereClause = {
+      gdmId: null,
+      status: { notIn: ['Delivered', 'Cancelled'] },
+      ...(branch && branch !== 'ALL' ? { branch } : {}),
+    };
     const pendingGcs = await prisma.gC.findMany({
-      where: { gdmId: null },
+      where: whereClause,
       include: {
         consignor: true,
         consignee: true,

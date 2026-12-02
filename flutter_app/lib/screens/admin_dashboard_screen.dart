@@ -44,12 +44,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     });
 
     try {
-      if (_tabController.index == 0) {
-        final list = await ApiService.getAdminUsers();
-        if (mounted) setState(() => _users = list);
-      } else {
-        final list = await ApiService.getAdminSessions();
-        if (mounted) setState(() => _sessions = list);
+      final results = await Future.wait([
+        ApiService.getAdminUsers(),
+        ApiService.getAdminSessions(),
+      ]);
+      if (mounted) {
+        setState(() {
+          _users = results[0];
+          _sessions = results[1];
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -1241,7 +1244,8 @@ class _UserModalState extends State<_UserModal> {
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (widget.user == null && _pinController.text.length != 4) {
+    final pinText = _pinController.text.trim();
+    if ((widget.user == null && pinText.length != 4) || (widget.user != null && pinText.isNotEmpty && pinText.length != 4)) {
       setState(() => _dialogError = 'PIN must be exactly 4 digits');
       return;
     }

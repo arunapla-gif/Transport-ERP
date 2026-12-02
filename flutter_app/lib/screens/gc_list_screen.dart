@@ -449,7 +449,21 @@ class _GcListScreenState extends State<GcListScreen> {
               if (!snapshot.hasData || snapshot.data!.isEmpty) {
                 return const SizedBox.shrink();
               }
-              final gcs = snapshot.data!;
+              final gcs = snapshot.data!.where((gc) {
+                if (_selectedFilter != 'ALL' && gc.paymentType.toUpperCase() != _selectedFilter) {
+                  return false;
+                }
+                if (_onlyInGodown && gc.gdmId != null) {
+                  return false;
+                }
+                if (_selectedGodown != 'ALL') {
+                  final bays = gc.godownNames.map((e) => e.toLowerCase()).toSet();
+                  if (!bays.contains(_selectedGodown.toLowerCase())) {
+                    return false;
+                  }
+                }
+                return true;
+              }).toList();
               final totalCount = gcs.length;
               final totalFreight = gcs.fold<double>(0, (sum, item) => sum + item.freightTotal);
               final totalBalance = gcs.fold<double>(0, (sum, item) => sum + item.balanceFreight);

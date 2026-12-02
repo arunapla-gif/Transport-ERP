@@ -590,7 +590,7 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
     final cnor = gc['consignor']?['name'] ?? gc['consignorName'] ?? 'N/A';
     final cnee = gc['consignee']?['name'] ?? gc['consigneeName'] ?? 'N/A';
     final gcDate = gc['date'] != null ? gc['date'].toString().split('T')[0] : 'N/A';
-    final destination = gc['toPlace'] ?? gc['deliveryOffice'] ?? gc['godown'] ?? 'MAIN';
+    final destination = gc['consignee']?['city'] ?? gc['toPlace'] ?? gc['deliveryOffice'] ?? gc['godown'] ?? 'MAIN';
 
     return Container(
       padding: const EdgeInsets.all(20),

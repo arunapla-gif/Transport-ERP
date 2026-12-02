@@ -101,18 +101,21 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
     try {
       final lorryHire = double.tryParse(_lorryHireController.text) ?? 0;
       final advancePaid = double.tryParse(_advancePaidController.text) ?? 0;
+      final commission = double.tryParse(_commissionAmountController.text) ?? 0;
+      final loadingCharge = double.tryParse(_loadingChargeController.text) ?? 0;
 
       final payload = {
         'tripNumber': _tripNumber,
+        'branch': ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN',
         'vehicleId': _selectedVehicle!.id,
         'lorryHire': lorryHire,
         'advancePaid': advancePaid,
-        'balanceAmount': lorryHire - advancePaid,
+        'balanceAmount': (lorryHire - commission - advancePaid).clamp(0, double.infinity),
         'sourcedBy': _sourcedBy,
         'brokerName': _brokerNameController.text.trim(),
         'loadingPayer': _loadingPayer,
-        'loadingCharge': double.tryParse(_loadingChargeController.text) ?? 0,
-        'commissionAmount': double.tryParse(_commissionAmountController.text) ?? 0,
+        'loadingCharge': loadingCharge,
+        'commissionAmount': commission,
         'commissionDetails': _commissionDetailsController.text.trim(),
         'remarks': _remarksController.text.trim(),
         'gdmIds': [],

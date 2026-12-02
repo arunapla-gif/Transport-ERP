@@ -196,17 +196,11 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
           setState(() {
             if (isSender) {
               _selectedSender = customer as Consignor;
-              if (customer.phone?.isNotEmpty == true) {
-                _senderContactPhoneController.text = customer.phone!;
-              }
+              _senderContactPhoneController.text = customer.phone ?? '';
             } else {
               _selectedReceiver = customer as Consignee;
-              if (customer.phone?.isNotEmpty == true) {
-                _receiverContactPhoneController.text = customer.phone!;
-              }
-              if (customer.city?.isNotEmpty == true) {
-                _destinationCityController.text = customer.city!;
-              }
+              _receiverContactPhoneController.text = customer.phone ?? '';
+              _destinationCityController.text = customer.city ?? '';
             }
           });
         },
@@ -647,7 +641,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                                             ),
                                           ),
                                           ElevatedButton.icon(
-                                            onPressed: _isSaving ? null : _handleSave,
+                                            onPressed: (_isSaving || _createdGc != null) ? null : _handleSave,
                                             icon: _isSaving
                                                 ? const SizedBox(
                                                     width: 18,

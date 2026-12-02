@@ -162,8 +162,8 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
         if (mounted) {
           final reply = res['reply']?.toString() ?? 'விவரங்கள் திரையில் காட்டப்பட்டுள்ளன.';
           final filtered = res['filteredConsignees'];
-          if (filtered is List && filtered.isNotEmpty) {
-            _visualFilter = filtered.map((e) => e.toString()).toList();
+          if (filtered is List) {
+            _visualFilter = filtered.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
           }
 
           setState(() {
@@ -494,10 +494,10 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
 
       if (_selectedWeightFilter == 'HEAVY') {
         final w = (item['totalWeight'] as num?)?.toDouble() ?? 0.0;
-        if (w < 500) return false;
+        if (w <= 500) return false;
       } else if (_selectedWeightFilter == 'LIGHT') {
         final w = (item['totalWeight'] as num?)?.toDouble() ?? 0.0;
-        if (w >= 500) return false;
+        if (w > 500) return false;
       }
 
       if (query.isEmpty) return true;

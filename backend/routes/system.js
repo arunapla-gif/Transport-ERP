@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.41",
-      buildNumber: 42,
+      version: "1.0.42",
+      buildNumber: 43,
       forceUpdate: false,
-      releaseNotes: "• Full 4-Module Workflow Stabilization: Fixed post-Save GC Print TypeError & party includes, Recent GCs drawer names, Retail/Rapid/Freight GC bugs, Reports DateTime 500 crash & KPI totals, GDM Delivered status protection, Auto-Heal Part-B 500 crash, Warehouse Intelligence Tab 3 checkbox crash, Godown Master Redis cache invalidation, Party Ledger phantom credits, Trip Settlement branch lock, and instant Admin suspension lockout"
+      releaseNotes: "• Complete Remaining Audit Sweep: Fixed 'GC Updated' dialog title, stale hidden freight inputs, Retail GC duplicate lock & customer switch reset, GC Register filtered KPIs, Freight Entry destination city, GDM TR '-' expiry & branch scoping, CEWB Karnataka state 29 detection, Compliance modal articles & EWB badge, Reports modal title, Warehouse Intelligence separate Tab 3 search, Godown Planner AI filter clear & 500 KG boundary, Trip Settlement allocation pruning, Lorry Hire commission/branch, Freight Bill branch & P2002, and Admin 4-digit PIN edit & live Online Now KPI"
     },
     android: {
       version: "1.0.8",

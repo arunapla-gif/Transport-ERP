@@ -22,6 +22,8 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
   String _selectedAgingKey = 'ALL';
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  final TextEditingController _customerSearchController = TextEditingController();
+  String _customerSearchQuery = '';
 
   Map<String, dynamic> _data = {};
 
@@ -45,6 +47,7 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
   void dispose() {
     _tabController.dispose();
     _searchController.dispose();
+    _customerSearchController.dispose();
     super.dispose();
   }
 
@@ -815,7 +818,7 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
   // TAB 3: ANNUAL CUSTOMER STORAGE PROFILE
   Widget _buildCustomerStorageTab() {
     final customers = (_data['customers'] as List? ?? []).cast<Map<String, dynamic>>();
-    final q = _searchQuery.trim().toLowerCase();
+    final q = _customerSearchQuery.trim().toLowerCase();
     final filtered = customers.where((c) {
       if (q.isEmpty) return true;
       return (c['name'] ?? '').toString().toLowerCase().contains(q) ||
@@ -843,11 +846,20 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
               const SizedBox(width: 14),
               Expanded(
                 child: TextField(
-                  controller: _searchController,
-                  onChanged: (v) => setState(() => _searchQuery = v),
+                  controller: _customerSearchController,
+                  onChanged: (v) => setState(() => _customerSearchQuery = v),
                   decoration: InputDecoration(
                     hintText: 'Filter customer by name or city...',
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    suffixIcon: _customerSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            onPressed: () {
+                              _customerSearchController.clear();
+                              setState(() => _customerSearchQuery = '');
+                            },
+                          )
+                        : null,
                     filled: true,
                     fillColor: Colors.white,
                     isDense: true,

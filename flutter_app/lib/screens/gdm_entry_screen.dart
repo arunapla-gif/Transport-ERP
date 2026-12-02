@@ -332,10 +332,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   }
 
   bool _isTrExpired(Map<String, dynamic> dl) {
-    final tr = dl['validity_tr']?.toString();
-    if (tr == null || tr.isEmpty || tr.toUpperCase() == 'N/A') return true;
+    final tr = dl['validity_tr']?.toString().trim();
+    if (tr == null || tr.isEmpty || tr == '-' || tr.toUpperCase() == 'N/A') return true;
     final dt = _parseIndianDateTime(tr);
-    if (dt == null) return false;
+    if (dt == null) return true;
     return dt.isBefore(DateTime.now());
   }
 

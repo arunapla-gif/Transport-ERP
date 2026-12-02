@@ -263,7 +263,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            row['GC Number'] ?? row['GDM Number'] ?? row['E-Way Bill No'] ?? 'Record #${row['id'] ?? ''}',
+                            row['GC Number'] ??
+                                row['GDM Number'] ??
+                                row['E-Way Bill No'] ??
+                                row['Name'] ??
+                                row['Vehicle'] ??
+                                'Record #${row['id'] ?? ''}',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,

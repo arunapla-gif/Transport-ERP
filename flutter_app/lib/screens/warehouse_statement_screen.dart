@@ -634,7 +634,7 @@ class _WarehouseStatementScreenState extends State<WarehouseStatementScreen> {
 
               // Print Report Button
               ElevatedButton.icon(
-                onPressed: _inwards.isEmpty ? null : _printReport,
+                onPressed: _filteredInwards.isEmpty ? null : _printReport,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: const Color(0xFF065F46),

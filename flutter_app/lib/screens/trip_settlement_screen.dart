@@ -811,6 +811,7 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                       setState(() {
                                         if (_selectedGdmIds.length == _gdmsForVehicle.length) {
                                           _selectedGdmIds.clear();
+                                          _allocations.clear();
                                         } else {
                                           _selectedGdmIds.addAll(_gdmsForVehicle.map((g) => g.id!));
                                         }
@@ -876,6 +877,9 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                     setState(() {
                                       if (isSelected) {
                                         _selectedGdmIds.remove(gdm.id);
+                                        for (final gc in (gdm.gcs ?? [])) {
+                                          if (gc.id != null) _allocations.remove(gc.id);
+                                        }
                                       } else {
                                         _selectedGdmIds.add(gdm.id!);
                                       }
@@ -905,6 +909,9 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                                 _selectedGdmIds.add(gdm.id!);
                                               } else {
                                                 _selectedGdmIds.remove(gdm.id);
+                                                for (final gc in (gdm.gcs ?? [])) {
+                                                  if (gc.id != null) _allocations.remove(gc.id);
+                                                }
                                               }
                                             });
                                           },

@@ -462,7 +462,7 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                         return TableRow(
                           children: [
                             Padding(padding: const EdgeInsets.all(10), child: Text(item['description']?.toString() ?? 'General Goods', style: const TextStyle(fontSize: 12))),
-                            Padding(padding: const EdgeInsets.all(10), child: Text('${item['articles'] ?? 0}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
+                            Padding(padding: const EdgeInsets.all(10), child: Text('${item['articleCount'] ?? item['articles'] ?? 0}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
                             Padding(padding: const EdgeInsets.all(10), child: Text('${item['weight'] ?? 0}', style: const TextStyle(fontSize: 12), textAlign: TextAlign.right)),
                           ],
                         );
@@ -1236,7 +1236,7 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                 final gc = stagedGcs[index];
                 final gcNum = gc['gcNumber']?.toString() ?? 'GC-#';
                 final gdmNum = gc['gdmNumber']?.toString() ?? 'GDM-#';
-                final ewb = gc['privateMark'] ?? gc['ewbNumber'];
+                final ewb = _extractEwbNo(gc);
                 final consignee = gc['consignee']?['name'] ?? gc['consigneeName'] ?? 'N/A';
                 final city = gc['consignee']?['city'] ?? gc['city'] ?? '';
                 final isBell = gc['companyString'] == 'BELL';

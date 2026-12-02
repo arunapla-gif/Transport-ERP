@@ -876,7 +876,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         if (widget.initialGc != null) {
           Navigator.pop(context, savedGc);
         } else {
-          _showSuccessDialog(savedGc);
+          _showSuccessDialog(savedGc, isUpdated: editId != null);
         }
       }
     } catch (e) {
@@ -900,18 +900,18 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
   }
 
-  void _showSuccessDialog(Gc createdGc) {
+  void _showSuccessDialog(Gc createdGc, {bool isUpdated = false}) {
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) {
         return AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
-              SizedBox(width: 10),
-              Text('GC Created', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+              const SizedBox(width: 10),
+              Text(isUpdated ? 'GC Updated' : 'GC Created', style: const TextStyle(fontWeight: FontWeight.bold)),
             ],
           ),
           content: Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
@@ -2578,7 +2578,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       value: _freightFixed,
                                       decoration: const InputDecoration(labelText: 'Freight Fixed *', border: OutlineInputBorder()),
                                       items: ['Yes', 'No'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                                      onChanged: (val) => setState(() => _freightFixed = val!),
+                                      onChanged: (val) => setState(() {
+                                        _freightFixed = val!;
+                                        if (!_showRateBox) _freightController.clear();
+                                        if (_freightFixed == 'Yes') _advancePaidController.clear();
+                                      }),
                                     ),
                                   ),
                                   const SizedBox(width: 16),
@@ -2593,7 +2597,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         'T.B.B.',
                                         if (_freightType.isNotEmpty) _freightType,
                                       }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                                      onChanged: (val) => setState(() => _freightType = val!),
+                                      onChanged: (val) => setState(() {
+                                        _freightType = val!;
+                                        if (!_showRateBox) _freightController.clear();
+                                        if (_freightFixed == 'Yes') _advancePaidController.clear();
+                                      }),
                                     ),
                                   ),
                                   const SizedBox(width: 16),
