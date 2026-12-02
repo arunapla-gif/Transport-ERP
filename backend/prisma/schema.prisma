@@ -409,6 +409,7 @@ model WarehouseInward {
   createdAt      DateTime @default(now())
   ewayBillNo     String?
   consignorName  String
+  consignorPhone String?
   consigneeName  String
   consigneeCity  String?
   articles       Int

@@ -2649,6 +2649,7 @@ app.get('/api/godown-stock', async (req, res) => {
     const whereClause = {
       gdmId: null,
       status: { notIn: ['Delivered', 'Cancelled'] },
+      NOT: { godown: { equals: 'FACTORY', mode: 'insensitive' } },
       ...(branch && branch !== 'ALL' ? { branch } : {}),
     };
     const pendingGcs = await prisma.gC.findMany({

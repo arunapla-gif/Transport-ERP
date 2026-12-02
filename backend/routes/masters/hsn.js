@@ -21,13 +21,14 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { hsnCode, description, gstRate } = req.body;
-    const hsn = await prisma.hSNMaster.upsert({
-      where: { hsnCode },
-      update: { description, gstRate: parseFloat(gstRate) },
-      create: { hsnCode, description, gstRate: parseFloat(gstRate) }
+    const hsn = await prisma.hSNMaster.create({
+      data: { hsnCode, description, gstRate: parseFloat(gstRate) }
     });
     res.status(201).json(hsn);
   } catch (error) {
+    if (error.code === 'P2002') {
+      return res.status(400).json({ error: `HSN Code ${req.body.hsnCode || ''} already exists` });
+    }
     res.status(400).json({ error: error.message });
   }
 });

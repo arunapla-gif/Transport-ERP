@@ -28,9 +28,18 @@ router.get('/', cacheMiddleware(3600), async (req, res) => {
       ]
     } : {};
 
-    const where = (branchCondition.OR && searchCondition.OR)
-      ? { AND: [branchCondition, searchCondition] }
-      : (branchCondition.OR ? branchCondition : searchCondition);
+    const activeCondition = req.query.includeArchived === 'true'
+      ? {}
+      : (req.query.archivedOnly === 'true' ? { isActive: false } : { isActive: true });
+
+    const andConditions = [
+      ...(activeCondition.isActive !== undefined ? [activeCondition] : []),
+      ...(branchCondition.OR ? [branchCondition] : []),
+      ...(searchCondition.OR ? [searchCondition] : []),
+    ];
+    const where = andConditions.length > 1
+      ? { AND: andConditions }
+      : (andConditions.length === 1 ? andConditions[0] : {});
 
     if (!page) {
       const consignees = await prisma.consignee.findMany({
@@ -205,11 +214,15 @@ router.post('/merge', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { name, branch = 'MAIN', stateCode, ...rest } = req.body;
-    const consignee = await prisma.consignee.upsert({
-      where: { name_branch: { name, branch } },
-      update: { ...rest, branch, stateCode: stateCode || null },
-      create: { name, branch, stateCode: stateCode || null, ...rest }
-    });
+    const consignee = rest.migrationType === 'EWB_LITE'
+      ? await prisma.consignee.upsert({
+          where: { name_branch: { name, branch } },
+          update: { ...rest, branch, stateCode: stateCode || null },
+          create: { name, branch, stateCode: stateCode || null, ...rest }
+        })
+      : await prisma.consignee.create({
+          data: { name, branch, stateCode: stateCode || null, ...rest }
+        });
     res.json(consignee);
   } catch (error) {
     console.error("Error creating consignee:", error);

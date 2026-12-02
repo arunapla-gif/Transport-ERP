@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.42",
-      buildNumber: 43,
+      version: "1.0.43",
+      buildNumber: 44,
       forceUpdate: false,
-      releaseNotes: "• Complete Remaining Audit Sweep: Fixed 'GC Updated' dialog title, stale hidden freight inputs, Retail GC duplicate lock & customer switch reset, GC Register filtered KPIs, Freight Entry destination city, GDM TR '-' expiry & branch scoping, CEWB Karnataka state 29 detection, Compliance modal articles & EWB badge, Reports modal title, Warehouse Intelligence separate Tab 3 search, Godown Planner AI filter clear & 500 KG boundary, Trip Settlement allocation pruning, Lorry Hire commission/branch, Freight Bill branch & P2002, and Admin 4-digit PIN edit & live Online Now KPI"
+      releaseNotes: "• Low & Medium Polish Pass: Added consignorPhone column to WarehouseInward for WhatsApp receipts, fixed IST (+05:30) midnight date boundary, excluded FACTORY loads from live physical floor stock, filtered archived parties out of active dropdowns, prevented silent duplicate overwrites in Party & HSN Masters, wired Print Hub _isPrinting guard, and cleaned up placeholder buttons"
     },
     android: {
       version: "1.0.8",

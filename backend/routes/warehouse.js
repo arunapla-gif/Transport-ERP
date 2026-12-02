@@ -19,20 +19,19 @@ router.get('/warehouse-inward', async (req, res) => {
     }
     
     if (date) {
-      const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
+      const rawDate = date.toString().trim().slice(0, 10);
+      const startOfDay = new Date(`${rawDate}T00:00:00+05:30`);
+      const endOfDay = new Date(`${rawDate}T23:59:59.999+05:30`);
       whereClause.createdAt = {
         gte: startOfDay,
         lte: endOfDay
       };
     } else {
-      // Default to today if no date provided
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      // Default to today in IST (+05:30) so 12:00 AM–5:30 AM IST entries stay on today
+      const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+      const istDateStr = istNow.toISOString().slice(0, 10);
       whereClause.createdAt = {
-        gte: today
+        gte: new Date(`${istDateStr}T00:00:00+05:30`)
       };
     }
 
@@ -71,7 +70,7 @@ router.post('/warehouse-inward', async (req, res) => {
     const branch = (req.user && req.user.role !== 'admin')
       ? req.user.branch
       : (rawHeaderBranch && rawHeaderBranch !== 'ALL' ? rawHeaderBranch : 'MAIN');
-    const { consignorName, consigneeName, articles, godownNo, ewayBillNo, remarks, consigneeCity } = req.body;
+    const { consignorName, consignorPhone, consigneeName, articles, godownNo, ewayBillNo, remarks, consigneeCity } = req.body;
 
     if (!consignorName || !consigneeName || !articles || !godownNo) {
       return res.status(400).json({ error: 'Consignor, Consignee, Articles, and Godown are required.' });
@@ -91,6 +90,7 @@ router.post('/warehouse-inward', async (req, res) => {
         inward = await prisma.warehouseInward.create({ 
           data: {
             consignorName,
+            consignorPhone: consignorPhone || null,
             consigneeName,
             consigneeCity: consigneeCity || null,
             articles: parseInt(articles) || 1,
@@ -160,7 +160,10 @@ router.get('/warehouse-intelligence', async (req, res) => {
     const partyType = (req.query.partyType || 'consignor').toString().toLowerCase() === 'consignee'
       ? 'consignee'
       : 'consignor';
-    const branch = req.user?.branch || req.headers['x-branch-id'] || 'ALL';
+    const rawHeaderBranch = req.headers['x-branch-id'];
+    const branch = (req.user && req.user.role !== 'admin')
+      ? req.user.branch
+      : (rawHeaderBranch && rawHeaderBranch !== 'ALL' ? rawHeaderBranch : 'ALL');
 
     const whereBase = {};
     if (branch && branch !== 'ALL') {
@@ -182,7 +185,12 @@ router.get('/warehouse-intelligence', async (req, res) => {
     const [godownMaster, liveGcs, periodGcs] = await Promise.all([
       prisma.godown.findMany({ orderBy: { name: 'asc' } }),
       prisma.gC.findMany({
-        where: { ...whereBase, gdmId: null },
+        where: {
+          ...whereBase,
+          gdmId: null,
+          status: { notIn: ['Delivered', 'Cancelled'] },
+          NOT: { godown: { equals: 'FACTORY', mode: 'insensitive' } },
+        },
         select: {
           id: true,
           gcNumber: true,

@@ -861,7 +861,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       prefix: _gcPrefix,
                       onPrefixChange: (p) => setState(() => _gcPrefix = p),
                       controller: _gcInputController,
-                      disabled: false,
+                      disabled: _isPrinting,
                       onPrint: () async {
                         final rawIn = _gcInputController.text.trim().toUpperCase();
                         if (rawIn.isEmpty) return;
@@ -918,7 +918,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       prefix: _gdmPrefix,
                       onPrefixChange: (p) => setState(() => _gdmPrefix = p),
                       controller: _gdmInputController,
-                      disabled: false,
+                      disabled: _isPrinting,
                       onPrint: () {
                         final rawIn = _gdmInputController.text.trim().toUpperCase();
                         if (rawIn.isEmpty) return;
@@ -963,15 +963,15 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       ),
                       const SizedBox(width: 32),
                       ElevatedButton.icon(
-                        onPressed: () {},
-                        icon: const Icon(Icons.download, size: 18),
-                        label: const Text('Download Agent (Win/Mac)'),
+                        onPressed: null,
+                        icon: const Icon(Icons.schedule_rounded, size: 18),
+                        label: const Text('Agent Coming Soon'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.amber.shade500,
-                          foregroundColor: Colors.black,
+                          disabledBackgroundColor: Colors.white.withValues(alpha: 0.12),
+                          disabledForegroundColor: Colors.amber.shade200,
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                         ),
                       ),
                     ],

@@ -292,7 +292,7 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
       final payload = {
         'ewayBillNo': _ewbController.text.trim(),
         'consignorName': _consignorNameController.text.trim(),
-        if (_editingInwardId == null) 'consignorPhone': _consignorPhoneController.text.trim(),
+        'consignorPhone': _consignorPhoneController.text.trim(),
         'consigneeName': _consigneeNameController.text.trim(),
         'consigneeCity': _consigneeCityController.text.trim(),
         'articles': int.tryParse(_articlesController.text.trim()) ?? 0,
