@@ -1666,13 +1666,18 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
     const inwardByEwb = new Map(matchedInwards.map((w) => [String(w.ewayBillNo).trim(), w]));
     const consignorByGstin = new Map(matchedConsignors.map((c) => [String(c.gstin).trim().toUpperCase(), c]));
 
+    const apOwnGstin = (process.env.WHITEBOOKS_GSTIN || process.env.TRANSPORTER_GSTIN || '33AADHP9192F1Z0').trim().toUpperCase();
+    const bellOwnGstin = (process.env.BELL_WHITEBOOKS_GSTIN || '33AGKPK2374D1ZN').trim().toUpperCase();
+    const ownGstins = new Set([apOwnGstin, bellOwnGstin]);
+
     const nowMs = Date.now();
     const enriched = rawItems.map((item) => {
       const ewbNo = String(item.ewbNo || '').trim();
       const genGstin = String(item.genGstin || '').trim().toUpperCase();
+      const isSelfGenerated = ownGstins.has(genGstin);
       const gc = gcByEwb.get(ewbNo) || null;
       const inward = inwardByEwb.get(ewbNo) || null;
-      const knownConsignor = consignorByGstin.get(genGstin) || null;
+      const knownConsignor = isSelfGenerated ? null : (consignorByGstin.get(genGstin) || null);
 
       let erpStatus = 'EXPECTED';
       if (gc) erpStatus = 'BOOKED';
@@ -1696,6 +1701,7 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
         consignorPhone: knownConsignor?.phone || null,
         consignorGroup: knownConsignor?.group || null,
         inConsignorMaster: Boolean(knownConsignor),
+        isSelfGenerated,
         company: item._company,
         transporterGstin: item._transporterGstin,
         docNo: item.docNo || '',

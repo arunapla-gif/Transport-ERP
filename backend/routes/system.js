@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.45",
-      buildNumber: 46,
+      version: "1.0.46",
+      buildNumber: 47,
       forceUpdate: false,
-      releaseNotes: "• Assigned EWBs (NIC): Added 1-click '+ Add to Master' button for new/unmatched consignors with live GSTIN auto-fill & GODOWN/OFFICE/FACTORY group tag; fixed WhiteBooks session auth on GSTIN lookup"
+      releaseNotes: "• Assigned EWBs (NIC): Detect self-generated AP/BELL EWBs (SELF-GEN badge), prevent accidentally adding AP/BELL as a Consignor, and use actual fromGstin when adding Consignor from Inspect"
     },
     android: {
       version: "1.0.8",
