@@ -206,6 +206,16 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
     Navigator.of(context).pop(); // dismiss loader
     if (full == null) return;
 
+    // If this was a self-generated EWB and the real consignor is already in Master, enrich the row immediately
+    if (full['consignorInMaster'] == true && row['consignorName'] == null) {
+      setState(() {
+        row['consignorName'] = full['matchedConsignorName'] ?? full['fromTrdName'];
+        row['consignorCity'] = full['matchedConsignorCity'] ?? full['fromPlace'];
+        row['consignorGroup'] = full['matchedConsignorGroup'];
+        row['inConsignorMaster'] = true;
+      });
+    }
+
     final items = (full['itemList'] is List) ? full['itemList'] as List : const [];
     final raw = (full['rawData'] is Map) ? full['rawData'] as Map : const {};
     final vehList = (raw['VehiclListDetails'] is List) ? raw['VehiclListDetails'] as List : const [];
@@ -353,7 +363,7 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: const Text('Copy EWB'),
           ),
-          if ((row['isSelfGenerated'] == true || (row['inConsignorMaster'] != true && row['consignorName'] == null)) &&
+          if (full['consignorInMaster'] != true &&
               (full['fromGstin']?.toString().trim().length == 15))
             OutlinedButton.icon(
               onPressed: () {

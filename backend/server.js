@@ -2021,11 +2021,24 @@ app.get('/api/ewaybill/:ewaybillno', paidApiLimiter, async (req, res) => {
     }
 
     const { ewb, detectedCompany } = result;
-    
+
+    // Check if actual consignor (fromGstin) already exists in Consignor Master (zero extra API cost)
+    const cleanFromGstin = String(ewb.fromGstin || '').trim().toUpperCase();
+    let matchedConsignor = null;
+    if (cleanFromGstin.length === 15) {
+      matchedConsignor = await prisma.consignor.findFirst({
+        where: { gstin: { equals: cleanFromGstin, mode: 'insensitive' } },
+        select: { id: true, name: true, city: true, group: true }
+      });
+    }
 
     // 3. Map to existing frontend schema
     res.json({
       detectedCompany,
+      consignorInMaster: Boolean(matchedConsignor),
+      matchedConsignorName: matchedConsignor?.name || null,
+      matchedConsignorCity: matchedConsignor?.city || null,
+      matchedConsignorGroup: matchedConsignor?.group || null,
       status: ewb.status,
       validUpto: ewb.validUpto,
       transporterId: ewb.transporterId,

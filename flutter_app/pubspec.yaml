@@ -1,7 +1,7 @@
 name: flutter_app
 description: "Transport ERP Flutter Cross-Platform Client (Mobile + Web + Desktop)"
 publish_to: 'none'
-version: 1.0.46+47
+version: 1.0.47+48
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

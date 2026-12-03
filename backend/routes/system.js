@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.46",
-      buildNumber: 47,
+      version: "1.0.47",
+      buildNumber: 48,
       forceUpdate: false,
-      releaseNotes: "• Assigned EWBs (NIC): Detect self-generated AP/BELL EWBs (SELF-GEN badge), prevent accidentally adding AP/BELL as a Consignor, and use actual fromGstin when adding Consignor from Inspect"
+      releaseNotes: "• Assigned EWBs (NIC): Verify actual fromGstin against Consignor Master on Inspect, hide 'Add Consignor to Master' when already registered, and auto-fill matched consignor name onto self-generated rows"
     },
     android: {
       version: "1.0.8",
