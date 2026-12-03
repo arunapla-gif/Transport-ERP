@@ -439,6 +439,19 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> lookupGstin(String gstin) async {
+    await _ensureAuth();
+    final clean = gstin.trim().toUpperCase();
+    final uri = Uri.parse('$baseUrl/gst-search/$clean');
+    final response = await _client.get(uri, headers: _headers);
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(decoded);
+    } else {
+      throw Exception(decoded['error'] ?? 'Failed to fetch GSTIN details');
+    }
+  }
+
   static Future<Map<String, dynamic>> getAssignedEWayBills({
     String company = 'BOTH',
     String? date,

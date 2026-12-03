@@ -413,28 +413,46 @@ app.get('/api/gst-search/:gstin', paidApiLimiter, async (req, res) => {
       throw new Error("Missing WhiteBooks Production Credentials in .env (including Email and GSTIN)");
     }
 
-    // 2. Fetch GST Details from E-Way Bill Gateway
-    const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getgstindetails?email=${encodeURIComponent(email)}&GSTIN=${searchGstin}`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
+    // 1. Ensure WhiteBooks NIC session is active (5h cached)
+    const session = await ensureWhitebooksSession('AP');
+    if (!session.ok) {
+      throw new Error(`WhiteBooks Auth Failed: ${session.message}`);
+    }
+
+    const callGstLookup = async () => {
+      const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getgstindetails?email=${encodeURIComponent(email)}&GSTIN=${searchGstin}`;
+      const headers = {
         "Content-Type": "application/json",
         "client_id": clientId,
         "client_secret": clientSecret,
         "gstin": gstin,
         "ip_address": "127.0.0.1"
-      }
-    });
-    const responseText = await response.text();
-    const data = JSON.parse(responseText);
+      };
+      if (username) headers["user_name"] = username;
+      const response = await fetch(url, { method: "GET", headers });
+      const responseText = await response.text();
+      let data = {};
+      try { data = JSON.parse(responseText); } catch (_) {}
+      return { response, data };
+    };
 
-    if (!response.ok || data.status_cd === "0") {
-      throw new Error((data.error && data.error.message) || data.message || `WhiteBooks API Error: ${response.status}`);
+    // 2. Fetch GST Details from E-Way Bill Gateway (auto-retry once on token expiry)
+    let { response, data } = await callGstLookup();
+    const firstDesc = String(data.status_desc || data.message || '').toLowerCase();
+    if ((!response.ok || data.status_cd === "0" || data.status_cd === 0) && firstDesc.includes('token')) {
+      const reAuth = await ensureWhitebooksSession('AP', { force: true });
+      if (reAuth.ok) {
+        ({ response, data } = await callGstLookup());
+      }
     }
-    
+
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
+      throw new Error((data.error && data.error.message) || data.status_desc || data.message || `WhiteBooks API Error: ${response.status}`);
+    }
+
+    logApiUsage('WhiteBooks', 'GSTIN Lookup (NIC)', 'Success', 0.10);
     return await mapGstResponse(data, searchGstin, res);
   } catch (error) {
-    logApiUsage('WhiteBooks', 'VAHAN RC Search', 'Success', 0.10); // ₹15,000 for 1,50,000 requests = 10 Paisa per call
     res.status(500).json({ error: error.message || 'Failed to fetch GST details from WhiteBooks' });
   }
 });
@@ -540,7 +558,7 @@ async function mapGstResponse(data, originalGstin, res) {
   if (primaryTrade) tradeNames.push(primaryTrade);
 
   res.json({
-    gstin: (gstData.gstin || searchGstin).toUpperCase(),
+    gstin: (gstData.gstin || originalGstin).toUpperCase(),
     tradeName: primaryTrade,
     legalName: gstData.legalName || gstData.lgnm || '',
     tradeNames: tradeNames,
@@ -1639,7 +1657,7 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
       genGstins.length > 0
         ? prisma.consignor.findMany({
             where: { gstin: { in: genGstins } },
-            select: { id: true, name: true, gstin: true, city: true, phone: true }
+            select: { id: true, name: true, gstin: true, city: true, phone: true, group: true }
           })
         : []
     ]);
@@ -1676,6 +1694,8 @@ app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
         consignorName: knownConsignor?.name || gc?.consignor?.name || inward?.consignorName || null,
         consignorCity: knownConsignor?.city || gc?.consignor?.city || null,
         consignorPhone: knownConsignor?.phone || null,
+        consignorGroup: knownConsignor?.group || null,
+        inConsignorMaster: Boolean(knownConsignor),
         company: item._company,
         transporterGstin: item._transporterGstin,
         docNo: item.docNo || '',

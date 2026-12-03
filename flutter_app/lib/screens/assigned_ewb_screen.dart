@@ -353,6 +353,15 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: const Text('Copy EWB'),
           ),
+          if (row['inConsignorMaster'] != true && row['consignorName'] == null)
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _openAddConsignorDialog(row, preloadedEwb: full);
+              },
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+              label: const Text('Add to Consignor Master'),
+            ),
           ElevatedButton.icon(
             onPressed: () {
               Navigator.of(ctx).pop();
@@ -370,6 +379,288 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
             child: const Text('Close'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openAddConsignorDialog(
+    Map<String, dynamic> row, {
+    Map<String, dynamic>? preloadedEwb,
+  }) async {
+    final gstin = (row['genGstin'] ?? '').toString().trim().toUpperCase();
+    final ewbNo = (row['ewbNo'] ?? '').toString();
+    if (gstin.length != 15) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Valid 15-character GSTIN is required to add consignor')),
+      );
+      return;
+    }
+
+    final cached = preloadedEwb ?? _ewbDetailCache[ewbNo];
+    Map<String, dynamic> fetched = {};
+
+    if (cached != null) {
+      fetched = {
+        'tradeName': cached['fromTrdName'] ?? '',
+        'legalName': cached['fromTrdName'] ?? '',
+        'address': [cached['fromAddr1'], cached['fromAddr2']]
+            .where((e) => e != null && e.toString().trim().isNotEmpty)
+            .join(', '),
+        'city': cached['fromPlace'] ?? '',
+        'pincode': cached['fromPincode']?.toString() ?? '',
+        'stateCode': cached['fromStateCode']?.toString() ?? gstin.substring(0, 2),
+      };
+    } else {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('Fetching official GSTIN details from NIC...'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      try {
+        fetched = await ApiService.lookupGstin(gstin);
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('GSTIN lookup note: ${e.toString().replaceFirst('Exception: ', '')}. You can still enter details manually.'),
+              backgroundColor: Colors.orange.shade800,
+            ),
+          );
+        }
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(); // dismiss loader
+    }
+
+    final nameCtrl = TextEditingController(
+      text: (fetched['tradeName']?.toString().trim().isNotEmpty == true
+              ? fetched['tradeName']
+              : fetched['legalName'])
+          ?.toString()
+          .trim() ??
+          '',
+    );
+    final addrCtrl = TextEditingController(text: fetched['address']?.toString() ?? '');
+    final cityCtrl = TextEditingController(text: fetched['city']?.toString() ?? '');
+    final districtCtrl = TextEditingController(text: fetched['district']?.toString() ?? '');
+    final stateCtrl = TextEditingController(text: fetched['state']?.toString() ?? '');
+    final pinCtrl = TextEditingController(text: fetched['pincode']?.toString() ?? '');
+    final phoneCtrl = TextEditingController();
+    final stateCode = (fetched['stateCode']?.toString().trim().isNotEmpty == true)
+        ? fetched['stateCode'].toString().trim()
+        : gstin.substring(0, 2);
+
+    String selectedGroup = 'GODOWN';
+    bool isSaving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.person_add_alt_1_rounded, color: Color(0xFF047857)),
+              SizedBox(width: 8),
+              Text('Add to Consignor Master', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    readOnly: true,
+                    controller: TextEditingController(text: gstin),
+                    decoration: const InputDecoration(
+                      labelText: 'GSTIN',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                      filled: true,
+                      fillColor: Color(0xFFF1F5F9),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Company / Trade Name *',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cityCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'City',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: pinCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Pincode',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: addrCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Address',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: phoneCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone (Optional)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: selectedGroup,
+                          decoration: const InputDecoration(
+                            labelText: 'Handling Group',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'GODOWN', child: Text('GODOWN (Default)')),
+                            DropdownMenuItem(value: 'OFFICE', child: Text('OFFICE (Direct / Paper)')),
+                            DropdownMenuItem(value: 'FACTORY', child: Text('FACTORY (Direct Load)')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => selectedGroup = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Company Name is required')),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSaving = true);
+                      try {
+                        final branch = ApiService.activeBranch == 'ALL' ? 'MAIN' : ApiService.activeBranch;
+                        await ApiService.saveConsignor({
+                          'name': name,
+                          'legalName': fetched['legalName']?.toString().isNotEmpty == true
+                              ? fetched['legalName'].toString()
+                              : name,
+                          'gstin': gstin,
+                          'address': addrCtrl.text.trim(),
+                          'city': cityCtrl.text.trim(),
+                          'district': districtCtrl.text.trim(),
+                          'state': stateCtrl.text.trim(),
+                          'stateCode': stateCode,
+                          'pincode': pinCtrl.text.trim(),
+                          'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                          'group': selectedGroup,
+                          'branch': branch,
+                          'isActive': true,
+                        });
+                        if (!mounted) return;
+                        // Instantly update all rows on screen matching this GSTIN (no NIC re-sync needed)
+                        setState(() {
+                          for (final item in _assignedItems) {
+                            if ((item['genGstin'] ?? '').toString().trim().toUpperCase() == gstin) {
+                              item['consignorName'] = name;
+                              item['consignorCity'] = cityCtrl.text.trim().isEmpty ? null : cityCtrl.text.trim();
+                              item['consignorPhone'] = phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim();
+                              item['consignorGroup'] = selectedGroup;
+                              item['inConsignorMaster'] = true;
+                            }
+                          }
+                        });
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Added "$name" ($selectedGroup) to Consignor Master!'),
+                            backgroundColor: const Color(0xFF059669),
+                          ),
+                        );
+                      } catch (e) {
+                        setDialogState(() => isSaving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.toString().replaceFirst('Exception: ', '')),
+                              backgroundColor: Colors.red.shade700,
+                            ),
+                          );
+                        }
+                      }
+                    },
+              icon: isSaving
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.check_rounded, size: 16),
+              label: Text(isSaving ? 'Saving...' : 'Save to Master'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF047857),
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -812,26 +1103,87 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
           ),
           const SizedBox(width: 12),
 
-          // Consignor (Resolved Name + GSTIN)
+          // Consignor (Resolved Name + GSTIN + Quick Add to Master)
           Expanded(
             flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  consignorName ?? 'New / Unmatched Consignor',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: consignorName != null ? const Color(0xFF0F172A) : const Color(0xFF64748B),
-                  ),
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        consignorName ?? 'New / Unmatched Consignor',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: consignorName != null ? const Color(0xFF0F172A) : const Color(0xFFD97706),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (row['consignorGroup'] != null &&
+                        row['consignorGroup'].toString().trim().isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          row['consignorGroup'].toString().toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF4338CA),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  'GSTIN: $genGstin${row['consignorCity'] != null ? ' • ${row['consignorCity']}' : ''}',
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                  overflow: TextOverflow.ellipsis,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'GSTIN: $genGstin${row['consignorCity'] != null ? ' • ${row['consignorCity']}' : ''}',
+                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                    ),
+                    if (row['inConsignorMaster'] != true &&
+                        consignorName == null &&
+                        genGstin.length == 15)
+                      InkWell(
+                        onTap: () => _openAddConsignorDialog(row),
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: const Color(0xFF10B981)),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.person_add_alt_1_rounded, size: 12, color: Color(0xFF047857)),
+                              SizedBox(width: 4),
+                              Text(
+                                '+ Add to Master',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),

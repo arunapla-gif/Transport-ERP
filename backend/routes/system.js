@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.44",
-      buildNumber: 45,
+      version: "1.0.45",
+      buildNumber: 46,
       forceUpdate: false,
-      releaseNotes: "• New Assigned E-Way Bills (NIC) & Reports screen: Live AP/BELL incoming E-Way Bill radar cross-checked against Warehouse Inward & GC Register, Expiring & Pending Part-B watchlist, CEWB Register, and 1-click Form GST EWB-01 PDF with scannable NIC QR code"
+      releaseNotes: "• Assigned EWBs (NIC): Added 1-click '+ Add to Master' button for new/unmatched consignors with live GSTIN auto-fill & GODOWN/OFFICE/FACTORY group tag; fixed WhiteBooks session auth on GSTIN lookup"
     },
     android: {
       version: "1.0.8",
