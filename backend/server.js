@@ -1564,6 +1564,45 @@ async function ensureWhitebooksSession(comp, { force = false } = {}) {
   return { ok: true };
 }
 
+// Shared WhiteBooks NIC request helper (5h cached session + user_name header + auto-retry on token expiry)
+async function whitebooksRequest(companyStr, url, { method = 'GET', body = null } = {}) {
+  const comp = String(companyStr || 'AP').toUpperCase() === 'BELL' ? 'BELL' : 'AP';
+  const { gstin, username, clientId, clientSecret } = getWhitebooksAuth(comp);
+  const session = await ensureWhitebooksSession(comp);
+  if (!session.ok) {
+    throw new Error(`WhiteBooks Auth Failed for ${comp}: ${session.message}`);
+  }
+
+  const doFetch = async () => {
+    const headers = {
+      'Content-Type': 'application/json',
+      'client_id': clientId,
+      'client_secret': clientSecret,
+      'gstin': gstin,
+      'ip_address': '127.0.0.1'
+    };
+    if (username) headers['user_name'] = username;
+    const response = await fetch(url, {
+      method,
+      headers,
+      ...(body !== null ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {})
+    });
+    let data = {};
+    try { data = await response.json(); } catch (_) { data = {}; }
+    return { response, data };
+  };
+
+  let { response, data } = await doFetch();
+  const desc = String(data.status_desc || data.message || '').toLowerCase();
+  if ((!response.ok || data.status_cd === '0' || data.status_cd === 0) && desc.includes('token')) {
+    const reAuth = await ensureWhitebooksSession(comp, { force: true });
+    if (reAuth.ok) {
+      ({ response, data } = await doFetch());
+    }
+  }
+  return { response, data };
+}
+
 // 1. Live NIC Portal: Get E-Way Bills Assigned to Transporter (AP / BELL / BOTH) by Date
 // Cross-checked in real time against PostgreSQL GC & WarehouseInward tables
 app.get('/api/ewaybill/assigned', paidApiLimiter, async (req, res) => {
@@ -2224,20 +2263,8 @@ app.post('/api/ewaybill/generate', paidApiLimiter, async (req, res) => {
     delete payload.transDocDate;
 
     const genUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/generateewaybill?email=${encodeURIComponent(email)}`;
-    const response = await fetch(genUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "client_id": clientId,
-        "client_secret": clientSecret,
-        "gstin": gstin,
-        "ip_address": "127.0.0.1"
-      },
-      body: JSON.stringify(payload)
-    });
-
-    const data = await response.json();
-    if (!response.ok || data.status_cd === "0") {
+    const { response, data } = await whitebooksRequest(companyStr, genUrl, { method: 'POST', body: payload });
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
        throw new Error(parseNICError(data, "Failed to generate EWB"));
     }
 
@@ -2320,20 +2347,8 @@ app.post('/api/ewaybill/regenerate', paidApiLimiter, async (req, res) => {
     };
 
     const genUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/generateewaybill?email=${encodeURIComponent(email)}`;
-    const response = await fetch(genUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "client_id": clientId,
-        "client_secret": clientSecret,
-        "gstin": gstin,
-        "ip_address": "127.0.0.1"
-      },
-      body: JSON.stringify(payload)
-    });
-
-    const data = await response.json();
-    if (!response.ok || data.status_cd === "0") {
+    const { response, data } = await whitebooksRequest(companyStr, genUrl, { method: 'POST', body: payload });
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
        throw new Error(parseNICError(data, "Failed to regenerate EWB"));
     }
 
@@ -2363,19 +2378,13 @@ app.post('/api/ewaybill/bulk-verify', paidApiLimiter, async (req, res) => {
       }
       
       try {
-        const { gstin, clientId, clientSecret, email } = getWhitebooksAuth(item.company || 'AP');
-        
-        logApiUsage('WhiteBooks', 'Bulk Verify E-Way Bill (NIC)', 'Success', 0.10);
+        const compStr = item.company || 'AP';
+        const { email } = getWhitebooksAuth(compStr);
         const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${cleanEwbNo}`;
+        const { response, data } = await whitebooksRequest(compStr, ewbUrl, { method: 'GET' });
         
-        const response = await fetch(ewbUrl, {
-          method: "GET",
-          headers: { "Content-Type": "application/json", "client_id": clientId, "client_secret": clientSecret, "gstin": gstin, "ip_address": "127.0.0.1" }
-        });
-        
-        const data = await response.json();
-        
-        if (response.ok && data.status_cd === "1") {
+        if (response.ok && (data.status_cd === "1" || data.status_cd === 1)) {
+           logApiUsage('WhiteBooks', 'Bulk Verify E-Way Bill (NIC)', 'Success', 0.10);
            const ewbData = data.data || data;
            results.push({
              ewbNo: cleanEwbNo,
@@ -2385,7 +2394,7 @@ app.post('/api/ewaybill/bulk-verify', paidApiLimiter, async (req, res) => {
              rejectReason: ewbData.rejectRemark || ewbData.rejectReasonCode || 'No Reason Provided',
            });
         } else {
-           results.push({ ewbNo: cleanEwbNo, error: data.error?.message || data.error?.errorDesc || 'API Failed', status: 'UNKNOWN' });
+           results.push({ ewbNo: cleanEwbNo, error: data.status_desc || data.error?.message || data.error?.errorDesc || 'API Failed', status: 'UNKNOWN' });
         }
       } catch (e) {
          results.push({ ewbNo: cleanEwbNo, error: e.message, status: 'ERROR' });
@@ -2683,20 +2692,8 @@ app.post('/api/ewaybill/update-part-b', paidApiLimiter, async (req, res) => {
       transMode: "1" // 1 = Road
     };
 
-    const response = await fetch(updUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "client_id": clientId,
-        "client_secret": clientSecret,
-        "gstin": gstin,
-        "ip_address": "127.0.0.1"
-      },
-      body: JSON.stringify(payload)
-    });
-    
-    const data = await response.json();
-    if (!response.ok || data.status_cd === "0") {
+    const { response, data } = await whitebooksRequest(companyStr, updUrl, { method: 'POST', body: payload });
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
       throw new Error(parseNICError(data, "Failed to update Part B"));
     }
 
@@ -2742,17 +2739,14 @@ app.post('/api/ewaybill/reassign', paidApiLimiter, async (req, res) => {
 
     // 2. Reassign to TARGET company GSTIN
     const updUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/updatetransporter?email=${encodeURIComponent(email)}`;
-    const response = await fetch(updUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "client_id": clientId, "client_secret": clientSecret, "gstin": gstin, "ip_address": "127.0.0.1" },
-      body: JSON.stringify({
+    const { response, data } = await whitebooksRequest(currentCompany, updUrl, {
+      method: 'POST',
+      body: {
         ewbNo: Number(ewbNo?.toString().replace(/\s+/g, '')),
         transporterId: targetGstin
-      })
+      }
     });
-    
-    const data = await response.json();
-    if (!response.ok || data.status_cd === "0") {
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
        throw new Error(parseNICError(data, "Failed to reassign transporter"));
     }
 
@@ -2804,20 +2798,11 @@ app.post('/api/ewaybill/cewb', paidApiLimiter, async (req, res) => {
 
     // 3. Post to WhiteBooks CEWB URL
     const cewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/gencewb?email=${encodeURIComponent(email)}`;
-    const response = await fetch(cewbUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "client_id": clientId,
-        "client_secret": clientSecret,
-        "gstin": gstin,
-        "ip_address": "127.0.0.1"
-      },
-      body: JSON.stringify(cewbPayload)
+    const { response, data: cewbData } = await whitebooksRequest(isBell ? 'BELL' : 'AP', cewbUrl, {
+      method: 'POST',
+      body: cewbPayload
     });
-    
-    const cewbData = await response.json();
-    if (!response.ok || cewbData.status_cd === "0") {
+    if (!response.ok || cewbData.status_cd === "0" || cewbData.status_cd === 0) {
        throw new Error(parseNICError(cewbData, "Failed to generate CEWB"));
     }
     
