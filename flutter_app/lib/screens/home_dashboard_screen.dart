@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
   final Function(int) onNavigate;
@@ -82,19 +83,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 runSpacing: spacing,
                 children: [
                   // CARD 1: WAREHOUSE INWARD (Primary Mobile Floor Action)
-                  SizedBox(
-                    width: cardWidth,
-                    child: _CoreActionCard(
-                      title: 'WAREHOUSE INWARD & DOCK',
-                      subtitle:
-                          'Barcode scanning, E-Way Bill decoder, godown bay allocation & instant consignee WhatsApp receipts',
-                      icon: Icons.qr_code_scanner_rounded,
-                      tag: 'MOBILE DOCK',
-                      gradient: const [Color(0xFF312E81), Color(0xFF4F46E5)],
-                      accentColor: const Color(0xFF6366F1),
-                      onTap: () => widget.onNavigate(1),
+                  // CARD 1: WAREHOUSE INWARD (hidden if warehouse module disabled)
+                  if (AuthService.canAccessScreen(1))
+                    SizedBox(
+                      width: cardWidth,
+                      child: _CoreActionCard(
+                        title: 'WAREHOUSE INWARD & DOCK',
+                        subtitle:
+                            'Barcode scanning, E-Way Bill decoder, godown bay allocation & instant consignee WhatsApp receipts',
+                        icon: Icons.qr_code_scanner_rounded,
+                        tag: 'MOBILE DOCK',
+                        gradient: const [Color(0xFF312E81), Color(0xFF4F46E5)],
+                        accentColor: const Color(0xFF6366F1),
+                        onTap: () => widget.onNavigate(1),
+                      ),
                     ),
-                  ),
 
                   // CARD 2: NEW GC ENTRY
                   SizedBox(
@@ -410,9 +413,7 @@ class _GdmSearchDialogState extends State<_GdmSearchDialog> {
   Future<void> _performSearch(String query) async {
     setState(() => _isLoading = true);
     try {
-      final q = query.trim().isEmpty ? 'limit=15' : 'q=$query&limit=15';
-      final res = await ApiService.getReportGdms(q);
-      final rawList = res['data'] as List? ?? [];
+      final rawList = await ApiService.getRecentGdms(page: 1, limit: 20, query: query.trim());
       final List<Map<String, dynamic>> parsed = [];
       for (var item in rawList) {
         parsed.add({
@@ -647,18 +648,19 @@ class _GdmSearchDialogState extends State<_GdmSearchDialog> {
                   'Showing ${_results.length} results',
                   style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                 ),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    widget.onNavigate(17); // Go to full Reports screen
-                  },
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: const Text('Open Full Reports'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF8B5CF6),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w700),
+                if (AuthService.canAccessScreen(17))
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onNavigate(17); // Go to full Reports screen
+                    },
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    label: const Text('Open Full Reports'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF8B5CF6),
+                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
               ],
             ),
           ],

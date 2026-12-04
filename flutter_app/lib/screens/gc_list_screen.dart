@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
+import '../services/pdf_service.dart';
 
 class GcListScreen extends StatefulWidget {
   const GcListScreen({super.key});
@@ -11,6 +14,9 @@ class GcListScreen extends StatefulWidget {
 }
 
 class _GcListScreenState extends State<GcListScreen> {
+  // 0 = GC Register, 1 = GDM Register
+  int _activeTab = 0;
+
   late Future<List<Gc>> _gcsFuture;
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
@@ -18,6 +24,15 @@ class _GcListScreenState extends State<GcListScreen> {
   String _selectedGodown = 'ALL';
   bool _onlyInGodown = false;
   List<String> _godownOptions = [];
+
+  // GDM Register state
+  List<Map<String, dynamic>> _gdms = [];
+  bool _isLoadingGdms = false;
+  String? _gdmError;
+  final TextEditingController _gdmSearchController = TextEditingController();
+  Timer? _gdmSearchDebounce;
+  String _gdmStatusFilter = 'ALL';
+  String _gdmDateFilter = 'ALL'; // 'ALL', 'TODAY', '7D', '30D'
 
   @override
   void initState() {
@@ -44,7 +59,186 @@ class _GcListScreenState extends State<GcListScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _gdmSearchDebounce?.cancel();
+    _gdmSearchController.dispose();
     super.dispose();
+  }
+
+  void _onGdmSearchChanged(String val) {
+    _gdmSearchDebounce?.cancel();
+    _gdmSearchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      _loadGdms(query: val.trim());
+    });
+  }
+
+  Future<void> _loadGdms({String query = ''}) async {
+    setState(() {
+      _isLoadingGdms = true;
+      _gdmError = null;
+    });
+    try {
+      final list = await ApiService.getRecentGdms(page: 1, limit: 150, query: query);
+      if (!mounted) return;
+      setState(() {
+        _gdms = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _gdmError = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _isLoadingGdms = false);
+    }
+  }
+
+  Future<void> _printGdmFromRegister(Map<String, dynamic> gdm) async {
+    final gdmNo = (gdm['gdmNumber'] ?? '').toString();
+    if (gdmNo.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Preparing GDM #$gdmNo PDF...'), duration: const Duration(seconds: 2)),
+    );
+    try {
+      final full = await ApiService.getGdmDetails(gdmNo);
+      final bytes = await PdfService.generateGdmsPdf([full], format: 'gdm');
+      await Printing.layoutPdf(name: 'GDM_$gdmNo.pdf', onLayout: (_) async => bytes);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Print failed: $e'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
+  }
+
+  void _showGdmDetailModal(Map<String, dynamic> gdm) async {
+    final gdmNo = (gdm['gdmNumber'] ?? '-').toString();
+    Map<String, dynamic> full = gdm;
+    try {
+      full = await ApiService.getGdmDetails(gdmNo);
+    } catch (_) {}
+    if (!mounted) return;
+
+    final gcs = (full['gcs'] is List) ? full['gcs'] as List : const [];
+    final vehicleNo = full['vehicle']?['vehicleNumber']?.toString() ?? '-';
+    final dest = (full['deliveryAt'] ?? full['toName'] ?? full['destination'] ?? '-').toString();
+    final dateStr = full['date'] != null ? full['date'].toString().split('T').first : '-';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Container(
+          width: 680,
+          constraints: const BoxConstraints(maxHeight: 620),
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
+                    ),
+                    child: Text(
+                      'GDM #$gdmNo',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF047857)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '$vehicleNo  •  ${full['fromLocation'] ?? 'SIVAKASI'} → $dest',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF0F172A)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  Text('Date: $dateStr', style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+                  Text('Driver: ${full['driverName'] ?? '-'} (${full['driverPhone'] ?? '-'})', style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+                  Text('Memo: Rs. ${(full['memoAmount'] ?? 0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                  Text('Advance: Rs. ${(full['advanceAmount'] ?? 0)}', style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+                  Text('Balance: Rs. ${(full['balanceAmount'] ?? 0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
+                  if ((full['cewbNumber']?.toString() ?? '').isNotEmpty)
+                    Text('CEWB: ${full['cewbNumber']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF4338CA))),
+                ],
+              ),
+              const Divider(height: 20),
+              Text(
+                'LOADED CONSIGNMENTS (${gcs.length} GCs)',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: gcs.isEmpty
+                    ? const Center(child: Text('No GCs attached to this GDM.', style: TextStyle(color: Color(0xFF94A3B8))))
+                    : ListView.separated(
+                        itemCount: gcs.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final g = gcs[i] as Map;
+                          final goods = (g['goods'] is List) ? g['goods'] as List : const [];
+                          final arts = goods.fold<int>(0, (s, it) => s + ((it['articleCount'] as num?)?.toInt() ?? 0));
+                          return ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            title: Text(
+                              'GC #${g['gcNumber']}  •  ${g['consignor']?['name'] ?? '-'} → ${g['consignee']?['name'] ?? '-'}',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                            subtitle: Text(
+                              'To: ${g['consignee']?['city'] ?? '-'}  |  Art: $arts  |  Godown: ${g['godown'] ?? '-'}  |  ${g['freightType'] ?? ''}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: Text(
+                              'Rs. ${((g['freightTotal'] as num?) ?? 0).toStringAsFixed(0)}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _printGdmFromRegister(full);
+                    },
+                    icon: const Icon(Icons.print_rounded, size: 16),
+                    label: const Text('Print GDM PDF'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _onSearchChanged(String val) {
@@ -405,9 +599,9 @@ class _GcListScreenState extends State<GcListScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Consignment Register (GC)',
-                        style: TextStyle(
+                      Text(
+                        _activeTab == 0 ? 'Consignment Register (GC)' : 'Dispatch Manifest Register (GDM)',
+                        style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF0F172A),
@@ -416,7 +610,9 @@ class _GcListScreenState extends State<GcListScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Live ledger of goods receipt notes, payment states & route consignments',
+                        _activeTab == 0
+                            ? 'Live ledger of goods receipt notes, payment states & route consignments'
+                            : 'Live ledger of lorry manifests, loaded GCs, memo freight & dispatch status',
                         style: TextStyle(
                           fontSize: 13,
                           color: Colors.blueGrey.shade600,
@@ -426,6 +622,31 @@ class _GcListScreenState extends State<GcListScreen> {
                     ],
                   ),
                 ),
+                if (AuthService.hasModule('gdm')) ...[
+                  SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 0,
+                        icon: Icon(Icons.receipt_long_rounded, size: 16),
+                        label: Text('GC Register'),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        icon: Icon(Icons.local_shipping_rounded, size: 16),
+                        label: Text('GDM Register'),
+                      ),
+                    ],
+                    selected: {_activeTab},
+                    onSelectionChanged: (s) {
+                      final next = s.first;
+                      setState(() => _activeTab = next);
+                      if (next == 1 && _gdms.isEmpty && !_isLoadingGdms) {
+                        _loadGdms(query: _gdmSearchController.text.trim());
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Container(
                   decoration: BoxDecoration(
                     color: const Color(0xFFF1F5F9),
@@ -434,7 +655,13 @@ class _GcListScreenState extends State<GcListScreen> {
                   ),
                   child: IconButton(
                     icon: const Icon(Icons.refresh_rounded, color: Color(0xFF2563EB)),
-                    onPressed: () => _loadGcs(query: _searchController.text),
+                    onPressed: () {
+                      if (_activeTab == 0) {
+                        _loadGcs(query: _searchController.text);
+                      } else {
+                        _loadGdms(query: _gdmSearchController.text.trim());
+                      }
+                    },
                     tooltip: 'Refresh Register',
                   ),
                 ),
@@ -442,6 +669,9 @@ class _GcListScreenState extends State<GcListScreen> {
             ),
           ),
 
+          if (_activeTab == 1 && AuthService.hasModule('gdm'))
+            Expanded(child: _buildGdmRegisterBody())
+          else ...[
           // Live Stats KPI Row
           FutureBuilder<List<Gc>>(
             future: _gcsFuture,
@@ -863,8 +1093,335 @@ class _GcListScreenState extends State<GcListScreen> {
               },
             ),
           ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildGdmRegisterBody() {
+    final now = DateTime.now();
+    final filtered = _gdms.where((g) {
+      final st = (g['status'] ?? 'Created').toString();
+      if (_gdmStatusFilter != 'ALL' && st.toLowerCase() != _gdmStatusFilter.toLowerCase()) {
+        return false;
+      }
+      if (_gdmDateFilter != 'ALL' && g['date'] != null) {
+        final dt = DateTime.tryParse(g['date'].toString())?.toLocal();
+        if (dt != null) {
+          final diffDays = DateTime(now.year, now.month, now.day)
+              .difference(DateTime(dt.year, dt.month, dt.day))
+              .inDays;
+          if (_gdmDateFilter == 'TODAY' && diffDays != 0) return false;
+          if (_gdmDateFilter == '7D' && diffDays > 7) return false;
+          if (_gdmDateFilter == '30D' && diffDays > 30) return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    int totalGcs = 0;
+    double totalMemo = 0;
+    double totalBalance = 0;
+    for (final g in filtered) {
+      final gcs = g['gcs'] is List ? g['gcs'] as List : const [];
+      totalGcs += gcs.length;
+      totalMemo += ((g['memoAmount'] as num?) ?? 0).toDouble();
+      totalBalance += ((g['balanceAmount'] as num?) ?? 0).toDouble();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Live Filtered KPI Row
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            children: [
+              _buildStatPill('TOTAL GDMS', '${filtered.length}', Icons.local_shipping_rounded, const Color(0xFF059669)),
+              const SizedBox(width: 14),
+              _buildStatPill('LOADED GCS', '$totalGcs', Icons.inventory_2_rounded, const Color(0xFF2563EB)),
+              const SizedBox(width: 14),
+              _buildStatPill('MEMO FREIGHT', '₹${totalMemo.toStringAsFixed(0)}', Icons.payments_rounded, const Color(0xFF0F172A)),
+              const SizedBox(width: 14),
+              _buildStatPill('BALANCE', '₹${totalBalance.toStringAsFixed(0)}', Icons.account_balance_wallet_rounded, const Color(0xFFD97706)),
+            ],
+          ),
+        ),
+
+        // Search & Filter Bar
+        Container(
+          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 320,
+                child: TextField(
+                  controller: _gdmSearchController,
+                  onChanged: _onGdmSearchChanged,
+                  decoration: InputDecoration(
+                    hintText: 'Search GDM #, Vehicle, Driver, Destination...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                    isDense: true,
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                  ),
+                ),
+              ),
+              DropdownButton<String>(
+                value: _gdmStatusFilter,
+                items: const [
+                  DropdownMenuItem(value: 'ALL', child: Text('All Status')),
+                  DropdownMenuItem(value: 'Created', child: Text('Created')),
+                  DropdownMenuItem(value: 'In Transit', child: Text('In Transit')),
+                  DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _gdmStatusFilter = v);
+                },
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final opt in const [
+                    ('ALL', 'All Dates'),
+                    ('TODAY', 'Today'),
+                    ('7D', '7 Days'),
+                    ('30D', '30 Days'),
+                  ])
+                    ChoiceChip(
+                      label: Text(opt.$2),
+                      selected: _gdmDateFilter == opt.$1,
+                      onSelected: (_) => setState(() => _gdmDateFilter = opt.$1),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // GDM List
+        Expanded(
+          child: _isLoadingGdms
+              ? const Center(child: CircularProgressIndicator())
+              : _gdmError != null
+                  ? Center(child: Text('Error: $_gdmError', style: const TextStyle(color: Colors.red)))
+                  : filtered.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No GDMs found matching your filters.',
+                            style: TextStyle(fontSize: 15, color: Color(0xFF64748B)),
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (_, idx) {
+                            final g = filtered[idx];
+                            final gdmNo = (g['gdmNumber'] ?? '-').toString();
+                            final vehicleNo = g['vehicle']?['vehicleNumber']?.toString() ?? '-';
+                            final driver = (g['driverName'] ?? '-').toString();
+                            final fromLoc = (g['fromLocation'] ?? 'SIVAKASI').toString();
+                            final dest = (g['deliveryAt'] ?? g['toName'] ?? g['destination'] ?? '-').toString();
+                            final status = (g['status'] ?? 'Created').toString();
+                            final dateStr = g['date'] != null ? g['date'].toString().split('T').first : '-';
+                            final gcCount = (g['gcs'] is List) ? (g['gcs'] as List).length : 0;
+                            final memo = ((g['memoAmount'] as num?) ?? 0).toDouble();
+                            final bal = ((g['balanceAmount'] as num?) ?? 0).toDouble();
+                            final cewb = (g['cewbNumber'] ?? '').toString().trim();
+
+                            final statusColor = status == 'Delivered'
+                                ? const Color(0xFF059669)
+                                : status == 'In Transit'
+                                    ? const Color(0xFF2563EB)
+                                    : const Color(0xFFD97706);
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _showGdmDetailModal(g),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                                  child: Row(
+                                    children: [
+                                      // GDM No + Date
+                                      SizedBox(
+                                        width: 150,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              gdmNo,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 15,
+                                                color: Color(0xFF047857),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              dateStr,
+                                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+
+                                      // Vehicle + Driver
+                                      Expanded(
+                                        flex: 2,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              vehicleNo,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 14,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Driver: $driver',
+                                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+
+                                      // Route + CEWB
+                                      Expanded(
+                                        flex: 2,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '$fromLoc → $dest',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13.5,
+                                                color: Color(0xFF1E293B),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  '$gcCount GC(s) loaded',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF2563EB),
+                                                  ),
+                                                ),
+                                                if (cewb.isNotEmpty) ...[
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    '• CEWB $cewb',
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: Color(0xFF4338CA),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+
+                                      // Status Pill
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: statusColor.withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                                        ),
+                                        child: Text(
+                                          status,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: statusColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+
+                                      // Memo & Balance
+                                      SizedBox(
+                                        width: 115,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              '₹${memo.toStringAsFixed(0)}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 15,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            if (bal > 0)
+                                              Text(
+                                                'Bal: ₹${bal.toStringAsFixed(0)}',
+                                                style: const TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Color(0xFFDC2626),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+
+                                      // Actions
+                                      IconButton(
+                                        tooltip: 'View Loaded GCs',
+                                        icon: const Icon(Icons.visibility_rounded, size: 19, color: Color(0xFF2563EB)),
+                                        onPressed: () => _showGdmDetailModal(g),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Print GDM PDF',
+                                        icon: const Icon(Icons.print_rounded, size: 19, color: Color(0xFF0F172A)),
+                                        onPressed: () => _printGdmFromRegister(g),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+        ),
+      ],
     );
   }
 }

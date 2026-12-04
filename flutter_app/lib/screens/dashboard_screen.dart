@@ -668,7 +668,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // --- Mobile Bottom Navigation Bar (5 Primary Actions) ---
   Widget _buildMobileBottomNav() {
     final navItems = [
-      {'title': 'Inward', 'icon': Icons.qr_code_scanner_rounded, 'index': 1},
+      if (AuthService.canAccessScreen(1))
+        {'title': 'Inward', 'icon': Icons.qr_code_scanner_rounded, 'index': 1}
+      else
+        {'title': 'GC Entry', 'icon': Icons.note_add_rounded, 'index': 0},
       {'title': 'Home', 'icon': Icons.home_rounded, 'index': 18},
       {'title': 'Manifest', 'icon': Icons.local_shipping_outlined, 'index': 2},
       {'title': 'Quick Bill', 'icon': Icons.flash_on_rounded, 'index': 23},
