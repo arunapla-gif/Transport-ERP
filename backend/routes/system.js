@@ -46,9 +46,9 @@ router.get('/health', async (req, res) => {
   }
 });
 
-// Cached WhiteBooks E-Way Bill Gateway status (6-hour TTL, zero-cost single ping)
+// Cached WhiteBooks E-Way Bill Gateway status (5-hour TTL — verifies & pre-warms NIC auth session)
 let _whitebooksStatusCache = null;
-const WHITEBOOKS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const WHITEBOOKS_CACHE_TTL_MS = 5 * 60 * 60 * 1000;
 
 router.get('/whitebooks-status', async (req, res) => {
   const force = req.query.refresh === '1';
@@ -61,8 +61,10 @@ router.get('/whitebooks-status', async (req, res) => {
   const clientId = process.env.WHITEBOOKS_CLIENT_ID?.trim();
   const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
   const gstin = process.env.WHITEBOOKS_GSTIN?.trim();
+  const username = process.env.WHITEBOOKS_USERNAME?.trim();
+  const password = process.env.WHITEBOOKS_PASSWORD?.trim();
 
-  if (!email || !clientId || !clientSecret || !gstin) {
+  if (!email || !clientId || !clientSecret || !gstin || !username || !password) {
     const payload = { ok: false, pingMs: 0, message: 'WhiteBooks credentials not configured', checkedAt: new Date().toISOString() };
     _whitebooksStatusCache = { timestamp: now, payload };
     return res.json({ ...payload, cached: false });
@@ -70,7 +72,8 @@ router.get('/whitebooks-status', async (req, res) => {
 
   const start = Date.now();
   try {
-    const url = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getgstindetails?email=${encodeURIComponent(email)}&GSTIN=${gstin}`;
+    // Authenticate with WhiteBooks NIC v1.03 — verifies real credentials & pre-warms 6h session
+    const url = `https://api.whitebooks.in/ewaybillapi/v1.03/authenticate?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
     const response = await fetch(url, {
       method: 'GET',
       headers: {
@@ -87,16 +90,15 @@ router.get('/whitebooks-status', async (req, res) => {
     let data = null;
     try { data = JSON.parse(rawText); } catch (_) {}
 
-    const errMsg = data?.error?.message || data?.error?.errorDesc || '';
-    const isAuthErr = errMsg.toLowerCase().includes('auth') || errMsg.toLowerCase().includes('token');
+    const errMsg = data?.status_desc || data?.error?.message || data?.error?.errorDesc || data?.message || '';
 
     let payload;
     if (!data) {
       payload = { ok: false, pingMs, message: `Gateway HTTP ${response.status}`, checkedAt: new Date().toISOString() };
-    } else if (data.status_cd === '0' && isAuthErr) {
-      payload = { ok: false, pingMs, message: 'Auth Failed — check WhiteBooks credentials', checkedAt: new Date().toISOString() };
+    } else if (!response.ok || data.status_cd === '0' || data.status_cd === 0) {
+      payload = { ok: false, pingMs, message: errMsg || 'Auth Failed — check WhiteBooks credentials', checkedAt: new Date().toISOString() };
     } else {
-      payload = { ok: true, pingMs, message: 'WhiteBooks v1.03 Online', checkedAt: new Date().toISOString() };
+      payload = { ok: true, pingMs, message: 'WhiteBooks v1.03 Authenticated', checkedAt: new Date().toISOString() };
     }
     _whitebooksStatusCache = { timestamp: now, payload };
     return res.json({ ...payload, cached: false });
@@ -258,6 +260,8 @@ router.post('/usage/sandbox-test', async (req, res) => {
     const clientId = process.env.WHITEBOOKS_CLIENT_ID?.trim();
     const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
     const gstin = process.env.WHITEBOOKS_GSTIN?.trim();
+    const username = process.env.WHITEBOOKS_USERNAME?.trim();
+    const password = process.env.WHITEBOOKS_PASSWORD?.trim();
 
     if (!email || !clientId || !clientSecret || !gstin) {
       return res.status(400).json({
@@ -271,8 +275,19 @@ router.post('/usage/sandbox-test', async (req, res) => {
       "client_id": clientId,
       "client_secret": clientSecret,
       "gstin": gstin,
-      "ip_address": "127.0.0.1"
+      "ip_address": "127.0.0.1",
+      ...(username ? { "user_name": username } : {})
     };
+
+    // Pre-authenticate NIC session if username/password present
+    if (username && password) {
+      try {
+        await fetch(
+          `https://api.whitebooks.in/ewaybillapi/v1.03/authenticate?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`,
+          { method: 'GET', headers, signal: AbortSignal.timeout(8000) }
+        );
+      } catch (_) {}
+    }
 
     const testEndpoint = async (step, method, url, body = null) => {
       const start = Date.now();
