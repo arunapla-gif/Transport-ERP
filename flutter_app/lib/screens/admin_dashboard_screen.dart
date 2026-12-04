@@ -1212,6 +1212,14 @@ class _UserModalState extends State<_UserModal> {
   bool _permDelete = false;
   bool _permReports = false;
 
+  // Module Access Toggles (for worker accounts)
+  bool _modGc = true;
+  bool _modGdm = true;
+  bool _modMasters = true;
+  bool _modWarehouse = false;
+  bool _modAccounts = false;
+  bool _modCompliance = false;
+
   bool _isSaving = false;
   String? _dialogError;
 
@@ -1231,6 +1239,15 @@ class _UserModalState extends State<_UserModal> {
       _permEdit = perms['edit'] == true;
       _permDelete = perms['delete'] == true;
       _permReports = perms['reports'] == true;
+      final mods = perms['modules'];
+      if (mods is Map) {
+        _modGc = mods['gc'] == true;
+        _modGdm = mods['gdm'] == true;
+        _modMasters = mods['masters'] == true;
+        _modWarehouse = mods['warehouse'] == true;
+        _modAccounts = mods['accounts'] == true;
+        _modCompliance = mods['compliance'] == true;
+      }
     }
   }
 
@@ -1265,6 +1282,14 @@ class _UserModalState extends State<_UserModal> {
         'edit': _permEdit,
         'delete': _permDelete,
         'reports': _permReports,
+        'modules': {
+          'gc': _modGc,
+          'gdm': _modGdm,
+          'masters': _modMasters,
+          'warehouse': _modWarehouse,
+          'accounts': _modAccounts,
+          'compliance': _modCompliance,
+        },
       },
     };
 
@@ -1497,6 +1522,81 @@ class _UserModalState extends State<_UserModal> {
                                   value: _permReports,
                                   activeColor: const Color(0xFF4F46E5),
                                   onChanged: (v) => setState(() => _permReports = v ?? false),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 18),
+                          const Text('ALLOWED MODULES', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF475569))),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('GC & Freight', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modGc,
+                                  activeColor: const Color(0xFF059669),
+                                  onChanged: (v) => setState(() => _modGc = v ?? false),
+                                ),
+                              ),
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('GDM & Vehicles', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modGdm,
+                                  activeColor: const Color(0xFF059669),
+                                  onChanged: (v) => setState(() => _modGdm = v ?? false),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Masters', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modMasters,
+                                  activeColor: const Color(0xFF059669),
+                                  onChanged: (v) => setState(() => _modMasters = v ?? false),
+                                ),
+                              ),
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Warehouse', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modWarehouse,
+                                  activeColor: const Color(0xFF0284C7),
+                                  onChanged: (v) => setState(() => _modWarehouse = v ?? false),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Accounts & Cash', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modAccounts,
+                                  activeColor: const Color(0xFFD97706),
+                                  onChanged: (v) => setState(() => _modAccounts = v ?? false),
+                                ),
+                              ),
+                              Expanded(
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Compliance & NIC', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                  value: _modCompliance,
+                                  activeColor: const Color(0xFF7C3AED),
+                                  onChanged: (v) => setState(() => _modCompliance = v ?? false),
                                 ),
                               ),
                             ],

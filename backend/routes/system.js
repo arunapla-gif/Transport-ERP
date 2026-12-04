@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.47",
-      buildNumber: 48,
+      version: "1.0.48",
+      buildNumber: 49,
       forceUpdate: false,
-      releaseNotes: "• Assigned EWBs (NIC): Verify actual fromGstin against Consignor Master on Inspect, hide 'Add Consignor to Master' when already registered, and auto-fill matched consignor name onto self-generated rows"
+      releaseNotes: "• Module-Level Access Control (RBAC): Added per-user module toggles (GC & Freight, GDM & Vehicles, Masters, Warehouse, Accounts & Cash, Compliance & NIC) in Admin Controls, enforced across sidebar, navigation, and backend APIs"
     },
     android: {
       version: "1.0.8",

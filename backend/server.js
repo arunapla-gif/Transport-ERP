@@ -216,13 +216,63 @@ app.use('/api', (req, res, next) => {
   return authenticate(req, res, next);
 });
 
-// GLOBAL RBAC ENFORCEMENT for Data Entry
-// Automatically checks permissions based on HTTP method for standard routes
+// GLOBAL RBAC ENFORCEMENT for Data Entry & Module Access
+// Automatically checks module access and permissions based on route + HTTP method
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/admin') || req.path === '/login' || req.user?.role === 'admin') {
+  if (req.path === '/login' || req.user?.role === 'admin') {
     return next();
   }
-  
+
+  // 1. Admin-only endpoints
+  if (
+    req.path.startsWith('/admin') ||
+    req.path.startsWith('/audit-logs') ||
+    req.path.startsWith('/system/telemetry') ||
+    req.path.startsWith('/legacy-mdb')
+  ) {
+    return res.status(403).json({ error: 'Forbidden: Admin access required' });
+  }
+
+  // 2. Module-level access checks (defaults: gc/gdm/masters ON; warehouse/accounts/compliance OFF)
+  const perms = (req.user?.permissions && typeof req.user.permissions === 'object') ? req.user.permissions : {};
+  const mods = (perms.modules && typeof perms.modules === 'object') ? perms.modules : null;
+  const hasMod = (key, fallback) => (mods && typeof mods[key] === 'boolean') ? mods[key] : fallback;
+
+  if (
+    req.path.startsWith('/daily-transactions') ||
+    req.path.startsWith('/party-payments') ||
+    req.path.startsWith('/trips') ||
+    req.path.startsWith('/lorry-hire') ||
+    req.path.startsWith('/accounts')
+  ) {
+    if (!hasMod('accounts', false)) {
+      return res.status(403).json({ error: 'Forbidden: Accounts & Cashbook module is disabled for your account' });
+    }
+  }
+
+  if (req.path.startsWith('/warehouse')) {
+    if (!hasMod('warehouse', false)) {
+      return res.status(403).json({ error: 'Forbidden: Warehouse module is disabled for your account' });
+    }
+  }
+
+  if (
+    req.path.startsWith('/ewaybill/assigned') ||
+    req.path.startsWith('/ewaybill/reports') ||
+    req.path.startsWith('/ewaybill/bulk-') ||
+    req.path.startsWith('/ewaybill/cewb') ||
+    req.path.startsWith('/ewaybill/reassign')
+  ) {
+    if (!hasMod('compliance', false)) {
+      return res.status(403).json({ error: 'Forbidden: Govt Compliance & NIC EWBs module is disabled for your account' });
+    }
+  }
+
+  if (req.path.startsWith('/reports') && perms.reports !== true) {
+    return res.status(403).json({ error: 'Forbidden: Reports permission is disabled for your account' });
+  }
+
+  // 3. Action-level checks
   if (req.method === 'DELETE') {
     return requirePermission('DELETE')(req, res, next);
   }
@@ -232,7 +282,7 @@ app.use('/api', (req, res, next) => {
   if (req.method === 'PUT') {
     return requirePermission('EDIT')(req, res, next);
   }
-  
+
   next();
 });
 

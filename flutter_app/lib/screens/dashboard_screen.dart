@@ -114,6 +114,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _navigateToIndex(int index) {
+    if (!AuthService.canAccessScreen(index)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('🔒 This module is restricted for your account. Contact Admin.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
     setState(() {
       _activeScreenIndex = index;
       _loadedIndices.add(index);
@@ -494,8 +503,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final result = <String, List<Map<String, dynamic>>>{};
     _menus.forEach((key, items) {
       final filtered = items.where((item) {
-        if (item['index'] == 24 && !AuthService.isAdmin) return false;
-        return true;
+        final idx = item['index'] as int;
+        return AuthService.canAccessScreen(idx);
       }).toList();
       if (filtered.isNotEmpty) result[key] = filtered;
     });
