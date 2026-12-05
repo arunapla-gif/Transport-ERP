@@ -921,7 +921,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               label: const Text('Print GC'),
               onPressed: () async {
                 final prefs = await SharedPreferences.getInstance();
-                final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a4_half';
+                final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
                 final gcMap = createdGc.rawJson ??
                     {
                       'gcNumber': createdGc.gcNumber,

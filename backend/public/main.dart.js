@@ -32128,7 +32128,7 @@ _.dy=i
 _.fr=j
 _.fx=!1
 _.fy=null
-_.go="a4_half"
+_.go="a5"
 _.c=_.a=null},
 b0_:function b0_(a){this.a=a},
 b00:function b00(a){this.a=a},
@@ -35483,11 +35483,11 @@ if(m.b!==200){if(a6&&a5.e!=null)A.azK(a5,"Could not check for updates right now.
 s=1
 break}b=m
 l=B.a2.aJ(0,A.aX(A.aW(b.e)).ap(0,b.w),null)
-k=50
-j="1.0.49"
+k=51
+j="1.0.50"
 i=null
 i=t.nA.a(J.q(l,"web"))
-if(i==null){if(a6&&a5.e!=null)A.azK(a5,"You are on the latest version (v1.0.49 (b50)).",!1)
+if(i==null){if(a6&&a5.e!=null)A.azK(a5,"You are on the latest version (v1.0.50 (b51)).",!1)
 s=1
 break}a=A.eh(J.q(i,"buildNumber"))
 h=a==null?1:a
@@ -114746,7 +114746,7 @@ k=J
 s=2
 return A.p(A.j_(),$async$$0)
 case 2:m=l.by(k.q(b.a,"gc_print_paper_mode"))
-if(m==null)m="a4_half"
+if(m==null)m="a5"
 p=q.a
 s=3
 return A.p(A.art(A.a([p.go],t.Y),A.a(["CONSIGNOR COPY","CONSIGNEE COPY","LORRY COPY"],t.s),m),$async$$0)
@@ -120688,7 +120688,7 @@ k=A.ba(!1,l,!0,A.k(p,A.r(A.a([B.ak1,B.b6,A.d("SERVER: "+A.cp(s,"/api",""),p,p,p,
 j=A.c(10)
 s=A.c(10)
 l=A.E(B.dp,1)
-return A.fm(p,B.a5,A.bD(A.c1(new A.bm(B.a3e,A.A(A.a([m,B.aW,B.bAf,B.aH,B.bDV,B.mv,n,B.bu,A.cb(B.CC,A.a([k,A.a0Q(A.ba(!1,j,!0,A.k(p,A.r(A.a([B.amf,B.b6,A.d("v1.0.49 (b50)",p,p,p,p,B.bx_,p,p,p),B.dU,B.amB],r),B.q,B.h,B.T,0,p),B.p,p,p,new A.n(B.bw,p,l,s,p,p,B.t),p,p,p,B.ho,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aVO(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bN,8,8)],r),B.q,p,B.h,B.T,0,B.v),p),p,B.W,B.ada,p,p,B.aa),p,p),p,p,p,p)},
+return A.fm(p,B.a5,A.bD(A.c1(new A.bm(B.a3e,A.A(A.a([m,B.aW,B.bAf,B.aH,B.bDV,B.mv,n,B.bu,A.cb(B.CC,A.a([k,A.a0Q(A.ba(!1,j,!0,A.k(p,A.r(A.a([B.amf,B.b6,A.d("v1.0.50 (b51)",p,p,p,p,B.bx_,p,p,p),B.dU,B.amB],r),B.q,B.h,B.T,0,p),B.p,p,p,new A.n(B.bw,p,l,s,p,p,B.t),p,p,p,B.ho,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aVO(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bN,8,8)],r),B.q,p,B.h,B.T,0,B.v),p),p,B.W,B.ada,p,p,B.aa),p,p),p,p,p,p)},
 alg(a){var s,r,q,p,o,n,m,l=this,k=null,j=t.p,i=A.a([B.bF0,B.cB],j)
 if(l.e)i.push(B.bfQ)
 else{s=l.f

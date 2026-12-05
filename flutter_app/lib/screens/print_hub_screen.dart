@@ -48,7 +48,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   // Modals state
   bool _isPrinting = false;
   Printer? _cachedPrinter;
-  String _gcPaperMode = 'a4_half'; // 'a4_half' or 'a5'
+  String _gcPaperMode = 'a5'; // 'a5' (default) or 'a4_half'
 
   @override
   void initState() {

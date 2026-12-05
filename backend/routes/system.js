@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.49",
-      buildNumber: 50,
+      version: "1.0.50",
+      buildNumber: 51,
       forceUpdate: false,
-      releaseNotes: "• Added GDM Register tab alongside GC Register (with search, status/date filters, live KPIs, loaded GC breakdown modal & 1-click GDM PDF reprint)\n• Polished Home Dashboard & mobile bottom bar to hide restricted modules and fix GDM Quick-Search for data entry operators"
+      releaseNotes: "• Set GC Print default paper mode to A5 Landscape (GDM remains strictly A4)"
     },
     android: {
       version: "1.0.8",
