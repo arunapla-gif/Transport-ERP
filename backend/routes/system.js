@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.50",
-      buildNumber: 51,
+      version: "1.0.51",
+      buildNumber: 52,
       forceUpdate: false,
-      releaseNotes: "• Set GC Print default paper mode to A5 Landscape (GDM remains strictly A4)"
+      releaseNotes: "• Desktop Polish (Mac + Windows): Added 1-click Direct Print on GC & GDM post-save dialogs, wide centered macOS launch window (1380x860), clean 'Transport ERP' app title, and custom Transport ERP Dock icon"
     },
     android: {
       version: "1.0.8",
@@ -30,11 +30,11 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• SQL-level search & pagination for Consignors & Consignees\n• Debounced GC Register search & controller leak fixes\n• Persistent HTTP pooling & static Master caching"
     },
     macos: {
-      version: "1.0.50",
-      buildNumber: 51,
+      version: "1.0.51",
+      buildNumber: 52,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-macOS.dmg",
       forceUpdate: false,
-      releaseNotes: "• Initial native macOS Desktop release (v1.0.50 b51) with direct A5 GC & A4 GDM printing, Assigned EWBs (NIC), GDM Register tab & RBAC module locks"
+      releaseNotes: "• Wide centered macOS window (1380x860), clean 'Transport ERP' menu bar title, custom Freight Truck Dock icon, and 1-click Direct Print on GC & GDM save"
     }
   });
 });

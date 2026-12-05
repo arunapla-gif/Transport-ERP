@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import '../models/consignee.dart';
 import '../models/gc.dart';
@@ -581,10 +583,41 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     return sum;
   }
 
-  Future<void> _printGdmPdf(Map<String, dynamic> gdmData, {String format = 'gdm'}) async {
+  static Printer? _cachedGdmPrinter;
+
+  Future<void> _printGdmPdf(
+    Map<String, dynamic> gdmData, {
+    String format = 'gdm',
+    bool directPrint = false,
+  }) async {
     try {
       final bytes = await PdfService.generateGdmsPdf([gdmData], format: format);
+      final isDesktop = !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.macOS ||
+              defaultTargetPlatform == TargetPlatform.windows ||
+              defaultTargetPlatform == TargetPlatform.linux);
+      if (directPrint && isDesktop) {
+        _cachedGdmPrinter ??= await Printing.pickPrinter(context: context);
+        if (_cachedGdmPrinter != null) {
+          await Printing.directPrintPdf(
+            printer: _cachedGdmPrinter!,
+            format: PdfPageFormat.a4,
+            onLayout: (_) async => bytes,
+            name: '${gdmData['gdmNumber'] ?? 'GDM'}_$format.pdf',
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Sent ${gdmData['gdmNumber'] ?? 'GDM'} directly to ${_cachedGdmPrinter!.name}'),
+                backgroundColor: _emerald600,
+              ),
+            );
+          }
+          return;
+        }
+      }
       await Printing.layoutPdf(
+        format: PdfPageFormat.a4,
         onLayout: (_) async => bytes,
         name: '${gdmData['gdmNumber'] ?? 'GDM'}_$format.pdf',
       );
@@ -680,6 +713,15 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
           'GDM Number: $gdmNo\nVehicle: ${_selectedVehicle?.vehicleNumber ?? '-'}\nConsignments: ${_linkedGcs.length} GCs',
         ),
         actions: [
+          if (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.macOS ||
+                  defaultTargetPlatform == TargetPlatform.windows ||
+                  defaultTargetPlatform == TargetPlatform.linux))
+            OutlinedButton.icon(
+              icon: const Icon(Icons.bolt_rounded, size: 16, color: _emerald600),
+              label: const Text('Direct Print'),
+              onPressed: () => _printGdmPdf(gdmData, format: 'gdm', directPrint: true),
+            ),
           OutlinedButton.icon(
             icon: const Icon(Icons.print_rounded, size: 16),
             label: const Text('Print GDM'),

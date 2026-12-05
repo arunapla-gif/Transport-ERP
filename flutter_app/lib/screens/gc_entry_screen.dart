@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/consignor.dart';
@@ -73,6 +74,7 @@ class GcEntryScreen extends StatefulWidget {
 }
 
 class _GcEntryScreenState extends State<GcEntryScreen> {
+  static Printer? _cachedDesktopPrinter;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   final _formKey = GlobalKey<FormState>();
@@ -916,6 +918,62 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ),
           content: Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
           actions: [
+            if (!kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.macOS ||
+                    defaultTargetPlatform == TargetPlatform.windows ||
+                    defaultTargetPlatform == TargetPlatform.linux))
+              OutlinedButton.icon(
+                icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
+                label: const Text('Direct Print'),
+                onPressed: () async {
+                  final prefs = await SharedPreferences.getInstance();
+                  final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
+                  final gcMap = createdGc.rawJson ??
+                      {
+                        'gcNumber': createdGc.gcNumber,
+                        'date': createdGc.date,
+                        'consignorName': createdGc.consignorName,
+                        'consigneeName': createdGc.consigneeName,
+                        'freightTotal': createdGc.freightTotal,
+                        'advancePaid': createdGc.advancePaid,
+                        'balanceFreight': createdGc.balanceFreight,
+                        'freightType': createdGc.paymentType,
+                        'privateMark': createdGc.privateMark,
+                        'goods': createdGc.goods
+                            .map((g) => {
+                                  'articleCount': g.articleCount,
+                                  'units': g.units,
+                                  'description': g.description,
+                                  'weight': g.weight,
+                                })
+                            .toList(),
+                      };
+                  final pdfBytes = await PdfService.generateGcPdf(
+                    [gcMap],
+                    ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
+                    paperMode: paperMode,
+                  );
+                  final targetFormat =
+                      paperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape;
+                  _cachedDesktopPrinter ??= await Printing.pickPrinter(context: context);
+                  if (_cachedDesktopPrinter != null) {
+                    await Printing.directPrintPdf(
+                      printer: _cachedDesktopPrinter!,
+                      format: targetFormat,
+                      onLayout: (_) async => pdfBytes,
+                      name: '${createdGc.gcNumber}.pdf',
+                    );
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Sent ${createdGc.gcNumber} directly to ${_cachedDesktopPrinter!.name}'),
+                          backgroundColor: const Color(0xFF059669),
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
             OutlinedButton.icon(
               icon: const Icon(Icons.print_rounded, size: 16),
               label: const Text('Print GC'),
