@@ -1,0 +1,118 @@
+import 'dart:io';
+import 'package:http/http.dart' as http;
+
+/// Downloads [zipUrl] (TransportERP-macOS.zip), extracts it via macOS `ditto`,
+/// swaps the running `.app` bundle in-place, and relaunches automatically.
+/// Returns `null` on success (process exits to relaunch), or an error string.
+Future<String?> runMacOsInAppUpdate({
+  required String zipUrl,
+  required void Function(double progress, String status) onProgress,
+}) async {
+  if (!Platform.isMacOS) {
+    return 'Not running on macOS.';
+  }
+
+  // Locate the enclosing `.app` bundle from Platform.resolvedExecutable
+  // e.g. /Applications/Transport ERP.app/Contents/MacOS/transport_erp_app
+  final exe = Platform.resolvedExecutable;
+  final appIdx = exe.indexOf('.app/');
+  if (appIdx == -1) {
+    return 'Could not detect installed .app bundle path.';
+  }
+  final currentAppPath = exe.substring(0, appIdx + 4);
+
+  if (currentAppPath.startsWith('/Volumes/')) {
+    return 'Please drag Transport ERP.app into your Applications folder first, then click Update & Relaunch.';
+  }
+
+  final tmpDir = Directory('/tmp/transport_erp_update_${DateTime.now().millisecondsSinceEpoch}');
+  final zipFile = File('${tmpDir.path}/update.zip');
+  final stageDir = Directory('${tmpDir.path}/stage');
+
+  try {
+    await tmpDir.create(recursive: true);
+    await stageDir.create(recursive: true);
+
+    onProgress(0.05, 'Connecting to GitHub Releases...');
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', Uri.parse(zipUrl));
+      final streamed = await client.send(request).timeout(const Duration(seconds: 30));
+      if (streamed.statusCode != 200) {
+        return 'Download failed (HTTP ${streamed.statusCode}). Please retry in a minute.';
+      }
+
+      final totalBytes = streamed.contentLength ?? 0;
+      int received = 0;
+      final sink = zipFile.openWrite();
+      await for (final chunk in streamed.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (totalBytes > 0) {
+          final pct = (received / totalBytes).clamp(0.0, 1.0);
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          final mbTotal = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(0.05 + pct * 0.75, 'Downloading $mbDone / $mbTotal MB...');
+        } else {
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(0.45, 'Downloading $mbDone MB...');
+        }
+      }
+      await sink.flush();
+      await sink.close();
+    } finally {
+      client.close();
+    }
+
+    onProgress(0.85, 'Extracting update...');
+    final unzipRes = await Process.run(
+      '/usr/bin/ditto',
+      ['-x', '-k', zipFile.path, stageDir.path],
+    );
+    if (unzipRes.exitCode != 0) {
+      return 'Failed to extract update archive: ${unzipRes.stderr}';
+    }
+
+    // Find extracted .app bundle inside stageDir
+    Directory? extractedApp;
+    for (final entity in stageDir.listSync()) {
+      if (entity is Directory && entity.path.endsWith('.app')) {
+        extractedApp = entity;
+        break;
+      }
+    }
+    if (extractedApp == null) {
+      return 'Update archive did not contain a valid .app bundle.';
+    }
+
+    onProgress(0.95, 'Installing & relaunching...');
+
+    // Write a tiny detached shell script to swap the bundle after this process exits
+    final scriptFile = File('${tmpDir.path}/apply_update.sh');
+    String sq(String s) => "'${s.replaceAll("'", "'\\''")}'";
+    final script = '''#!/bin/sh
+sleep 1
+rm -rf ${sq(currentAppPath)}
+mv ${sq(extractedApp.path)} ${sq(currentAppPath)}
+open -n ${sq(currentAppPath)}
+rm -rf ${sq(tmpDir.path)}
+''';
+    await scriptFile.writeAsString(script);
+    await Process.run('/bin/chmod', ['+x', scriptFile.path]);
+
+    await Process.start(
+      '/bin/sh',
+      [scriptFile.path],
+      mode: ProcessStartMode.detached,
+    );
+
+    // Exit current instance so the detached script replaces & relaunches cleanly
+    exit(0);
+  } catch (e) {
+    try {
+      if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+    } catch (_) {}
+    return 'Update failed: $e';
+  }
+}
+

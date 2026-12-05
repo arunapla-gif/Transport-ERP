@@ -32,12 +32,13 @@ jobs:
       - name: Build macOS Release App
         run: flutter build macos --release
 
-      - name: Package macOS DMG
+      - name: Package macOS DMG & Auto-Update ZIP
         run: |
           mkdir -p build/dmg
           cp -R build/macos/Build/Products/Release/transport_erp_app.app "build/dmg/Transport ERP.app"
           ln -s /Applications build/dmg/Applications
           hdiutil create -volname "Transport ERP" -srcfolder build/dmg -ov -format UDZO build/TransportERP-macOS.dmg
+          ditto -c -k --sequesterRsrc --keepParent "build/dmg/Transport ERP.app" build/TransportERP-macOS.zip
 
       - name: Upload macOS DMG Artifact
         uses: actions/upload-artifact@v4
@@ -45,12 +46,12 @@ jobs:
           name: TransportERP-macOS-DMG
           path: flutter_app/build/TransportERP-macOS.dmg
 
-      - name: Publish macOS DMG to GitHub Releases (latest)
+      - name: Publish macOS DMG & ZIP to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if ! gh release view latest >/dev/null 2>&1; then
-            gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG and Windows Release builds"
+            gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG, Auto-Update ZIP, and Windows Release builds"
           fi
-          gh release upload latest build/TransportERP-macOS.dmg --clobber
+          gh release upload latest build/TransportERP-macOS.dmg build/TransportERP-macOS.zip --clobber
 

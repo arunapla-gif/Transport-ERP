@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.54",
-      buildNumber: 55,
+      version: "1.0.55",
+      buildNumber: 56,
       forceUpdate: false,
-      releaseNotes: "• macOS Zero-Freeze Printing: Replaced blocking macOS NSPrintOperation sheet with instant in-app PDF Preview + pure-Flutter printer picker & 1-click Save/Share PDF"
+      releaseNotes: "• Added 1-click in-app 'Update & Relaunch' self-updater for macOS Desktop (downloads, replaces app & relaunches automatically without manually dragging .dmg)"
     },
     android: {
       version: "1.0.8",
@@ -30,11 +30,12 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• Latest Desktop release (v1.0.54 b55): Instant PDF Preview + safe Flutter printer picker, Direct A5/A4 Print, 25s resilient HTTP client & Cobalt AP ERP icon"
     },
     macos: {
-      version: "1.0.54",
-      buildNumber: 55,
+      version: "1.0.55",
+      buildNumber: 56,
       downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.dmg",
+      zipUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.zip",
       forceUpdate: false,
-      releaseNotes: "• Fixed macOS 'Not Responding' freeze when an installed printer is offline/unplugged — now opens instant in-app PDF Preview with 1-click Save/Share PDF and non-blocking printer selector"
+      releaseNotes: "• Built-in 1-click 'Update & Relaunch' self-updater for macOS — future updates install and relaunch automatically inside the app with no manual .dmg drag!"
     }
   });
 });

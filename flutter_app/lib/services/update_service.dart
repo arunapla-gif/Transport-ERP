@@ -6,11 +6,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api_service.dart';
 import 'web_reload_stub.dart' if (dart.library.html) 'web_reload_web.dart';
+import 'macos_updater_stub.dart' if (dart.library.io) 'macos_updater_io.dart';
 
 class UpdateService {
   // Compiled into the app bundle so open Web tabs know their exact running build.
-  static const String appVersion = '1.0.54';
-  static const int appBuildNumber = 55;
+  static const String appVersion = '1.0.55';
+  static const int appBuildNumber = 56;
   static String get buildLabel => 'v$appVersion (b$appBuildNumber)';
 
   /// Checks for application updates on Web, Android, and Windows clients.
@@ -61,6 +62,7 @@ class UpdateService {
       final latestBuildNumber = platformConfig['buildNumber'] as int? ?? 1;
       final latestVersion = platformConfig['version'] as String? ?? '1.0.0';
       final downloadUrl = platformConfig['downloadUrl'] as String? ?? '';
+      final zipUrl = platformConfig['zipUrl'] as String? ?? '';
       final forceUpdate = platformConfig['forceUpdate'] as bool? ?? false;
       final releaseNotes = platformConfig['releaseNotes'] as String? ??
           'New features, bug fixes, and performance improvements.';
@@ -73,6 +75,7 @@ class UpdateService {
           latestBuildNumber: latestBuildNumber,
           releaseNotes: releaseNotes,
           downloadUrl: downloadUrl,
+          zipUrl: zipUrl,
           forceUpdate: forceUpdate,
         );
       } else if (manual && context.mounted) {
@@ -116,14 +119,22 @@ class UpdateService {
     required int latestBuildNumber,
     required String releaseNotes,
     required String downloadUrl,
+    String zipUrl = '',
     required bool forceUpdate,
   }) {
+    final isMacNative = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS && zipUrl.isNotEmpty;
+    bool isUpdating = false;
+    double progress = 0.0;
+    String statusText = '';
+    String? errorMsg;
+
     showDialog(
       context: context,
       barrierDismissible: !forceUpdate,
-      builder: (ctx) => PopScope(
-        canPop: !forceUpdate,
-        child: AlertDialog(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => PopScope(
+          canPop: !forceUpdate && !isUpdating,
+          child: AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
@@ -210,10 +221,31 @@ class UpdateService {
                   ],
                 ),
               ],
+              if (isUpdating) ...[
+                const SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: progress > 0 ? progress : null,
+                  borderRadius: BorderRadius.circular(6),
+                  color: const Color(0xFF2563EB),
+                  backgroundColor: const Color(0xFFE2E8F0),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  statusText,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                ),
+              ],
+              if (errorMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.red),
+                ),
+              ],
             ],
           ),
           actions: [
-            if (!forceUpdate)
+            if (!forceUpdate && !isUpdating)
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: const Text('Later',
@@ -230,26 +262,62 @@ class UpdateService {
               ),
               icon: kIsWeb
                   ? const Icon(Icons.refresh_rounded, size: 18)
-                  : const Icon(Icons.download_rounded, size: 18),
-              label: kIsWeb
-                  ? const Text('Reload Now',
-                      style: TextStyle(fontWeight: FontWeight.w600))
-                  : const Text('Download & Update',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-              onPressed: () async {
-                if (kIsWeb) {
-                  reloadWebApp();
-                  return;
-                }
-                if (downloadUrl.isNotEmpty) {
-                  final uri = Uri.parse(downloadUrl);
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                }
-              },
+                  : isMacNative
+                      ? const Icon(Icons.system_update_alt_rounded, size: 18)
+                      : const Icon(Icons.download_rounded, size: 18),
+              label: Text(
+                kIsWeb
+                    ? 'Reload Now'
+                    : isUpdating
+                        ? 'Updating...'
+                        : isMacNative
+                            ? 'Update & Relaunch'
+                            : 'Download & Update',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              onPressed: isUpdating
+                  ? null
+                  : () async {
+                      if (kIsWeb) {
+                        reloadWebApp();
+                        return;
+                      }
+                      if (isMacNative) {
+                        setDialogState(() {
+                          isUpdating = true;
+                          errorMsg = null;
+                          progress = 0.02;
+                          statusText = 'Starting update...';
+                        });
+                        final err = await runMacOsInAppUpdate(
+                          zipUrl: zipUrl,
+                          onProgress: (p, msg) {
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                progress = p;
+                                statusText = msg;
+                              });
+                            }
+                          },
+                        );
+                        if (err != null && ctx.mounted) {
+                          setDialogState(() {
+                            isUpdating = false;
+                            errorMsg = err;
+                          });
+                        }
+                        return;
+                      }
+                      if (downloadUrl.isNotEmpty) {
+                        final uri = Uri.parse(downloadUrl);
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri, mode: LaunchMode.externalApplication);
+                        }
+                      }
+                    },
             ),
           ],
+        ),
         ),
       ),
     );
