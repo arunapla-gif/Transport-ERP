@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../services/api_service.dart';
+import '../services/print_helper.dart';
 
 class WarehouseStatementScreen extends StatefulWidget {
   const WarehouseStatementScreen({super.key});
@@ -281,9 +282,12 @@ class _WarehouseStatementScreenState extends State<WarehouseStatementScreen> {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'Warehouse_Statement_$_formattedDateParam.pdf',
+    final bytes = await pdf.save();
+    if (!mounted) return;
+    await PrintHelper.printPdf(
+      context,
+      pdfBytes: bytes,
+      fileName: 'Warehouse_Statement_$_formattedDateParam.pdf',
     );
   }
 

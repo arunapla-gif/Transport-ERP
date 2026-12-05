@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,36 @@ import '../models/vehicle.dart';
 import '../models/driver.dart';
 import '../models/gc.dart';
 import '../models/unit_model.dart';
+
+/// Wraps [http.Client] with a global 25s timeout and converts HTML 502/503/504
+/// gateway pages into clean JSON errors so jsonDecode never throws FormatException.
+class _ResilientHttpClient extends http.BaseClient {
+  final http.Client _inner = http.Client();
+  static const Duration _defaultTimeout = Duration(seconds: 25);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      final res = await _inner.send(request).timeout(_defaultTimeout);
+      final ct = (res.headers['content-type'] ?? '').toLowerCase();
+      if (res.statusCode >= 502 && res.statusCode <= 504 && !ct.contains('application/json')) {
+        await res.stream.drain<void>();
+        final msg = utf8.encode(jsonEncode({
+          'error': 'Server is restarting or temporarily busy (HTTP ${res.statusCode}). Please retry in 5 seconds.',
+        }));
+        return http.StreamedResponse(
+          Stream.value(msg),
+          res.statusCode,
+          request: res.request,
+          headers: {...res.headers, 'content-type': 'application/json'},
+        );
+      }
+      return res;
+    } on TimeoutException {
+      throw Exception('Connection timed out — please check your internet and retry.');
+    }
+  }
+}
 
 class ApiService {
   // Production Railway URL or custom compile-time URL via --dart-define=API_URL=...
@@ -61,7 +92,7 @@ class ApiService {
     }
   }
 
-  static final http.Client _client = http.Client();
+  static final http.Client _client = _ResilientHttpClient();
   static String? authToken;
   static String activeBranch = 'MAIN';
   static VoidCallback? onUnauthorized;

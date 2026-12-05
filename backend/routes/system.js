@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.52",
-      buildNumber: 53,
+      version: "1.0.53",
+      buildNumber: 54,
       forceUpdate: false,
-      releaseNotes: "• Safe Desktop Printing (PrintHelper): Prevents macOS/Windows hang when no printer is connected with 4s printer pre-check + 1-click 'Save / Preview PDF' fallback; guarded Desktop Camera Scanner to prevent macOS/Windows crashes"
+      releaseNotes: "• Resilience & Exception Hardening: Global 25s HTTP timeout + 502/503 HTML-to-JSON error guard across all APIs, global Flutter/Platform uncaught error handler, and PrintHelper no-printer protection across 100% of print screens (including Compliance & Warehouse)"
     },
     android: {
       version: "1.0.8",
@@ -30,11 +30,11 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• SQL-level search & pagination for Consignors & Consignees\n• Debounced GC Register search & controller leak fixes\n• Persistent HTTP pooling & static Master caching"
     },
     macos: {
-      version: "1.0.52",
-      buildNumber: 53,
+      version: "1.0.53",
+      buildNumber: 54,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-macOS.dmg",
       forceUpdate: false,
-      releaseNotes: "• Fixed macOS print hang when no printer is connected (instant 'No Printer Connected' dialog + 1-click Save/Preview PDF fallback) and guarded desktop barcode camera button"
+      releaseNotes: "• Global 25s network timeout + 502/503 recovery, global uncaught error guard, and 100% PrintHelper coverage across all print buttons"
     }
   });
 });

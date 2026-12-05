@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../services/api_service.dart';
+import '../services/print_helper.dart';
 
 class WarehouseIntelligenceScreen extends StatefulWidget {
   const WarehouseIntelligenceScreen({super.key});
@@ -237,9 +238,12 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (_) async => pdf.save(),
-      name: 'Live_Godown_Floor_Stock.pdf',
+    final bytes = await pdf.save();
+    if (!mounted) return;
+    await PrintHelper.printPdf(
+      context,
+      pdfBytes: bytes,
+      fileName: 'Live_Godown_Floor_Stock.pdf',
     );
   }
 

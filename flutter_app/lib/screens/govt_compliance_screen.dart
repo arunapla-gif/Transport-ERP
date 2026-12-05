@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 
 class GovtComplianceScreen extends StatefulWidget {
   const GovtComplianceScreen({super.key});
@@ -346,7 +347,12 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
             label: const Text('Print CEWB PDF'),
             onPressed: () async {
               final bytes = await PdfService.generateGdmsPdf(printableGdms, format: 'cewb');
-              await Printing.layoutPdf(onLayout: (_) async => bytes, name: 'Master_CEWB.pdf');
+              if (!ctx.mounted) return;
+              await PrintHelper.printPdf(
+                ctx,
+                pdfBytes: bytes,
+                fileName: 'Master_CEWB.pdf',
+              );
             },
           ),
         ],
