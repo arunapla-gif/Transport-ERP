@@ -46,6 +46,8 @@ class UpdateService {
         platformConfig = data['android'] as Map<String, dynamic>?;
       } else if (defaultTargetPlatform == TargetPlatform.windows) {
         platformConfig = data['windows'] as Map<String, dynamic>?;
+      } else if (defaultTargetPlatform == TargetPlatform.macOS) {
+        platformConfig = data['macos'] as Map<String, dynamic>?;
       }
 
       if (platformConfig == null) {

@@ -28,6 +28,13 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-Office-Setup.exe",
       forceUpdate: false,
       releaseNotes: "• SQL-level search & pagination for Consignors & Consignees\n• Debounced GC Register search & controller leak fixes\n• Persistent HTTP pooling & static Master caching"
+    },
+    macos: {
+      version: "1.0.50",
+      buildNumber: 51,
+      downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-macOS.dmg",
+      forceUpdate: false,
+      releaseNotes: "• Initial native macOS Desktop release (v1.0.50 b51) with direct A5 GC & A4 GDM printing, Assigned EWBs (NIC), GDM Register tab & RBAC module locks"
     }
   });
 });

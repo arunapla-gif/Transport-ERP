@@ -1,0 +1,43 @@
+name: Build Transport ERP macOS App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build macOS Release App
+        run: flutter build macos --release
+
+      - name: Package macOS DMG
+        run: |
+          mkdir -p build/dmg
+          cp -R build/macos/Build/Products/Release/transport_erp_app.app "build/dmg/Transport ERP.app"
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname "Transport ERP" -srcfolder build/dmg -ov -format UDZO build/TransportERP-macOS.dmg
+
+      - name: Upload macOS DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TransportERP-macOS-DMG
+          path: flutter_app/build/TransportERP-macOS.dmg
