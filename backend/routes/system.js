@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.53",
-      buildNumber: 54,
+      version: "1.0.54",
+      buildNumber: 55,
       forceUpdate: false,
-      releaseNotes: "• Resilience & Exception Hardening: Global 25s HTTP timeout + 502/503 HTML-to-JSON error guard across all APIs, global Flutter/Platform uncaught error handler, and PrintHelper no-printer protection across 100% of print screens (including Compliance & Warehouse)"
+      releaseNotes: "• macOS Zero-Freeze Printing: Replaced blocking macOS NSPrintOperation sheet with instant in-app PDF Preview + pure-Flutter printer picker & 1-click Save/Share PDF"
     },
     android: {
       version: "1.0.8",
@@ -23,18 +23,18 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• Unified Dashboard desktop header into a single compact 58px bar"
     },
     windows: {
-      version: "1.0.53",
-      buildNumber: 54,
+      version: "1.0.54",
+      buildNumber: 55,
       downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-Windows-Release.zip",
       forceUpdate: false,
-      releaseNotes: "• Latest Desktop release (v1.0.53 b54): Direct A5/A4 Print, PrintHelper no-printer safety, 25s resilient HTTP client, RBAC module locks & Cobalt AP ERP icon"
+      releaseNotes: "• Latest Desktop release (v1.0.54 b55): Instant PDF Preview + safe Flutter printer picker, Direct A5/A4 Print, 25s resilient HTTP client & Cobalt AP ERP icon"
     },
     macos: {
-      version: "1.0.53",
-      buildNumber: 54,
+      version: "1.0.54",
+      buildNumber: 55,
       downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.dmg",
       forceUpdate: false,
-      releaseNotes: "• Global 25s network timeout + 502/503 recovery, global uncaught error guard, 100% PrintHelper coverage & Cobalt AP ERP Dock icon"
+      releaseNotes: "• Fixed macOS 'Not Responding' freeze when an installed printer is offline/unplugged — now opens instant in-app PDF Preview with 1-click Save/Share PDF and non-blocking printer selector"
     }
   });
 });
