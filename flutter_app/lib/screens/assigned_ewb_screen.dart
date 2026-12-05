@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 
 class AssignedEwbScreen extends StatefulWidget {
   const AssignedEwbScreen({super.key});
@@ -161,9 +161,11 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
     if (data == null || !mounted) return;
     try {
       final bytes = await PdfService.generateEwb01Pdf(data);
-      await Printing.layoutPdf(
-        name: 'EWB_$ewbNo.pdf',
-        onLayout: (_) async => bytes,
+      if (!mounted) return;
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: 'EWB_$ewbNo.pdf',
       );
     } catch (e) {
       if (mounted) {

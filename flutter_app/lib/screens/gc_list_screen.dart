@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 
 class GcListScreen extends StatefulWidget {
   const GcListScreen({super.key});
@@ -100,7 +100,12 @@ class _GcListScreenState extends State<GcListScreen> {
     try {
       final full = await ApiService.getGdmDetails(gdmNo);
       final bytes = await PdfService.generateGdmsPdf([full], format: 'gdm');
-      await Printing.layoutPdf(name: 'GDM_$gdmNo.pdf', onLayout: (_) async => bytes);
+      if (!mounted) return;
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: 'GDM_$gdmNo.pdf',
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

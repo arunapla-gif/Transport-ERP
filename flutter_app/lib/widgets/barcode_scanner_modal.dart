@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -16,7 +17,38 @@ class BarcodeScannerModal extends StatefulWidget {
     BuildContext context, {
     String title = 'Scan E-Way Bill / Barcode',
     String subtitle = 'Align QR code or 1D barcode inside the frame',
-  }) {
+  }) async {
+    // Prevent MissingPluginException on Windows/Linux and TCC crash on macOS desktop
+    final isDesktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    if (isDesktop) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: const Row(
+            children: [
+              Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF2563EB)),
+              SizedBox(width: 8),
+              Text('Use USB or Remote Scanner', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ],
+          ),
+          content: const Text(
+            'Built-in camera scanning is for Mobile & Web.\n\nOn Desktop (Mac / Windows), scan directly with a USB barcode gun or pair your phone via Remote Scanner.',
+            style: TextStyle(fontSize: 13.5, color: Color(0xFF334155)),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Got it'),
+            ),
+          ],
+        ),
+      );
+      return null;
+    }
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,

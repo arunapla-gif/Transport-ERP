@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 
 class PrintHubScreen extends StatefulWidget {
   const PrintHubScreen({super.key});
@@ -47,7 +48,6 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   // Modals state
   bool _isPrinting = false;
-  Printer? _cachedPrinter;
   String _gcPaperMode = 'a5'; // 'a5' (default) or 'a4_half'
 
   @override
@@ -334,26 +334,15 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     Uint8List pdfBytes, {
     required bool directPrint,
     PdfPageFormat format = PdfPageFormat.a4,
+    String fileName = 'TransportERP_Print.pdf',
   }) async {
-    final isDesktop = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.linux);
-
-    if (directPrint && isDesktop) {
-      _cachedPrinter ??= await Printing.pickPrinter(context: context);
-      if (_cachedPrinter != null) {
-        await Printing.directPrintPdf(
-          printer: _cachedPrinter!,
-          format: format,
-          onLayout: (_) => pdfBytes,
-        );
-        return;
-      }
-    }
-    await Printing.layoutPdf(
+    if (!mounted) return;
+    await PrintHelper.printPdf(
+      context,
+      pdfBytes: pdfBytes,
+      fileName: fileName,
       format: format,
-      onLayout: (_) => pdfBytes,
+      directPrint: directPrint,
     );
   }
 

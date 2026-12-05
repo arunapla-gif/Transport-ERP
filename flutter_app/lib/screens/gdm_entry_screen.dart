@@ -9,6 +9,7 @@ import '../models/unit_model.dart';
 import '../models/vehicle.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
 class _GdmGcRow {
@@ -583,8 +584,6 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     return sum;
   }
 
-  static Printer? _cachedGdmPrinter;
-
   Future<void> _printGdmPdf(
     Map<String, dynamic> gdmData, {
     String format = 'gdm',
@@ -592,34 +591,13 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   }) async {
     try {
       final bytes = await PdfService.generateGdmsPdf([gdmData], format: format);
-      final isDesktop = !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.macOS ||
-              defaultTargetPlatform == TargetPlatform.windows ||
-              defaultTargetPlatform == TargetPlatform.linux);
-      if (directPrint && isDesktop) {
-        _cachedGdmPrinter ??= await Printing.pickPrinter(context: context);
-        if (_cachedGdmPrinter != null) {
-          await Printing.directPrintPdf(
-            printer: _cachedGdmPrinter!,
-            format: PdfPageFormat.a4,
-            onLayout: (_) async => bytes,
-            name: '${gdmData['gdmNumber'] ?? 'GDM'}_$format.pdf',
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Sent ${gdmData['gdmNumber'] ?? 'GDM'} directly to ${_cachedGdmPrinter!.name}'),
-                backgroundColor: _emerald600,
-              ),
-            );
-          }
-          return;
-        }
-      }
-      await Printing.layoutPdf(
+      if (!mounted) return;
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: '${gdmData['gdmNumber'] ?? 'GDM'}_$format.pdf',
         format: PdfPageFormat.a4,
-        onLayout: (_) async => bytes,
-        name: '${gdmData['gdmNumber'] ?? 'GDM'}_$format.pdf',
+        directPrint: directPrint,
       );
     } catch (e) {
       if (mounted) {

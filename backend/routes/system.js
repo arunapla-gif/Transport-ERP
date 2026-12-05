@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.51",
-      buildNumber: 52,
+      version: "1.0.52",
+      buildNumber: 53,
       forceUpdate: false,
-      releaseNotes: "• Desktop Polish (Mac + Windows): Added 1-click Direct Print on GC & GDM post-save dialogs, wide centered macOS launch window (1380x860), clean 'Transport ERP' app title, and custom Transport ERP Dock icon"
+      releaseNotes: "• Safe Desktop Printing (PrintHelper): Prevents macOS/Windows hang when no printer is connected with 4s printer pre-check + 1-click 'Save / Preview PDF' fallback; guarded Desktop Camera Scanner to prevent macOS/Windows crashes"
     },
     android: {
       version: "1.0.8",
@@ -30,11 +30,11 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• SQL-level search & pagination for Consignors & Consignees\n• Debounced GC Register search & controller leak fixes\n• Persistent HTTP pooling & static Master caching"
     },
     macos: {
-      version: "1.0.51",
-      buildNumber: 52,
+      version: "1.0.52",
+      buildNumber: 53,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-macOS.dmg",
       forceUpdate: false,
-      releaseNotes: "• Wide centered macOS window (1380x860), clean 'Transport ERP' menu bar title, custom Freight Truck Dock icon, and 1-click Direct Print on GC & GDM save"
+      releaseNotes: "• Fixed macOS print hang when no printer is connected (instant 'No Printer Connected' dialog + 1-click Save/Preview PDF fallback) and guarded desktop barcode camera button"
     }
   });
 });
