@@ -23,18 +23,18 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• Unified Dashboard desktop header into a single compact 58px bar"
     },
     windows: {
-      version: "1.0.2",
-      buildNumber: 3,
-      downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-Office-Setup.exe",
+      version: "1.0.53",
+      buildNumber: 54,
+      downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-Windows-Release.zip",
       forceUpdate: false,
-      releaseNotes: "• SQL-level search & pagination for Consignors & Consignees\n• Debounced GC Register search & controller leak fixes\n• Persistent HTTP pooling & static Master caching"
+      releaseNotes: "• Latest Desktop release (v1.0.53 b54): Direct A5/A4 Print, PrintHelper no-printer safety, 25s resilient HTTP client, RBAC module locks & Cobalt AP ERP icon"
     },
     macos: {
       version: "1.0.53",
       buildNumber: 54,
-      downloadUrl: "https://transport-erp-production.up.railway.app/downloads/TransportERP-macOS.dmg",
+      downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.dmg",
       forceUpdate: false,
-      releaseNotes: "• Global 25s network timeout + 502/503 recovery, global uncaught error guard, and 100% PrintHelper coverage across all print buttons"
+      releaseNotes: "• Global 25s network timeout + 502/503 recovery, global uncaught error guard, 100% PrintHelper coverage & Cobalt AP ERP Dock icon"
     }
   });
 });

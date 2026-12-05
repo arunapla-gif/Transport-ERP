@@ -6,10 +6,13 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - '.github/workflows/build_macos_app.yml'
 
 jobs:
   build-macos:
     runs-on: macos-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: flutter_app
@@ -41,3 +44,13 @@ jobs:
         with:
           name: TransportERP-macOS-DMG
           path: flutter_app/build/TransportERP-macOS.dmg
+
+      - name: Publish macOS DMG to GitHub Releases (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG and Windows Release builds"
+          fi
+          gh release upload latest build/TransportERP-macOS.dmg --clobber
+

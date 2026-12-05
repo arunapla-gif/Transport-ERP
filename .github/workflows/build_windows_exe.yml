@@ -6,10 +6,13 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - '.github/workflows/build_windows_exe.yml'
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: flutter_app
@@ -34,4 +37,16 @@ jobs:
         with:
           name: TransportERP-Windows-Release
           path: flutter_app/build/windows/x64/runner/Release/
+
+      - name: Package & Publish Windows ZIP to GitHub Releases (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/TransportERP-Windows-Release.zip -Force
+          gh release view latest 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG and Windows Release builds"
+          }
+          gh release upload latest build/TransportERP-Windows-Release.zip --clobber
 
