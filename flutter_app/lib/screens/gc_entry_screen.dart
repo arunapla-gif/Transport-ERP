@@ -968,7 +968,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                     };
                 final pdfBytes = await PdfService.generateGcPdf(
                   [gcMap],
-                  ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
+                  ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
                   paperMode: selectedPaperMode,
                 );
                 if (!context.mounted) return;

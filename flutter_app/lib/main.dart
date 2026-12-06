@@ -30,6 +30,19 @@ void main() {
   runApp(const TransportErpApp());
 }
 
+class _DesktopScrollBehavior extends MaterialScrollBehavior {
+  const _DesktopScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
 class TransportErpApp extends StatelessWidget {
   const TransportErpApp({super.key});
 
@@ -38,6 +51,7 @@ class TransportErpApp extends StatelessWidget {
     return MaterialApp(
       title: 'Arunachalam Transport ERP',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _DesktopScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Inter',

@@ -124,7 +124,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
     if (!_isConsignor) {
       _loadParentCandidates();
     }
-    _tableScrollController.addListener(_onTableScroll);
+    _pageScrollController.addListener(_onTableScroll);
   }
 
   @override
@@ -150,9 +150,9 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   }
 
   void _onTableScroll() {
-    if (_tableScrollController.hasClients &&
-        _tableScrollController.position.pixels >=
-            _tableScrollController.position.maxScrollExtent - 250 &&
+    if (_pageScrollController.hasClients &&
+        _pageScrollController.position.pixels >=
+            _pageScrollController.position.maxScrollExtent - 250 &&
         !_isLoading &&
         _hasMore) {
       _fetchParties(_page + 1);
@@ -2254,9 +2254,10 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
               else if (isMobile)
                 // MOBILE CARDS VIEW (React md:hidden parity)
                 SizedBox(
-                  height: 520,
+                  width: double.infinity,
                   child: ListView.separated(
-                    controller: _tableScrollController,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
                     itemCount: rows.length + (_hasMore ? 1 : 0),
                     separatorBuilder: (_, __) =>
                         const Divider(height: 1, color: Color(0xFFE2E8F0)),
@@ -2546,9 +2547,10 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                       ),
                     ),
                     SizedBox(
-                      height: 500,
+                      width: double.infinity,
                       child: ListView.separated(
-                        controller: _tableScrollController,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
                         itemCount: rows.length + (_hasMore ? 1 : 0),
                         separatorBuilder: (_, __) =>
                             const Divider(height: 1, color: Color(0xFFE2E8F0)),

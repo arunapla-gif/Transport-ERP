@@ -48,7 +48,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
   void initState() {
     super.initState();
     _fetchDrivers(1);
-    _tableScrollController.addListener(_onTableScroll);
+    _pageScrollController.addListener(_onTableScroll);
   }
 
   @override
@@ -69,9 +69,9 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
   }
 
   void _onTableScroll() {
-    if (_tableScrollController.hasClients &&
-        _tableScrollController.position.pixels >=
-            _tableScrollController.position.maxScrollExtent - 200 &&
+    if (_pageScrollController.hasClients &&
+        _pageScrollController.position.pixels >=
+            _pageScrollController.position.maxScrollExtent - 200 &&
         !_isLoading &&
         _hasMore) {
       _fetchDrivers(_page + 1);
@@ -856,9 +856,10 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
                 )
               else if (isMobile)
                 SizedBox(
-                  height: 400,
+                  width: double.infinity,
                   child: ListView.separated(
-                    controller: _tableScrollController,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
                     itemCount: rows.length + (_hasMore ? 1 : 0),
                     separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                     itemBuilder: (context, index) {
@@ -972,9 +973,10 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
                       ),
                     ),
                     SizedBox(
-                      height: 400,
+                      width: double.infinity,
                       child: ListView.separated(
-                        controller: _tableScrollController,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
                         itemCount: rows.length + (_hasMore ? 1 : 0),
                         separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                         itemBuilder: (context, index) {

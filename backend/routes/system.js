@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.65",
-      buildNumber: 66,
+      version: "1.0.66",
+      buildNumber: 67,
       forceUpdate: false,
-      releaseNotes: "• Windows Direct/Silent Print Fix: Enabled usePrinterSettings (real Windows DEVMODE), saved Default Printer with 1-click Change, visible 'Sending to printer...' progress & remote error logging"
+      releaseNotes: "• Smooth wired-mouse scrolling (fixed Master scroll traps + desktop ScrollBehavior), GC post-save prints only Consignor & Consignee copies, and unified Consignor/Consignee/Lorry GC print layout"
     },
     android: {
       version: "1.0.8",

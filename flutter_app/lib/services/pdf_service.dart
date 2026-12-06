@@ -1995,8 +1995,9 @@ class PdfService {
           );
         }
 
-        final pw.Widget Function() activeCardBuilder =
-            isConsigneeCopy ? buildOldErpA5ConsigneeCard : buildGcCard;
+        // Unified GC layout across Consignor, Consignee & Lorry copies
+        // (freight figures remain masked as 'FIXED' on Consignor/Consignee and full on Lorry Copy)
+        final pw.Widget Function() activeCardBuilder = buildGcCard;
 
         if (isA4Half) {
           pdf.addPage(
