@@ -2793,18 +2793,23 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                     ],
                   ),
                   const SizedBox(width: 4),
-                  // Compact GC Number Input (prefix + 145px input + Link)
+                  // Compact GC Number Input (prefix + 150px input, pixel-matched 38px height)
                   Row(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
                         height: 38,
-                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: isAp ? _indigo50 : _emerald50,
                           borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
-                          border: Border.all(color: isAp ? _indigo100 : const Color(0xFFA7F3D0)),
+                          border: Border(
+                            top: BorderSide(color: isAp ? _indigo100 : const Color(0xFFA7F3D0)),
+                            bottom: BorderSide(color: isAp ? _indigo100 : const Color(0xFFA7F3D0)),
+                            left: BorderSide(color: isAp ? _indigo100 : const Color(0xFFA7F3D0)),
+                          ),
                         ),
                         child: Text(
                           prefix,
@@ -2817,20 +2822,27 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 145,
+                        width: 150,
                         height: 38,
                         child: TextField(
                           controller: _searchGcController,
                           focusNode: _gcScanFocusNode,
+                          textAlignVertical: TextAlignVertical.center,
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFamily: 'monospace'),
                           decoration: const InputDecoration(
+                            isDense: false,
+                            constraints: BoxConstraints.tightFor(height: 38),
                             hintText: 'GC No (Enter)',
                             hintStyle: TextStyle(fontSize: 12, fontFamily: '', fontWeight: FontWeight.w500, color: _slate500),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                             border: OutlineInputBorder(borderRadius: BorderRadius.horizontal(right: Radius.circular(8))),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.horizontal(right: Radius.circular(8)),
                               borderSide: BorderSide(color: _slate200),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.horizontal(right: Radius.circular(8)),
+                              borderSide: BorderSide(color: _indigo600, width: 1.6),
                             ),
                           ),
                           onSubmitted: (_) => _addGc(),
@@ -2931,15 +2943,21 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   ),
                   if (_freightMode == 'Set Overall Rate')
                     SizedBox(
-                      width: 115,
+                      width: 130,
                       height: 38,
                       child: TextFormField(
                         controller: _overallRateController,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        textAlignVertical: TextAlignVertical.center,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                         decoration: const InputDecoration(
-                          labelText: 'Overall ₹',
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          isDense: false,
+                          constraints: BoxConstraints.tightFor(height: 38),
+                          prefixText: '₹ ',
+                          prefixStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _slate700),
+                          hintText: 'Overall Rate',
+                          hintStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _slate500),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                         ),
                         onChanged: (_) => setState(() {}),
                       ),

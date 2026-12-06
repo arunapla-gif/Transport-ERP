@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.71",
-      buildNumber: 72,
+      version: "1.0.72",
+      buildNumber: 73,
       forceUpdate: false,
-      releaseNotes: "• GDM Entry Visual & Workflow Upgrade: Equal-height top cards, collapsible CEWB, compact single-row GC entry bar, 1-click Pick Pending GCs from Godown modal, and polished manifest table with To City, Godown & zebra rows"
+      releaseNotes: "• GDM Entry Toolbar Polish: Pixel-matched 38px height on GC Number input (flush with AP-/BELL- prefix) and Overall Rate ₹ input"
     },
     android: {
       version: "1.0.8",
