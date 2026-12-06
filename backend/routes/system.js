@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.69",
-      buildNumber: 70,
+      version: "1.0.70",
+      buildNumber: 71,
       forceUpdate: false,
-      releaseNotes: "• Polished GC & GDM Register with compact sticky-header desktop ledger tables (12-15 rows per screen, zebra rows, hover highlight)"
+      releaseNotes: "• GC Register Power Upgrade: Compact 2-line toolbar, Total Packages KPI, AP/BELL & Date filters, normalized Payment filters, Status/GDM column, clickable sorting, 1-click Print & Edit row icons, Bulk Print Selected & Export CSV"
     },
     android: {
       version: "1.0.8",
