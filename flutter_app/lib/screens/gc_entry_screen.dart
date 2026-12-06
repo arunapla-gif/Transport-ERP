@@ -903,129 +903,148 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
   }
 
+  String _defaultPaperMode() =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows ? 'a5_rotated' : 'a5';
+
+  PdfPageFormat _formatForPaperMode(String mode) {
+    if (mode == 'a4_half') return PdfPageFormat.a4;
+    if (mode == 'a5_rotated') return PdfPageFormat.a5;
+    return PdfPageFormat.a5.landscape;
+  }
+
   void _showSuccessDialog(Gc createdGc, {bool isUpdated = false}) {
+    String selectedPaperMode = _defaultPaperMode();
+    bool loadedPrefs = false;
+
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          title: Row(
-            children: [
-              const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
-              const SizedBox(width: 10),
-              Text(isUpdated ? 'GC Updated' : 'GC Created', style: const TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
-          actions: [
-            if (PrintHelper.isDesktop)
-              OutlinedButton.icon(
-                icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
-                label: const Text('Direct Print'),
-                onPressed: () async {
-                  try {
-                    final prefs = await SharedPreferences.getInstance();
-                    final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
-                    final gcMap = createdGc.rawJson ??
-                        {
-                          'gcNumber': createdGc.gcNumber,
-                          'date': createdGc.date,
-                          'consignorName': createdGc.consignorName,
-                          'consigneeName': createdGc.consigneeName,
-                          'freightTotal': createdGc.freightTotal,
-                          'advancePaid': createdGc.advancePaid,
-                          'balanceFreight': createdGc.balanceFreight,
-                          'freightType': createdGc.paymentType,
-                          'privateMark': createdGc.privateMark,
-                          'goods': createdGc.goods
-                              .map((g) => {
-                                    'articleCount': g.articleCount,
-                                    'units': g.units,
-                                    'description': g.description,
-                                    'weight': g.weight,
-                                  })
-                              .toList(),
-                        };
-                    final pdfBytes = await PdfService.generateGcPdf(
-                      [gcMap],
-                      ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
-                      paperMode: paperMode,
-                    );
-                    if (!context.mounted) return;
-                    await PrintHelper.printPdf(
-                      context,
-                      pdfBytes: pdfBytes,
-                      fileName: '${createdGc.gcNumber}.pdf',
-                      format: paperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape,
-                      directPrint: true,
-                    );
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
-                      );
-                    }
-                  }
-                },
-              ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.print_rounded, size: 16),
-              label: const Text('Print GC'),
-              onPressed: () async {
-                try {
-                  final prefs = await SharedPreferences.getInstance();
-                  final paperMode = prefs.getString('gc_print_paper_mode') ?? 'a5';
-                  final gcMap = createdGc.rawJson ??
-                      {
-                        'gcNumber': createdGc.gcNumber,
-                        'date': createdGc.date,
-                        'consignorName': createdGc.consignorName,
-                        'consigneeName': createdGc.consigneeName,
-                        'freightTotal': createdGc.freightTotal,
-                        'advancePaid': createdGc.advancePaid,
-                        'balanceFreight': createdGc.balanceFreight,
-                        'freightType': createdGc.paymentType,
-                        'privateMark': createdGc.privateMark,
-                        'goods': createdGc.goods
-                            .map((g) => {
-                                  'articleCount': g.articleCount,
-                                  'units': g.units,
-                                  'description': g.description,
-                                  'weight': g.weight,
-                                })
-                            .toList(),
-                      };
-                  final pdfBytes = await PdfService.generateGcPdf(
-                    [gcMap],
-                    ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
-                    paperMode: paperMode,
-                  );
-                  if (!context.mounted) return;
-                  await PrintHelper.printPdf(
-                    context,
-                    pdfBytes: pdfBytes,
-                    fileName: '${createdGc.gcNumber}.pdf',
-                    format: paperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape,
-                  );
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
-                    );
-                  }
+        return StatefulBuilder(
+          builder: (context, setDlgState) {
+            if (!loadedPrefs) {
+              loadedPrefs = true;
+              SharedPreferences.getInstance().then((prefs) {
+                final saved = prefs.getString('gc_print_paper_mode');
+                if (saved != null && (saved == 'a5' || saved == 'a5_rotated' || saved == 'a4_half')) {
+                  if (context.mounted) setDlgState(() => selectedPaperMode = saved);
                 }
-              },
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-              onPressed: () {
-                Navigator.pop(context);
-                _clearForm();
-              },
-              child: const Text('Create Next GC'),
-            ),
-          ],
+              });
+            }
+
+            Future<void> setMode(String mode) async {
+              setDlgState(() => selectedPaperMode = mode);
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('gc_print_paper_mode', mode);
+            }
+
+            Future<void> triggerPrint({required bool direct}) async {
+              try {
+                final gcMap = createdGc.rawJson ??
+                    {
+                      'gcNumber': createdGc.gcNumber,
+                      'date': createdGc.date,
+                      'consignorName': createdGc.consignorName,
+                      'consigneeName': createdGc.consigneeName,
+                      'freightTotal': createdGc.freightTotal,
+                      'advancePaid': createdGc.advancePaid,
+                      'balanceFreight': createdGc.balanceFreight,
+                      'freightType': createdGc.paymentType,
+                      'privateMark': createdGc.privateMark,
+                      'goods': createdGc.goods
+                          .map((g) => {
+                                'articleCount': g.articleCount,
+                                'units': g.units,
+                                'description': g.description,
+                                'weight': g.weight,
+                              })
+                          .toList(),
+                    };
+                final pdfBytes = await PdfService.generateGcPdf(
+                  [gcMap],
+                  ['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'],
+                  paperMode: selectedPaperMode,
+                );
+                if (!context.mounted) return;
+                await PrintHelper.printPdf(
+                  context,
+                  pdfBytes: pdfBytes,
+                  fileName: '${createdGc.gcNumber}.pdf',
+                  format: _formatForPaperMode(selectedPaperMode),
+                  directPrint: direct,
+                );
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
+                  );
+                }
+              }
+            }
+
+            Widget modeChip(String mode, String label) {
+              final active = selectedPaperMode == mode;
+              return ChoiceChip(
+                label: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: active ? Colors.white : const Color(0xFF334155))),
+                selected: active,
+                selectedColor: const Color(0xFF4F46E5),
+                backgroundColor: const Color(0xFFF1F5F9),
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setMode(mode),
+              );
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              title: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+                  const SizedBox(width: 10),
+                  Text(isUpdated ? 'GC Updated' : 'GC Created', style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
+                  const SizedBox(height: 12),
+                  const Text('Paper / Tray Orientation:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      modeChip('a5_rotated', 'A5 Rotated (Win Tray)'),
+                      modeChip('a5', 'A5 Landscape'),
+                      modeChip('a4_half', 'A4 Top-Half'),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                if (PrintHelper.isDesktop)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
+                    label: const Text('Direct Print'),
+                    onPressed: () => triggerPrint(direct: true),
+                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.print_rounded, size: 16),
+                  label: const Text('Print GC'),
+                  onPressed: () => triggerPrint(direct: false),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _clearForm();
+                  },
+                  child: const Text('Create Next GC'),
+                ),
+              ],
+            );
+          },
         );
       },
     );

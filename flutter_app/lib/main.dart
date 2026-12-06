@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'services/auth_service.dart';
+import 'services/error_reporter.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 
@@ -13,9 +14,16 @@ void main() {
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
     debugPrint('FlutterError caught: ${details.exceptionAsString()}');
+    ErrorReporter.report(
+      details.exception,
+      details.stack,
+      source: 'FlutterError',
+      contextInfo: details.context?.toDescription(),
+    );
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
     debugPrint('Uncaught platform error: $error');
+    ErrorReporter.report(error, stack, source: 'PlatformDispatcher');
     return true;
   };
 

@@ -157,7 +157,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString('gc_print_paper_mode');
-      if (mounted && (saved == 'a5' || saved == 'a4_half')) {
+      if (mounted && (saved == 'a5' || saved == 'a5_rotated' || saved == 'a4_half')) {
         setState(() => _gcPaperMode = saved!);
       }
     } catch (_) {}
@@ -227,6 +227,40 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            _savePaperMode('a5_rotated');
+                            setModalState(() {});
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                            decoration: BoxDecoration(
+                              color: _gcPaperMode == 'a5_rotated' ? Colors.amber.shade50 : Colors.transparent,
+                              border: Border.all(
+                                color: _gcPaperMode == 'a5_rotated' ? Colors.amber.shade700 : Colors.grey.shade300,
+                                width: _gcPaperMode == 'a5_rotated' ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'A5 Rotated',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: _gcPaperMode == 'a5_rotated' ? Colors.amber.shade900 : Colors.grey.shade700,
+                                  ),
+                                ),
+                                const Text('Windows A5 tray', style: TextStyle(fontSize: 9.5, color: Colors.grey)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: InkWell(
                           onTap: () {
@@ -355,7 +389,9 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final gcs = await Future.wait(gcFutures);
 
       final pdfBytes = await PdfService.generateGcPdf(gcs, copies, paperMode: _gcPaperMode);
-      final targetFormat = _gcPaperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape;
+      final targetFormat = _gcPaperMode == 'a4_half'
+          ? PdfPageFormat.a4
+          : (_gcPaperMode == 'a5_rotated' ? PdfPageFormat.a5 : PdfPageFormat.a5.landscape);
       await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, format: targetFormat);
     } catch (e) {
       if (mounted) {

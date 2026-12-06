@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -2028,6 +2029,29 @@ class PdfService {
                     ),
                     pw.Expanded(child: pw.SizedBox()),
                   ],
+                );
+              },
+            ),
+          );
+        } else if (paperMode == 'a5_rotated') {
+          // Portrait-fed A5 sheet (148mm × 210mm) with GC card rotated 90° inside the PDF.
+          // Fixes Windows GDI/pdfium printing landscape A5 receipts sideways/portrait on short-edge-fed trays.
+          const double innerLandscapeW = 595.28 - 36.0;
+          const double innerLandscapeH = 419.53 - 24.0;
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a5,
+              margin: const pw.EdgeInsets.fromLTRB(12, 18, 12, 18),
+              build: (pw.Context context) {
+                return pw.Center(
+                  child: pw.Transform.rotateBox(
+                    angle: math.pi / 2,
+                    child: pw.SizedBox(
+                      width: innerLandscapeW,
+                      height: innerLandscapeH,
+                      child: activeCardBuilder(),
+                    ),
+                  ),
                 );
               },
             ),

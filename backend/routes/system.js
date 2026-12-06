@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.63",
-      buildNumber: 64,
+      version: "1.0.64",
+      buildNumber: 65,
       forceUpdate: false,
-      releaseNotes: "• Added 1-click in-app 'Update & Relaunch' self-updater for Windows Desktop (matching macOS)"
+      releaseNotes: "• Windows A5 Print Fix: Added 'A5 Rotated (Win Tray)' 90°-rotated PDF mode (default on Windows) so A5 receipts print full-size landscape on portrait-fed trays + Remote Client Error Reporting"
     },
     android: {
       version: "1.0.8",
@@ -494,6 +494,111 @@ router.get('/usage/stats', async (req, res) => {
   } catch (error) {
     console.error("GET /api/usage/stats failed:", error);
     res.status(500).json({ error: 'Failed to fetch API stats' });
+  }
+});
+
+// ==============================
+// REMOTE CLIENT ERROR LOGGING (Windows / macOS / Web)
+// ==============================
+const _clientErrorBuffer = [];
+const MAX_CLIENT_ERRORS = 150;
+
+router.post(['/system/client-error', '/client-error'], async (req, res) => {
+  try {
+    const body = req.body || {};
+    const entry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toISOString(),
+      platform: String(body.platform || 'unknown').slice(0, 30),
+      appVersion: String(body.appVersion || '').slice(0, 30),
+      buildNumber: Number.isFinite(Number(body.buildNumber)) ? Number(body.buildNumber) : null,
+      user: String(body.user || req.user?.name || 'anonymous').slice(0, 80),
+      role: String(body.role || req.user?.role || '').slice(0, 30),
+      branch: String(body.branch || '').slice(0, 30),
+      source: String(body.source || 'uncaught').slice(0, 60),
+      context: String(body.context || '').slice(0, 200),
+      message: String(body.message || 'Unknown client error').slice(0, 1500),
+      stack: String(body.stack || '').slice(0, 4000),
+    };
+
+    _clientErrorBuffer.unshift(entry);
+    if (_clientErrorBuffer.length > MAX_CLIENT_ERRORS) {
+      _clientErrorBuffer.length = MAX_CLIENT_ERRORS;
+    }
+
+    // Emit structured log to Railway stdout so it is immediately searchable in Railway logs
+    console.error(
+      `[CLIENT-ERROR] [${entry.platform} v${entry.appVersion} b${entry.buildNumber}] user=${entry.user} branch=${entry.branch} source=${entry.source}: ${entry.message}`
+    );
+
+    // Best-effort persist into AuditLog so errors survive container restarts
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: 'CLIENT_ERROR',
+          entity: entry.platform.toUpperCase(),
+          entityId: `${entry.appVersion}+${entry.buildNumber ?? ''}`,
+          details: JSON.stringify({
+            user: entry.user,
+            branch: entry.branch,
+            source: entry.source,
+            context: entry.context,
+            message: entry.message,
+            stack: entry.stack.slice(0, 1500),
+          }),
+          userName: entry.user,
+        },
+      });
+    } catch (_) {}
+
+    res.status(201).json({ ok: true, id: entry.id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.get(['/system/client-errors', '/client-errors'], async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 150);
+    const platform = req.query.platform ? String(req.query.platform).toLowerCase() : null;
+    let items = _clientErrorBuffer;
+    if (platform) {
+      items = items.filter((e) => e.platform.toLowerCase() === platform);
+    }
+
+    // Also include persisted AuditLog CLIENT_ERROR entries if memory buffer is empty (e.g. after restart)
+    if (items.length === 0) {
+      try {
+        const persisted = await prisma.auditLog.findMany({
+          where: { action: 'CLIENT_ERROR' },
+          orderBy: { createdAt: 'desc' },
+          take: limit,
+        });
+        items = persisted.map((row) => {
+          let parsed = {};
+          try { parsed = JSON.parse(row.details || '{}'); } catch (_) {}
+          return {
+            id: `db-${row.id}`,
+            timestamp: row.createdAt,
+            platform: (row.entity || 'unknown').toLowerCase(),
+            appVersion: row.entityId || '',
+            user: row.userName || parsed.user || 'anonymous',
+            branch: parsed.branch || '',
+            source: parsed.source || 'uncaught',
+            context: parsed.context || '',
+            message: parsed.message || row.details || '',
+            stack: parsed.stack || '',
+          };
+        });
+        if (platform) {
+          items = items.filter((e) => e.platform.toLowerCase() === platform);
+        }
+      } catch (_) {}
+    }
+
+    res.json({ count: items.slice(0, limit).length, errors: items.slice(0, limit) });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load client errors' });
   }
 });
 

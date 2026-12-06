@@ -208,7 +208,7 @@ const requirePermission = (action) => {
 
 // Protect all /api routes EXCEPT the ones specified below (which include health, app-version, and scanner polling)
 app.use('/api', (req, res, next) => {
-  const excludedPaths = ['/health', '/app-version', '/system/app-version', '/scanner/poll', '/scanner/push'];
+  const excludedPaths = ['/health', '/app-version', '/system/app-version', '/system/client-error', '/client-error', '/scanner/poll', '/scanner/push'];
   // Also exclude /login because it was defined above this middleware, but just in case:
   if (excludedPaths.some(p => req.path.startsWith(p)) || req.path === '/login') {
     return next();
