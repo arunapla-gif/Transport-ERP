@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.61",
-      buildNumber: 62,
+      version: "1.0.62",
+      buildNumber: 63,
       forceUpdate: false,
-      releaseNotes: "• Warehouse Inward: Excluded self-generated E-Way Bills from Expected Goods cards"
+      releaseNotes: "• Warehouse Inward: Smart Brand-Root + Same-PAN grouping places sister-factory Expected EWB cards side-by-side with matching group color badges"
     },
     android: {
       version: "1.0.8",

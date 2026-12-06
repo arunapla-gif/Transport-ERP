@@ -108,6 +108,74 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
     return clean;
   }
 
+  static const Set<String> _brandNoiseWords = {
+    'SRI', 'SREE', 'SHREE', 'SHRI', 'MS', 'M', 'S', 'THE', 'NEW', 'OM', 'JAI', 'JAY', 'MAHA',
+    'FIREWORKS', 'FIREWORK', 'PYRO', 'PYROTECH', 'PYROTECHNICS', 'SPARKLERS', 'SPARKLER',
+    'CRACKERS', 'CRACKER', 'MATCH', 'MATCHES', 'WORKS', 'FACTORY', 'FACTORIES',
+    'INDUSTRIES', 'INDUSTRY', 'TRADERS', 'TRADING', 'AGENCIES', 'AGENCY',
+    'ENTERPRISES', 'ENTERPRISE', 'CORPORATION', 'COMPANY', 'CO', 'PVT', 'PRIVATE',
+    'LTD', 'LIMITED', 'LLP', 'INDIA', 'SIVAKASI', 'GROUP', 'GROUPS', 'SONS',
+    'BROTHERS', 'BROS', 'AND', 'OF',
+  };
+
+  static const List<Color> _groupAccentPalette = [
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF059669), // Emerald
+    Color(0xFFD97706), // Amber
+    Color(0xFF7C3AED), // Violet
+    Color(0xFF0284C7), // Sky
+    Color(0xFFE11D48), // Rose
+    Color(0xFF0D9488), // Teal
+  ];
+
+  String _extractBrandRoot(String rawName) {
+    final cleaned = rawName
+        .toUpperCase()
+        .replaceAll(RegExp(r"['’]S\b"), '')
+        .replaceAll(RegExp(r'[^A-Z0-9\s]'), ' ');
+    final tokens = cleaned
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty && !_brandNoiseWords.contains(t))
+        .toList();
+    if (tokens.isEmpty) return '';
+    String root = tokens.first;
+    // Normalize plural/possessive brand token: POTHIS -> POTHI, LAKSHMIS -> LAKSHMI
+    if (root.length > 4 && root.endsWith('S') && !root.endsWith('SS')) {
+      root = root.substring(0, root.length - 1);
+    }
+    return root;
+  }
+
+  Map<String, String> _buildConsignorGroupKeys(List<Map<String, dynamic>> items) {
+    final Map<String, String> panToGroup = {};
+    final Map<String, String> rootToGroup = {};
+    final Map<String, String> ewbToGroup = {};
+
+    for (final item in items) {
+      final ewb = (item['ewbNo'] ?? '').toString().trim();
+      final name = (item['consignorName'] ?? '').toString().trim();
+      final gstin = (item['genGstin'] ?? '').toString().trim().toUpperCase();
+      final pan = gstin.length >= 12 ? gstin.substring(2, 12) : '';
+      final root = _extractBrandRoot(name);
+
+      String? groupKey;
+      if (pan.isNotEmpty && panToGroup.containsKey(pan)) {
+        groupKey = panToGroup[pan];
+      } else if (root.length >= 3 && rootToGroup.containsKey(root)) {
+        groupKey = rootToGroup[root];
+      } else {
+        groupKey = root.length >= 3
+            ? root
+            : (name.isNotEmpty ? name.toUpperCase() : (gstin.isNotEmpty ? gstin : 'OTHER'));
+      }
+
+      if (pan.isNotEmpty) panToGroup[pan] = groupKey!;
+      if (root.length >= 3) rootToGroup[root] = groupKey!;
+      ewbToGroup[ewb] = groupKey!;
+    }
+    return ewbToGroup;
+  }
+
   Future<void> _loadExpectedAssignedEwbs() async {
     setState(() {
       _isLoadingExpected = true;
@@ -1436,6 +1504,30 @@ $ewbStr----------------------------------------
       return true;
     }).toList();
 
+    // Group similar consignors (same PAN or same Brand Root like POTHI FIREWORKS / POTHI PYRO / SRI POTHIS SPARKLERS)
+    final groupKeys = _buildConsignorGroupKeys(visibleCards);
+    final Map<String, int> groupCounts = {};
+    for (final item in visibleCards) {
+      final k = groupKeys[(item['ewbNo'] ?? '').toString().trim()] ?? 'OTHER';
+      groupCounts[k] = (groupCounts[k] ?? 0) + 1;
+    }
+    visibleCards.sort((a, b) {
+      final ka = groupKeys[(a['ewbNo'] ?? '').toString().trim()] ?? 'OTHER';
+      final kb = groupKeys[(b['ewbNo'] ?? '').toString().trim()] ?? 'OTHER';
+      final gCmp = ka.compareTo(kb);
+      if (gCmp != 0) return gCmp;
+      final na = (a['consignorName'] ?? '').toString().toUpperCase();
+      final nb = (b['consignorName'] ?? '').toString().toUpperCase();
+      final nCmp = na.compareTo(nb);
+      if (nCmp != 0) return nCmp;
+      return (a['docNo'] ?? '').toString().compareTo((b['docNo'] ?? '').toString());
+    });
+    final List<String> multiGroups = groupCounts.entries
+        .where((e) => e.value > 1)
+        .map((e) => e.key)
+        .toList()
+      ..sort();
+
     return _buildGlassCard(
       padding: EdgeInsets.all(isMobile ? 14 : 18),
       margin: EdgeInsets.only(bottom: isMobile ? 16 : 20),
@@ -1655,6 +1747,12 @@ $ewbStr----------------------------------------
                 final docNo = (item['docNo'] ?? '-').toString().trim();
                 final docDate = (item['docDate'] ?? '-').toString().trim();
                 final isSelected = _activeExpectedEwbNo == ewbNo;
+                final groupKey = groupKeys[ewbNo] ?? 'OTHER';
+                final groupCount = groupCounts[groupKey] ?? 1;
+                final multiIdx = multiGroups.indexOf(groupKey);
+                final Color? groupAccent = multiIdx >= 0
+                    ? _groupAccentPalette[multiIdx % _groupAccentPalette.length]
+                    : null;
 
                 return SizedBox(
                   width: isMobile ? double.infinity : 276,
@@ -1669,8 +1767,10 @@ $ewbStr----------------------------------------
                         border: Border.all(
                           color: isSelected
                               ? const Color(0xFF4F46E5)
-                              : (status == 'EXPECTED' ? const Color(0xFFFCD34D) : const Color(0xFFE2E8F0)),
-                          width: isSelected ? 1.8 : 1.1,
+                              : (groupAccent != null
+                                  ? groupAccent.withValues(alpha: 0.55)
+                                  : (status == 'EXPECTED' ? const Color(0xFFFCD34D) : const Color(0xFFE2E8F0))),
+                          width: isSelected ? 1.8 : (groupAccent != null ? 1.5 : 1.1),
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -1683,6 +1783,32 @@ $ewbStr----------------------------------------
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (groupAccent != null && groupCount > 1) ...[
+                            Row(
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(color: groupAccent, shape: BoxShape.circle),
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    '$groupKey GROUP • $groupCount EWBs',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: groupAccent,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                          ],
                           // 1. E-Way Bill Number + Company + Status Pill
                           Row(
                             children: [
