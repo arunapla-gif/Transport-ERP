@@ -15,6 +15,7 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class GcEntryItemRow {
   TextEditingController articlesController = TextEditingController();
@@ -78,6 +79,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   final _formKey = GlobalKey<FormState>();
+  final ScrollController _pageScrollController = ScrollController();
   
   // Drawer State
   String _searchEditGc = '';
@@ -2042,8 +2044,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                   end: Alignment.bottomCenter,
                 ),
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+              child: SmoothMouseScroll(
+                controller: _pageScrollController,
+                child: SingleChildScrollView(
+                  controller: _pageScrollController,
+                  padding: const EdgeInsets.all(16),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1180),
@@ -3195,6 +3200,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
 

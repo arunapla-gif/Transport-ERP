@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import 'gc_entry_screen.dart';
 
 class GcListScreen extends StatefulWidget {
@@ -37,6 +38,8 @@ class _GcListScreenState extends State<GcListScreen> {
   bool _sortAsc = false;
   final Set<String> _selectedGcNumbers = {};
   bool _isBulkPrinting = false;
+  final ScrollController _gcListScrollController = ScrollController();
+  final ScrollController _gdmListScrollController = ScrollController();
 
   // GDM Register state
   List<Map<String, dynamic>> _gdms = [];
@@ -74,6 +77,8 @@ class _GcListScreenState extends State<GcListScreen> {
     _searchController.dispose();
     _gdmSearchDebounce?.cancel();
     _gdmSearchController.dispose();
+    _gcListScrollController.dispose();
+    _gdmListScrollController.dispose();
     super.dispose();
   }
 
@@ -1425,10 +1430,13 @@ class _GcListScreenState extends State<GcListScreen> {
                               ],
                             ),
                           ),
-                          // Scrollable Table Rows
+                          // Scrollable Table Rows (Smooth Mouse-Wheel + Always-Visible Scrollbar)
                           Expanded(
-                            child: ListView.separated(
-                              itemCount: filteredList.length,
+                            child: SmoothMouseScroll(
+                              controller: _gcListScrollController,
+                              child: ListView.separated(
+                                controller: _gcListScrollController,
+                                itemCount: filteredList.length,
                               separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                               itemBuilder: (context, index) {
                                 final item = filteredList[index];
@@ -1650,6 +1658,7 @@ class _GcListScreenState extends State<GcListScreen> {
                                 );
                               },
                             ),
+                            ),
                           ),
                         ],
                       ),
@@ -1848,8 +1857,11 @@ class _GcListScreenState extends State<GcListScreen> {
                                 ),
                               ),
                               Expanded(
-                                child: ListView.separated(
-                                  itemCount: filtered.length,
+                                child: SmoothMouseScroll(
+                                  controller: _gdmListScrollController,
+                                  child: ListView.separated(
+                                    controller: _gdmListScrollController,
+                                    itemCount: filtered.length,
                                   separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
                                   itemBuilder: (_, idx) {
                                     final g = filtered[idx];
@@ -2010,6 +2022,7 @@ class _GcListScreenState extends State<GcListScreen> {
                                       ),
                                     );
                                   },
+                                ),
                                 ),
                               ),
                             ],

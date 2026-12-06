@@ -41,6 +41,19 @@ class _DesktopScrollBehavior extends MaterialScrollBehavior {
         PointerDeviceKind.stylus,
         PointerDeviceKind.unknown,
       };
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    if (details.controller != null) {
+      return Scrollbar(
+        controller: details.controller,
+        thumbVisibility: true,
+        interactive: true,
+        child: child,
+      );
+    }
+    return super.buildScrollbar(context, child, details);
+  }
 }
 
 class TransportErpApp extends StatelessWidget {
@@ -64,6 +77,31 @@ class TransportErpApp extends StatelessWidget {
           brightness: Brightness.light,
         ),
         scaffoldBackgroundColor: const Color(0xFFF8FAFC), // Soft gray canvas
+        scrollbarTheme: ScrollbarThemeData(
+          interactive: true,
+          radius: const Radius.circular(8),
+          thickness: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.hovered) || states.contains(WidgetState.dragged)) {
+              return 10.0;
+            }
+            return 7.0;
+          }),
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.dragged)) {
+              return const Color(0xFF475569);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return const Color(0xFF64748B);
+            }
+            return const Color(0xFFCBD5E1);
+          }),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.hovered) || states.contains(WidgetState.dragged)) {
+              return const Color(0xFFF1F5F9);
+            }
+            return Colors.transparent;
+          }),
+        ),
         cardTheme: CardThemeData(
           color: Colors.white,
           elevation: 0, // Flat Swiss look

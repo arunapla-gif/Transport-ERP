@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.72",
-      buildNumber: 73,
+      version: "1.0.73",
+      buildNumber: 74,
       forceUpdate: false,
-      releaseNotes: "• GDM Entry Toolbar Polish: Pixel-matched 38px height on GC Number input (flush with AP-/BELL- prefix) and Overall Rate ₹ input"
+      releaseNotes: "• Smooth Mouse-Wheel & Desktop Scroll Upgrade: Always-visible interactive scrollbars, boosted smooth mouse-wheel scrolling (preserving native touchpad), Shift+Wheel horizontal table scroll, and desktop-fitted GDM manifest table"
     },
     android: {
       version: "1.0.8",

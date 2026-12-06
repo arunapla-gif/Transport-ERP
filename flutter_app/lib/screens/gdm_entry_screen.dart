@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/barcode_scanner_modal.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class _GdmGcRow {
   final Gc gc;
@@ -53,6 +54,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final _formKey = GlobalKey<FormState>();
+  final ScrollController _pageScrollController = ScrollController();
 
   bool _isLoadingMasters = true;
   bool _isSubmitting = false;
@@ -130,6 +132,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     _searchGcController.dispose();
     _gcScanFocusNode.dispose();
     _overallRateController.dispose();
+    _pageScrollController.dispose();
     super.dispose();
   }
 
@@ -1140,10 +1143,13 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
             ),
           ),
 
-          // 2. Scrollable Body
+          // 2. Scrollable Body (Smooth Mouse-Wheel + Always-Visible Scrollbar)
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+            child: SmoothMouseScroll(
+              controller: _pageScrollController,
+              child: SingleChildScrollView(
+                controller: _pageScrollController,
+                padding: const EdgeInsets.all(16),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1180),
@@ -1197,6 +1203,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
 
@@ -3075,17 +3082,15 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                 border: Border.all(color: _slate200),
               ),
               clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 1080),
-                  child: DataTable(
+              child: DesktopTableScroll(
+                minWidth: 960,
+                child: DataTable(
                     headingRowColor: const WidgetStatePropertyAll(_slate100),
                     headingRowHeight: 36,
                     dataRowMinHeight: 44,
                     dataRowMaxHeight: 58,
-                    horizontalMargin: 14,
-                    columnSpacing: 16,
+                    horizontalMargin: 12,
+                    columnSpacing: 14,
                     columns: const [
                       DataColumn(label: Text('#', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate500))),
                       DataColumn(label: Text('GC NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
@@ -3251,7 +3256,6 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                       );
                     }).toList(),
                   ),
-                ),
               ),
             ),
         ],
