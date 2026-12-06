@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import '../models/consignee.dart';
@@ -88,6 +89,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   final TextEditingController _licenseController = TextEditingController();
   final TextEditingController _dobController = TextEditingController();
   bool _isFetchingDl = false;
+  bool _showDlVerify = false;
   Map<String, dynamic>? _dlData;
 
   // Despatch List
@@ -1011,7 +1013,18 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     final dateStr = '${_date.day.toString().padLeft(2, '0')}/${_date.month.toString().padLeft(2, '0')}/${_date.year}';
     final timeStr = '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
 
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+          if (!_isSubmitting) _saveGDM('Dispatched');
+        },
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () {
+          if (!_isSubmitting) _saveGDM('Dispatched');
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       key: _scaffoldKey,
       backgroundColor: _slate50,
       endDrawer: _buildHistoryDrawer(),
@@ -1181,7 +1194,79 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
               ),
             ),
           ),
+
+          // 3. Sticky Action Footer (always visible without scrolling)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: _slate200, width: 1)),
+              boxShadow: [
+                BoxShadow(color: Color(0x0A0F172A), blurRadius: 10, offset: Offset(0, -3)),
+              ],
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _buildTotalBadge('GCs', '${_linkedGcs.length}', _slate700),
+                        _buildTotalBadge('TOTAL PKGS', '${pkg['total']}', _indigo600),
+                        _buildTotalBadge('C/S', '${pkg['cases']}', _emerald600),
+                        _buildTotalBadge('C/N', '${pkg['cartons']}', const Color(0xFF0284C7)),
+                        _buildTotalBadge('BD/S', '${pkg['bundles']}', const Color(0xFFD97706)),
+                        if ((pkg['others'] ?? 0) > 0) _buildTotalBadge('OTH', '${pkg['others']}', _slate700),
+                        _buildTotalBadge('FREIGHT', '₹${totalFreight.toStringAsFixed(0)}', const Color(0xFF047857)),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _isSubmitting ? null : () => _saveGDM('Draft'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _slate700,
+                            side: const BorderSide(color: _slate300),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text('Save Draft', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: _isSubmitting ? null : () => _saveGDM('Dispatched'),
+                          icon: _isSubmitting
+                              ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.check_circle_outline_rounded, size: 17),
+                          label: Text(
+                            _activeGdmId != null ? 'Update GDM' : 'Submit Final GDM',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _indigo600,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
+      ),
+    ),
       ),
     );
   }
@@ -1713,23 +1798,54 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          // VAHAN DL Verification Strip
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: _slate50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _slate200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'VAHAN DL VERIFICATION (OPTIONAL)',
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _slate500, letterSpacing: 0.4),
+          const SizedBox(height: 10),
+          // Collapsible VAHAN DL Verification Strip (saves ~95px when not needed)
+          if (!_showDlVerify && !hasDl)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showDlVerify = true),
+                icon: const Icon(Icons.verified_user_outlined, size: 15, color: _indigo600),
+                label: const Text(
+                  'Verify Driver License (VAHAN) — Optional',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _indigo600),
                 ),
-                const SizedBox(height: 8),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: _slate50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _slate200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'VAHAN DL VERIFICATION (OPTIONAL)',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _slate500, letterSpacing: 0.4),
+                      ),
+                      if (!hasDl)
+                        InkWell(
+                          onTap: () => setState(() => _showDlVerify = false),
+                          child: const Text(
+                            'Hide',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _slate500),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -2279,64 +2395,6 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                 ),
               ),
             ),
-
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: _slate200),
-          const SizedBox(height: 12),
-
-          // Totals Breakdown + Action Buttons (Responsive Wrap)
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _buildTotalBadge('TOTAL PKGS', '${pkg['total']}', _indigo600),
-                  _buildTotalBadge('C/S', '${pkg['cases']}', _emerald600),
-                  _buildTotalBadge('C/N', '${pkg['cartons']}', const Color(0xFF0284C7)),
-                  _buildTotalBadge('BD/S', '${pkg['bundles']}', const Color(0xFFD97706)),
-                  if ((pkg['others'] ?? 0) > 0) _buildTotalBadge('OTH', '${pkg['others']}', _slate700),
-                  _buildTotalBadge('FREIGHT', '₹${totalFreight.toStringAsFixed(0)}', const Color(0xFF047857)),
-                ],
-              ),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: _isSubmitting ? null : () => _saveGDM('Draft'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _slate700,
-                      side: const BorderSide(color: _slate300),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    child: const Text('Save Draft', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: _isSubmitting ? null : () => _saveGDM('Dispatched'),
-                    icon: _isSubmitting
-                        ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.check_circle_outline_rounded, size: 17),
-                    label: Text(
-                      _activeGdmId != null ? 'Update GDM' : 'Submit Final GDM',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _indigo600,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ],
       ),
     );

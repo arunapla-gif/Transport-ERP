@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.57",
-      buildNumber: 58,
+      version: "1.0.58",
+      buildNumber: 59,
       forceUpdate: false,
-      releaseNotes: "• Zero-race desktop auto-updates: macOS & Windows now only prompt after GitHub finishes publishing the new build, plus pre-install version verification"
+      releaseNotes: "• Visual ergonomics & eye-flow upgrade: 1-screen compact GC Entry (Godown-first top strip, left-aligned Invoice row, optional Split Godowns), GDM collapsible DL + sticky Save footer, and required-field highlighting in Masters"
     },
     android: {
       version: "1.0.8",

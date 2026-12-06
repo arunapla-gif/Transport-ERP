@@ -415,24 +415,33 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     bool autofocus = false,
     TextInputType? keyboardType,
   }) {
+    final bool isRequired = label.contains('*');
+    final String cleanLabel = label.replaceAll('*', '').trim().toUpperCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           height: 18,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              label.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF475569),
-                letterSpacing: 0.4,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  cleanLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: isRequired ? FontWeight.w800 : FontWeight.w600,
+                    color: isRequired ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                    letterSpacing: 0.4,
+                  ),
+                ),
               ),
-            ),
+              if (isRequired) ...[
+                const SizedBox(width: 4),
+                const Text('*', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFFDC2626))),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 6),
@@ -459,15 +468,18 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
             hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w400),
             isDense: true,
             filled: true,
-            fillColor: Colors.white,
+            fillColor: isRequired ? const Color(0xFFF0FDF4) : Colors.white,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: BorderSide(color: isRequired ? const Color(0xFF6EE7B7) : const Color(0xFFCBD5E1)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+              borderSide: BorderSide(
+                color: isRequired ? const Color(0xFF6EE7B7) : const Color(0xFFCBD5E1),
+                width: isRequired ? 1.3 : 1.0,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
