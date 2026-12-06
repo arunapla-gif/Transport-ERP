@@ -35358,7 +35358,7 @@ m=$.jW
 l=$.eU
 k=c==null?"":c
 i=i>1500?B.f.aa(j,0,1500):j
-A.Wi(new A.aj5(A.T(["platform",s,"appVersion","1.0.66","buildNumber",67,"user",n,"role",m,"branch",l,"source",d,"context",k,"message",i,"stack",o.length>4000?B.f.aa(o,0,4000):o],t.N,t.K)),t.H)},
+A.Wi(new A.aj5(A.T(["platform",s,"appVersion","1.0.67","buildNumber",68,"user",n,"role",m,"branch",l,"source",d,"context",k,"message",i,"stack",o.length>4000?B.f.aa(o,0,4000):o],t.N,t.K)),t.H)},
 aj5:function aj5(a){this.a=a},
 bAr(a){var s,r,q,p,o,n,m,l=null
 if(a===0)return"ZERO ONLY"
@@ -35978,11 +35978,11 @@ if(m.b!==200){if(a8&&a7.e!=null)A.aAl(a7,"Could not check for updates right now.
 s=1
 break}a=m
 l=B.a1.aI(0,A.aW(A.aV(a.e)).ap(0,a.w),null)
-k=67
-j="1.0.66"
+k=68
+j="1.0.67"
 i=null
 i=t.nA.a(J.q(l,"web"))
-if(i==null){if(a8&&a7.e!=null)A.aAl(a7,"You are on the latest version (v1.0.66 (b67)).",!1)
+if(i==null){if(a8&&a7.e!=null)A.aAl(a7,"You are on the latest version (v1.0.67 (b68)).",!1)
 s=1
 break}a0=A.ej(J.q(i,"buildNumber"))
 h=a0==null?1:a0
@@ -122148,7 +122148,7 @@ k=A.b8(!1,l,!0,A.k(p,A.t(A.a([B.akj,B.aY,A.d("SERVER: "+A.ca(s,"/api",""),p,p,p,
 j=A.c(10)
 s=A.c(10)
 l=A.F(B.d5,1)
-return A.fm(p,B.a5,A.bD(A.c2(new A.bq(B.a3m,A.B(A.a([m,B.aZ,B.bAZ,B.aH,B.bEH,B.mA,n,B.bs,A.bZ(B.CI,A.a([k,A.tp(A.b8(!1,j,!0,A.k(p,A.t(A.a([B.amC,B.aY,A.d("v1.0.66 (b67)",p,p,p,p,B.bxI,p,p,p),B.d3,B.an1],r),B.q,B.h,B.S,0,p),B.p,p,p,new A.n(B.bh,p,l,s,p,p,B.r),p,p,p,B.hp,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aXj(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bF,B.a7,8,8)],r),B.q,p,B.h,B.S,0,B.v),p),p,B.U,B.adn,p,p,B.aa),p,p),p,p,p,p)},
+return A.fm(p,B.a5,A.bD(A.c2(new A.bq(B.a3m,A.B(A.a([m,B.aZ,B.bAZ,B.aH,B.bEH,B.mA,n,B.bs,A.bZ(B.CI,A.a([k,A.tp(A.b8(!1,j,!0,A.k(p,A.t(A.a([B.amC,B.aY,A.d("v1.0.67 (b68)",p,p,p,p,B.bxI,p,p,p),B.d3,B.an1],r),B.q,B.h,B.S,0,p),B.p,p,p,new A.n(B.bh,p,l,s,p,p,B.r),p,p,p,B.hp,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aXj(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bF,B.a7,8,8)],r),B.q,p,B.h,B.S,0,B.v),p),p,B.U,B.adn,p,p,B.aa),p,p),p,p,p,p)},
 alH(a){var s,r,q,p,o,n,m,l=this,k=null,j=t.p,i=A.a([B.bFP,B.cG],j)
 if(l.e)i.push(B.bgo)
 else{s=l.f

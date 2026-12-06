@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.66",
-      buildNumber: 67,
+      version: "1.0.67",
+      buildNumber: 68,
       forceUpdate: false,
-      releaseNotes: "• Smooth wired-mouse scrolling (fixed Master scroll traps + desktop ScrollBehavior), GC post-save prints only Consignor & Consignee copies, and unified Consignor/Consignee/Lorry GC print layout"
+      releaseNotes: "• Windows Auto-Updater TLS Fix: Automatically falls back to Windows native Schannel (curl.exe / PowerShell) when Dart BoringSSL hits HandshakeException / CERTIFICATE_VERIFY_FAILED"
     },
     android: {
       version: "1.0.8",

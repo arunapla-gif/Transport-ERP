@@ -41,6 +41,8 @@ Future<String?> runMacOsInAppUpdate({
       'b': '$expectedBuildNumber',
       't': '${DateTime.now().millisecondsSinceEpoch}',
     });
+
+    bool downloadedViaDart = false;
     final client = http.Client();
     try {
       final request = http.Request('GET', cacheBustUri);
@@ -68,8 +70,26 @@ Future<String?> runMacOsInAppUpdate({
       }
       await sink.flush();
       await sink.close();
+      downloadedViaDart = true;
+    } on HandshakeException catch (_) {
+      // Fallback to Windows native Schannel TLS (handles AV HTTPS inspection / Windows CA store)
+      downloadedViaDart = false;
+    } on SocketException catch (_) {
+      downloadedViaDart = false;
     } finally {
       client.close();
+    }
+
+    if (!downloadedViaDart) {
+      onProgress(0.25, 'Downloading via macOS secure transfer...');
+      final curlRes = await Process.run(
+        '/usr/bin/curl',
+        ['-fL', '-o', zipFile.path, cacheBustUri.toString()],
+      ).timeout(const Duration(minutes: 3));
+      if (curlRes.exitCode != 0 || !await zipFile.exists() || await zipFile.length() < 100000) {
+        return 'macOS download failed: ${curlRes.stderr}';
+      }
+      onProgress(0.80, 'Download complete.');
     }
 
     onProgress(0.85, 'Extracting update...');
@@ -171,6 +191,8 @@ Future<String?> runWindowsInAppUpdate({
       'b': '$expectedBuildNumber',
       't': '${DateTime.now().millisecondsSinceEpoch}',
     });
+
+    bool downloadedViaDart = false;
     final client = http.Client();
     try {
       final request = http.Request('GET', cacheBustUri);
@@ -198,8 +220,42 @@ Future<String?> runWindowsInAppUpdate({
       }
       await sink.flush();
       await sink.close();
+      downloadedViaDart = true;
+    } on HandshakeException catch (_) {
+      // Fallback to Windows native Schannel TLS (handles AV HTTPS inspection / Windows CA store)
+      downloadedViaDart = false;
+    } on SocketException catch (_) {
+      downloadedViaDart = false;
     } finally {
       client.close();
+    }
+
+    if (!downloadedViaDart) {
+      onProgress(0.25, 'Downloading via Windows secure transfer...');
+      String psQuoteUrl(String s) => "'${s.replaceAll("'", "''")}'";
+      final curlRes = await Process.run(
+        'curl.exe',
+        ['-fL', '--ssl-no-revoke', '-o', zipFile.path, cacheBustUri.toString()],
+      ).timeout(const Duration(minutes: 3));
+
+      if (curlRes.exitCode != 0 || !await zipFile.exists() || await zipFile.length() < 100000) {
+        // Secondary fallback: PowerShell Invoke-WebRequest using Windows native TLS 1.2+
+        onProgress(0.45, 'Retrying download via PowerShell...');
+        final psRes = await Process.run(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; '
+                'Invoke-WebRequest -Uri ${psQuoteUrl(cacheBustUri.toString())} -OutFile ${psQuoteUrl(zipFile.path)} -UseBasicParsing',
+          ],
+        ).timeout(const Duration(minutes: 3));
+        if (psRes.exitCode != 0 || !await zipFile.exists() || await zipFile.length() < 100000) {
+          return 'Windows download failed: ${psRes.stderr.toString().trim().isNotEmpty ? psRes.stderr : curlRes.stderr}';
+        }
+      }
+      onProgress(0.80, 'Download complete.');
     }
 
     onProgress(0.85, 'Extracting update...');
