@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.60",
-      buildNumber: 61,
+      version: "1.0.61",
+      buildNumber: 62,
       forceUpdate: false,
-      releaseNotes: "• Warehouse Inward: Added live Expected Goods (Assigned E-Way Bills) card deck showing EWB No, Consignor Name, and Bill No & Date for instant cross-verification and 1-tap decode"
+      releaseNotes: "• Warehouse Inward: Excluded self-generated E-Way Bills from Expected Goods cards"
     },
     android: {
       version: "1.0.8",

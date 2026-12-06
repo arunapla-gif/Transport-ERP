@@ -120,7 +120,9 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _expectedEwbs = List<Map<String, dynamic>>.from(res['items'] ?? []);
+        _expectedEwbs = List<Map<String, dynamic>>.from(res['items'] ?? [])
+            .where((item) => item['isSelfGenerated'] != true)
+            .toList();
       });
     } catch (e) {
       if (!mounted) return;
