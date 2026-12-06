@@ -35906,11 +35906,11 @@ if(m.b!==200){if(a8&&a7.e!=null)A.aAi(a7,"Could not check for updates right now.
 s=1
 break}a=m
 l=B.a1.aI(0,A.aV(A.aU(a.e)).aq(0,a.w),null)
-k=63
-j="1.0.62"
+k=64
+j="1.0.63"
 i=null
 i=t.nA.a(J.p(l,"web"))
-if(i==null){if(a8&&a7.e!=null)A.aAi(a7,"You are on the latest version (v1.0.62 (b63)).",!1)
+if(i==null){if(a8&&a7.e!=null)A.aAi(a7,"You are on the latest version (v1.0.63 (b64)).",!1)
 s=1
 break}a0=A.ei(J.p(i,"buildNumber"))
 h=a0==null?1:a0
@@ -121982,7 +121982,7 @@ k=A.b7(!1,l,!0,A.k(p,A.r(A.a([B.akH,B.b_,A.d("SERVER: "+A.ca(s,"/api",""),p,p,p,
 j=A.c(10)
 s=A.c(10)
 l=A.E(B.d9,1)
-return A.fo(p,B.a5,A.bD(A.c1(new A.bq(B.a3C,A.A(A.a([m,B.aZ,B.bBl,B.aJ,B.bF3,B.mF,n,B.bv,A.c2(B.CO,A.a([k,A.tm(A.b7(!1,j,!0,A.k(p,A.r(A.a([B.an_,B.b_,A.d("v1.0.62 (b63)",p,p,p,p,B.by4,p,p,p),B.d4,B.anp],r),B.q,B.h,B.S,0,p),B.p,p,p,new A.m(B.bj,p,l,s,p,p,B.r),p,p,p,B.hu,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aX5(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bN,B.a7,8,8)],r),B.q,p,B.h,B.S,0,B.v),p),p,B.U,B.adI,p,p,B.aa),p,p),p,p,p,p)},
+return A.fo(p,B.a5,A.bD(A.c1(new A.bq(B.a3C,A.A(A.a([m,B.aZ,B.bBl,B.aJ,B.bF3,B.mF,n,B.bv,A.c2(B.CO,A.a([k,A.tm(A.b7(!1,j,!0,A.k(p,A.r(A.a([B.an_,B.b_,A.d("v1.0.63 (b64)",p,p,p,p,B.by4,p,p,p),B.d4,B.anp],r),B.q,B.h,B.S,0,p),B.p,p,p,new A.m(B.bj,p,l,s,p,p,B.r),p,p,p,B.hu,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aX5(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bN,B.a7,8,8)],r),B.q,p,B.h,B.S,0,B.v),p),p,B.U,B.adI,p,p,B.aa),p,p),p,p,p,p)},
 alB(a){var s,r,q,p,o,n,m,l=this,k=null,j=t.p,i=A.a([B.bGa,B.cG],j)
 if(l.e)i.push(B.bgM)
 else{s=l.f

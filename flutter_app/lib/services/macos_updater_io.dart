@@ -141,3 +141,134 @@ rm -rf ${sq(tmpDir.path)}
   }
 }
 
+/// Downloads [zipUrl] (TransportERP-Windows-Release.zip), extracts it via PowerShell,
+/// swaps all files in the running app directory via robocopy after exit, and relaunches.
+/// Returns `null` on success (process exits to relaunch), or an error string.
+Future<String?> runWindowsInAppUpdate({
+  required String zipUrl,
+  required int currentBuildNumber,
+  required int expectedBuildNumber,
+  required void Function(double progress, String status) onProgress,
+}) async {
+  if (!Platform.isWindows) {
+    return 'Not running on Windows.';
+  }
+
+  final exePath = Platform.resolvedExecutable;
+  final appDir = File(exePath).parent.path;
+  final tempRoot = Platform.environment['TEMP'] ?? Directory.systemTemp.path;
+  final tmpDir = Directory('$tempRoot\\transport_erp_update_${DateTime.now().millisecondsSinceEpoch}');
+  final zipFile = File('${tmpDir.path}\\update.zip');
+  final stageDir = Directory('${tmpDir.path}\\stage');
+
+  try {
+    await tmpDir.create(recursive: true);
+    await stageDir.create(recursive: true);
+
+    onProgress(0.05, 'Connecting to GitHub Releases...');
+    final cacheBustUri = Uri.parse(zipUrl).replace(queryParameters: {
+      ...Uri.parse(zipUrl).queryParameters,
+      'b': '$expectedBuildNumber',
+      't': '${DateTime.now().millisecondsSinceEpoch}',
+    });
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', cacheBustUri);
+      request.headers['Cache-Control'] = 'no-cache';
+      final streamed = await client.send(request).timeout(const Duration(seconds: 30));
+      if (streamed.statusCode != 200) {
+        return 'Download failed (HTTP ${streamed.statusCode}). Please retry in a minute.';
+      }
+
+      final totalBytes = streamed.contentLength ?? 0;
+      int received = 0;
+      final sink = zipFile.openWrite();
+      await for (final chunk in streamed.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (totalBytes > 0) {
+          final pct = (received / totalBytes).clamp(0.0, 1.0);
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          final mbTotal = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(0.05 + pct * 0.75, 'Downloading $mbDone / $mbTotal MB...');
+        } else {
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(0.45, 'Downloading $mbDone MB...');
+        }
+      }
+      await sink.flush();
+      await sink.close();
+    } finally {
+      client.close();
+    }
+
+    onProgress(0.85, 'Extracting update...');
+    String psQuote(String s) => "'${s.replaceAll("'", "''")}'";
+    final unzipRes = await Process.run(
+      'powershell',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Expand-Archive -Path ${psQuote(zipFile.path)} -DestinationPath ${psQuote(stageDir.path)} -Force',
+      ],
+    );
+    if (unzipRes.exitCode != 0) {
+      return 'Failed to extract update archive: ${unzipRes.stderr}';
+    }
+
+    // Verify extracted .exe exists
+    final exeName = exePath.split('\\').last;
+    final extractedExe = File('${stageDir.path}\\$exeName');
+    if (!await extractedExe.exists()) {
+      return 'Update archive did not contain $exeName.';
+    }
+
+    // Verify extracted .exe build number when available in FileVersionInfo
+    onProgress(0.91, 'Verifying downloaded build...');
+    final verRes = await Process.run(
+      'powershell',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '(Get-Item ${psQuote(extractedExe.path)}).VersionInfo.FilePrivatePart',
+      ],
+    );
+    if (verRes.exitCode == 0) {
+      final downloadedBuild = int.tryParse(verRes.stdout.toString().trim());
+      if (downloadedBuild != null && downloadedBuild > 0 && downloadedBuild <= currentBuildNumber) {
+        try {
+          if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+        } catch (_) {}
+        return 'New build (b$expectedBuildNumber) is still finishing on GitHub (downloaded b$downloadedBuild). Please retry in 2 minutes.';
+      }
+    }
+
+    onProgress(0.96, 'Installing & relaunching...');
+
+    final scriptFile = File('${tmpDir.path}\\apply_update.bat');
+    final script = '''@echo off
+timeout /t 2 /nobreak >nul
+robocopy "${stageDir.path}" "$appDir" /E /IS /IT /R:5 /W:1 >nul
+start "" "$exePath"
+rmdir /s /q "${tmpDir.path}"
+''';
+    await scriptFile.writeAsString(script);
+
+    await Process.start(
+      'cmd.exe',
+      ['/c', scriptFile.path],
+      mode: ProcessStartMode.detached,
+      runInShell: false,
+    );
+
+    exit(0);
+  } catch (e) {
+    try {
+      if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+    } catch (_) {}
+    return 'Update failed: $e';
+  }
+}
+

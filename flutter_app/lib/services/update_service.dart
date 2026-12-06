@@ -10,8 +10,8 @@ import 'macos_updater_stub.dart' if (dart.library.io) 'macos_updater_io.dart';
 
 class UpdateService {
   // Compiled into the app bundle so open Web tabs know their exact running build.
-  static const String appVersion = '1.0.62';
-  static const int appBuildNumber = 63;
+  static const String appVersion = '1.0.63';
+  static const int appBuildNumber = 64;
   static String get buildLabel => 'v$appVersion (b$appBuildNumber)';
 
   /// Checks for application updates on Web, Android, and Windows clients.
@@ -125,6 +125,8 @@ class UpdateService {
     required bool forceUpdate,
   }) {
     final isMacNative = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS && zipUrl.isNotEmpty;
+    final isWinNative = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows && downloadUrl.isNotEmpty;
+    final isDesktopSelfUpdate = isMacNative || isWinNative;
     bool isUpdating = false;
     double progress = 0.0;
     String statusText = '';
@@ -264,7 +266,7 @@ class UpdateService {
               ),
               icon: kIsWeb
                   ? const Icon(Icons.refresh_rounded, size: 18)
-                  : isMacNative
+                  : isDesktopSelfUpdate
                       ? const Icon(Icons.system_update_alt_rounded, size: 18)
                       : const Icon(Icons.download_rounded, size: 18),
               label: Text(
@@ -272,7 +274,7 @@ class UpdateService {
                     ? 'Reload Now'
                     : isUpdating
                         ? 'Updating...'
-                        : isMacNative
+                        : isDesktopSelfUpdate
                             ? 'Update & Relaunch'
                             : 'Download & Update',
                 style: const TextStyle(fontWeight: FontWeight.w600),
@@ -284,26 +286,34 @@ class UpdateService {
                         reloadWebApp();
                         return;
                       }
-                      if (isMacNative) {
+                      if (isDesktopSelfUpdate) {
                         setDialogState(() {
                           isUpdating = true;
                           errorMsg = null;
                           progress = 0.02;
                           statusText = 'Starting update...';
                         });
-                        final err = await runMacOsInAppUpdate(
-                          zipUrl: zipUrl,
-                          currentBuildNumber: currentBuildNumber,
-                          expectedBuildNumber: latestBuildNumber,
-                          onProgress: (p, msg) {
-                            if (ctx.mounted) {
-                              setDialogState(() {
-                                progress = p;
-                                statusText = msg;
-                              });
-                            }
-                          },
-                        );
+                        void onProgressCb(double p, String msg) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              progress = p;
+                              statusText = msg;
+                            });
+                          }
+                        }
+                        final err = isMacNative
+                            ? await runMacOsInAppUpdate(
+                                zipUrl: zipUrl,
+                                currentBuildNumber: currentBuildNumber,
+                                expectedBuildNumber: latestBuildNumber,
+                                onProgress: onProgressCb,
+                              )
+                            : await runWindowsInAppUpdate(
+                                zipUrl: downloadUrl,
+                                currentBuildNumber: currentBuildNumber,
+                                expectedBuildNumber: latestBuildNumber,
+                                onProgress: onProgressCb,
+                              );
                         if (err != null && ctx.mounted) {
                           setDialogState(() {
                             isUpdating = false;

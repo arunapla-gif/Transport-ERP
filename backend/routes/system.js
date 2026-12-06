@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.62",
-      buildNumber: 63,
+      version: "1.0.63",
+      buildNumber: 64,
       forceUpdate: false,
-      releaseNotes: "• Warehouse Inward: Smart Brand-Root + Same-PAN grouping places sister-factory Expected EWB cards side-by-side with matching group color badges"
+      releaseNotes: "• Added 1-click in-app 'Update & Relaunch' self-updater for Windows Desktop (matching macOS)"
     },
     android: {
       version: "1.0.8",
