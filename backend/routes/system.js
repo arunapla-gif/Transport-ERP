@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.70",
-      buildNumber: 71,
+      version: "1.0.71",
+      buildNumber: 72,
       forceUpdate: false,
-      releaseNotes: "• GC Register Power Upgrade: Compact 2-line toolbar, Total Packages KPI, AP/BELL & Date filters, normalized Payment filters, Status/GDM column, clickable sorting, 1-click Print & Edit row icons, Bulk Print Selected & Export CSV"
+      releaseNotes: "• GDM Entry Visual & Workflow Upgrade: Equal-height top cards, collapsible CEWB, compact single-row GC entry bar, 1-click Pick Pending GCs from Godown modal, and polished manifest table with To City, Godown & zebra rows"
     },
     android: {
       version: "1.0.8",
