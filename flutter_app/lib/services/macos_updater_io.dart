@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 /// Returns `null` on success (process exits to relaunch), or an error string.
 Future<String?> runMacOsInAppUpdate({
   required String zipUrl,
+  required int currentBuildNumber,
+  required int expectedBuildNumber,
   required void Function(double progress, String status) onProgress,
 }) async {
   if (!Platform.isMacOS) {
@@ -34,9 +36,15 @@ Future<String?> runMacOsInAppUpdate({
     await stageDir.create(recursive: true);
 
     onProgress(0.05, 'Connecting to GitHub Releases...');
+    final cacheBustUri = Uri.parse(zipUrl).replace(queryParameters: {
+      ...Uri.parse(zipUrl).queryParameters,
+      'b': '$expectedBuildNumber',
+      't': '${DateTime.now().millisecondsSinceEpoch}',
+    });
     final client = http.Client();
     try {
-      final request = http.Request('GET', Uri.parse(zipUrl));
+      final request = http.Request('GET', cacheBustUri);
+      request.headers['Cache-Control'] = 'no-cache';
       final streamed = await client.send(request).timeout(const Duration(seconds: 30));
       if (streamed.statusCode != 200) {
         return 'Download failed (HTTP ${streamed.statusCode}). Please retry in a minute.';
@@ -83,6 +91,23 @@ Future<String?> runMacOsInAppUpdate({
     }
     if (extractedApp == null) {
       return 'Update archive did not contain a valid .app bundle.';
+    }
+
+    // Verify downloaded build number from Info.plist before replacing current app
+    onProgress(0.90, 'Verifying downloaded build...');
+    final plistPath = '${extractedApp.path}/Contents/Info.plist';
+    final plistRes = await Process.run(
+      '/usr/libexec/PlistBuddy',
+      ['-c', 'Print :CFBundleVersion', plistPath],
+    );
+    if (plistRes.exitCode == 0) {
+      final downloadedBuild = int.tryParse(plistRes.stdout.toString().trim());
+      if (downloadedBuild != null && downloadedBuild <= currentBuildNumber) {
+        try {
+          if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+        } catch (_) {}
+        return 'New build (b$expectedBuildNumber) is still finishing on GitHub (downloaded b$downloadedBuild). Please retry in 2 minutes.';
+      }
     }
 
     onProgress(0.95, 'Installing & relaunching...');

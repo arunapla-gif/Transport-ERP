@@ -35857,11 +35857,11 @@ if(m.b!==200){if(a8&&a7.e!=null)A.aAi(a7,"Could not check for updates right now.
 s=1
 break}a=m
 l=B.a1.aH(0,A.aV(A.aU(a.e)).aq(0,a.w),null)
-k=57
-j="1.0.56"
+k=58
+j="1.0.57"
 i=null
 i=t.nA.a(J.q(l,"web"))
-if(i==null){if(a8&&a7.e!=null)A.aAi(a7,"You are on the latest version (v1.0.56 (b57)).",!1)
+if(i==null){if(a8&&a7.e!=null)A.aAi(a7,"You are on the latest version (v1.0.57 (b58)).",!1)
 s=1
 break}a0=A.ei(J.q(i,"buildNumber"))
 h=a0==null?1:a0
@@ -35875,7 +35875,7 @@ a=A.m4(J.q(i,"forceUpdate"))
 d=a===!0
 a4=A.bx(J.q(i,"releaseNotes"))
 c=a4==null?"New features, bug fixes, and performance improvements.":a4
-if(h>k&&a7.e!=null)A.bCy(a7,j,f,d,h,g,c,e)
+if(h>k&&a7.e!=null)A.bCy(a7,k,j,f,d,h,g,c,e)
 else if(a8&&a7.e!=null)A.aAi(a7,"You are on the latest version (v"+A.i(j)+" \u2022 b"+A.i(k)+").",!1)
 p=2
 s=6
@@ -35897,8 +35897,8 @@ p.pR()
 s=A.d(b,q,q,q,q,B.dY,q,q,q)
 r=c?B.bb:B.a6
 p.am(A.bj(q,q,q,r,B.cd,B.G,q,s,q,B.jh,q,q,q,q,q,q,q,new A.ab(A.c(10),B.D),q,420))},
-bCy(a,b,c,d,e,f,g,h){var s=null
-A.d6(s,s,!d,s,new A.aAm(d,!1,b,f,e,g,0,"",s,c),a,s,!0,t.z)},
+bCy(a,b,c,d,e,f,g,h,i){var s=null
+A.d6(s,s,!e,s,new A.aAm(e,!1,c,g,f,h,0,"",s,d),a,s,!0,t.z)},
 aAm:function aAm(a,b,c,d,e,f,g,h,i,j){var _=this
 _.a=a
 _.b=b
@@ -121855,7 +121855,7 @@ k=A.bb(!1,l,!0,A.k(p,A.r(A.a([B.aks,B.b1,A.d("SERVER: "+A.cs(s,"/api",""),p,p,p,
 j=A.c(10)
 s=A.c(10)
 l=A.E(B.dp,1)
-return A.fn(p,B.a5,A.bD(A.c2(new A.bp(B.a3t,A.A(A.a([m,B.aZ,B.bAT,B.aI,B.bEA,B.mA,n,B.bv,A.cd(B.CJ,A.a([k,A.tl(A.bb(!1,j,!0,A.k(p,A.r(A.a([B.amI,B.b1,A.d("v1.0.56 (b57)",p,p,p,p,B.bxD,p,p,p),B.dW,B.an5],r),B.q,B.f,B.T,0,p),B.p,p,p,new A.n(B.bp,p,l,s,p,p,B.t),p,p,p,B.hu,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aWY(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bO,B.ac,8,8)],r),B.q,p,B.f,B.T,0,B.v),p),p,B.S,B.adx,p,p,B.a9),p,p),p,p,p,p)},
+return A.fn(p,B.a5,A.bD(A.c2(new A.bp(B.a3t,A.A(A.a([m,B.aZ,B.bAT,B.aI,B.bEA,B.mA,n,B.bv,A.cd(B.CJ,A.a([k,A.tl(A.bb(!1,j,!0,A.k(p,A.r(A.a([B.amI,B.b1,A.d("v1.0.57 (b58)",p,p,p,p,B.bxD,p,p,p),B.dW,B.an5],r),B.q,B.f,B.T,0,p),B.p,p,p,new A.n(B.bp,p,l,s,p,p,B.t),p,p,p,B.hu,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aWY(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bO,B.ac,8,8)],r),B.q,p,B.f,B.T,0,B.v),p),p,B.S,B.adx,p,p,B.a9),p,p),p,p,p,p)},
 alx(a){var s,r,q,p,o,n,m,l=this,k=null,j=t.p,i=A.a([B.bFH,B.cC],j)
 if(l.e)i.push(B.bgr)
 else{s=l.f

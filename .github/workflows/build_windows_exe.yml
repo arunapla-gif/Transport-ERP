@@ -38,7 +38,7 @@ jobs:
           name: TransportERP-Windows-Release
           path: flutter_app/build/windows/x64/runner/Release/
 
-      - name: Package & Publish Windows ZIP to GitHub Releases (latest)
+      - name: Package & Publish Windows ZIP & Version Manifest to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
@@ -48,5 +48,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG and Windows Release builds"
           }
+          # 1. Upload binary FIRST so it is live before the manifest announces the new build
           gh release upload latest build/TransportERP-Windows-Release.zip --clobber
+          # 2. Extract exact version & buildNumber from pubspec.yaml and publish manifest LAST
+          $verLine = (Get-Content pubspec.yaml | Where-Object { $_ -match '^version:\s*([^+]+)\+(\d+)' } | Select-Object -First 1)
+          if ($verLine -match '^version:\s*([^+]+)\+(\d+)') {
+            $manifest = @{
+              version     = $Matches[1].Trim()
+              buildNumber = [int]$Matches[2]
+              builtAt     = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            } | ConvertTo-Json -Compress
+            Set-Content -Path build/windows-version.json -Value $manifest -Encoding utf8NoBOM
+            Get-Content build/windows-version.json
+            gh release upload latest build/windows-version.json --clobber
+          }
 

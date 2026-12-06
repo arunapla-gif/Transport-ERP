@@ -46,12 +46,21 @@ jobs:
           name: TransportERP-macOS-DMG
           path: flutter_app/build/TransportERP-macOS.dmg
 
-      - name: Publish macOS DMG & ZIP to GitHub Releases (latest)
+      - name: Publish macOS DMG, ZIP & Version Manifest to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG, Auto-Update ZIP, and Windows Release builds"
           fi
+          # 1. Upload binaries FIRST so they are live before the manifest announces the new build
           gh release upload latest build/TransportERP-macOS.dmg build/TransportERP-macOS.zip --clobber
+          # 2. Extract exact version & buildNumber from pubspec.yaml and publish manifest LAST
+          PUB_VER=$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}')
+          APP_VER="${PUB_VER%%+*}"
+          BUILD_NUM="${PUB_VER##*+}"
+          BUILT_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          printf '{"version":"%s","buildNumber":%s,"builtAt":"%s"}\n' "$APP_VER" "$BUILD_NUM" "$BUILT_AT" > build/macos-version.json
+          cat build/macos-version.json
+          gh release upload latest build/macos-version.json --clobber
 

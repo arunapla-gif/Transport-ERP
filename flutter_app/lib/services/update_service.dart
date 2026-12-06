@@ -10,8 +10,8 @@ import 'macos_updater_stub.dart' if (dart.library.io) 'macos_updater_io.dart';
 
 class UpdateService {
   // Compiled into the app bundle so open Web tabs know their exact running build.
-  static const String appVersion = '1.0.56';
-  static const int appBuildNumber = 57;
+  static const String appVersion = '1.0.57';
+  static const int appBuildNumber = 58;
   static String get buildLabel => 'v$appVersion (b$appBuildNumber)';
 
   /// Checks for application updates on Web, Android, and Windows clients.
@@ -71,6 +71,7 @@ class UpdateService {
         _showUpdateDialog(
           context,
           currentVersion: currentVersion,
+          currentBuildNumber: currentBuildNumber,
           latestVersion: latestVersion,
           latestBuildNumber: latestBuildNumber,
           releaseNotes: releaseNotes,
@@ -115,6 +116,7 @@ class UpdateService {
   static void _showUpdateDialog(
     BuildContext context, {
     required String currentVersion,
+    required int currentBuildNumber,
     required String latestVersion,
     required int latestBuildNumber,
     required String releaseNotes,
@@ -291,6 +293,8 @@ class UpdateService {
                         });
                         final err = await runMacOsInAppUpdate(
                           zipUrl: zipUrl,
+                          currentBuildNumber: currentBuildNumber,
+                          expectedBuildNumber: latestBuildNumber,
                           onProgress: (p, msg) {
                             if (ctx.mounted) {
                               setDialogState(() {

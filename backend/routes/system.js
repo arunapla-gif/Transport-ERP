@@ -6,14 +6,66 @@ const prisma = require('../db');
 // ==============================
 // APP VERSION & AUTO-UPDATER
 // ==============================
-router.get(['/app-version', '/system/app-version'], (req, res) => {
+const GH_LATEST_BASE = 'https://github.com/arunapla-gif/Transport-ERP/releases/download/latest';
+const DESKTOP_MANIFEST_TTL_MS = 60 * 1000; // 60s cache to stay fast & fresh
+const _desktopManifestCache = {
+  macos: { data: null, fetchedAt: 0 },
+  windows: { data: null, fetchedAt: 0 },
+};
+
+// Conservative fallback if GitHub manifest hasn't been uploaded yet (never advertises an unbuilt version)
+const DESKTOP_FALLBACK = {
+  macos: { version: '1.0.56', buildNumber: 57, builtAt: null },
+  windows: { version: '1.0.56', buildNumber: 57, builtAt: null },
+};
+
+async function getPublishedDesktopManifest(platform) {
+  const entry = _desktopManifestCache[platform];
+  const now = Date.now();
+  if (entry.data && (now - entry.fetchedAt) < DESKTOP_MANIFEST_TTL_MS) {
+    return entry.data;
+  }
+  const fileName = platform === 'macos' ? 'macos-version.json' : 'windows-version.json';
+  const url = `${GH_LATEST_BASE}/${fileName}?t=${Math.floor(now / 30000)}`;
+  try {
+    const resp = await fetch(url, {
+      redirect: 'follow',
+      headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'TransportERP-Backend' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      if (json && typeof json.version === 'string' && Number.isInteger(json.buildNumber)) {
+        const parsed = {
+          version: json.version,
+          buildNumber: json.buildNumber,
+          builtAt: json.builtAt || null,
+        };
+        entry.data = parsed;
+        entry.fetchedAt = now;
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn(`[app-version] Could not fetch ${fileName} from GitHub:`, err.message);
+  }
+  // If we have a previously fetched live manifest, keep using it rather than jumping ahead
+  return entry.data || DESKTOP_FALLBACK[platform];
+}
+
+router.get(['/app-version', '/system/app-version'], async (req, res) => {
+  const [macManifest, winManifest] = await Promise.all([
+    getPublishedDesktopManifest('macos'),
+    getPublishedDesktopManifest('windows'),
+  ]);
+
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.56",
-      buildNumber: 57,
+      version: "1.0.57",
+      buildNumber: 58,
       forceUpdate: false,
-      releaseNotes: "• Manual data-entry upgrades: Inline Quick-Add Consignor/Consignee in GC Entry, Ctrl+S/Cmd+S keyboard save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focus on Name/Vehicle/License fields in Masters"
+      releaseNotes: "• Zero-race desktop auto-updates: macOS & Windows now only prompt after GitHub finishes publishing the new build, plus pre-install version verification"
     },
     android: {
       version: "1.0.8",
@@ -23,19 +75,21 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• Unified Dashboard desktop header into a single compact 58px bar"
     },
     windows: {
-      version: "1.0.56",
-      buildNumber: 57,
-      downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-Windows-Release.zip",
+      version: winManifest.version,
+      buildNumber: winManifest.buildNumber,
+      builtAt: winManifest.builtAt,
+      downloadUrl: `${GH_LATEST_BASE}/TransportERP-Windows-Release.zip`,
       forceUpdate: false,
-      releaseNotes: "• Manual data-entry upgrades (v1.0.56 b57): Inline Quick-Add Consignor/Consignee in GC Entry, Ctrl+S save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focused Master inputs"
+      releaseNotes: `• Verified Windows Desktop build (v${winManifest.version} b${winManifest.buildNumber}) — ready to download`
     },
     macos: {
-      version: "1.0.56",
-      buildNumber: 57,
-      downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.dmg",
-      zipUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.zip",
+      version: macManifest.version,
+      buildNumber: macManifest.buildNumber,
+      builtAt: macManifest.builtAt,
+      downloadUrl: `${GH_LATEST_BASE}/TransportERP-macOS.dmg`,
+      zipUrl: `${GH_LATEST_BASE}/TransportERP-macOS.zip`,
       forceUpdate: false,
-      releaseNotes: "• Manual data-entry upgrades (v1.0.56 b57): Inline Quick-Add Consignor/Consignee in GC Entry, Cmd+S save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focused Master inputs"
+      releaseNotes: `• Verified macOS Desktop build (v${macManifest.version} b${macManifest.buildNumber}) — 1-click Update & Relaunch ready`
     }
   });
 });
