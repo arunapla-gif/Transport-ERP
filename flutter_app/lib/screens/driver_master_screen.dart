@@ -306,6 +306,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
     String? placeholder,
     bool boldEmerald = false,
     bool uppercase = false,
+    bool autofocus = false,
     TextInputType? keyboardType,
   }) {
     return Column(
@@ -331,6 +332,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
         const SizedBox(height: 6),
         TextField(
           controller: controller,
+          autofocus: autofocus,
           keyboardType: keyboardType,
           textCapitalization: uppercase ? TextCapitalization.characters : TextCapitalization.none,
           onChanged: (val) {
@@ -519,6 +521,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
                             controller: _licenseController,
                             boldEmerald: true,
                             uppercase: true,
+                            autofocus: _id == null,
                           ),
                         ),
                         const SizedBox(width: 20),
@@ -536,6 +539,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
                       controller: _licenseController,
                       boldEmerald: true,
                       uppercase: true,
+                      autofocus: _id == null,
                     ),
                     const SizedBox(height: 12),
                     _denseField(label: 'Driver Name *', controller: _nameController),

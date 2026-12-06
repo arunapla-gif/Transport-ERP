@@ -1396,13 +1396,234 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     );
   }
 
+  Future<void> _openQuickAddPartyDialog({required bool isConsignor}) async {
+    final nameCtrl = TextEditingController();
+    final gstinCtrl = TextEditingController();
+    final cityCtrl = TextEditingController();
+    final addrCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    bool isSaving = false;
+    bool isVerifying = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              Icon(
+                isConsignor ? Icons.factory_outlined : Icons.storefront_outlined,
+                color: const Color(0xFF2563EB),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isConsignor ? 'Quick Add Consignor' : 'Quick Add Consignee',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: isConsignor ? 'Consignor Name *' : 'Consignee Name *',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: gstinCtrl,
+                          textCapitalization: TextCapitalization.characters,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'GSTIN (Optional)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: isVerifying
+                            ? null
+                            : () async {
+                                final g = gstinCtrl.text.trim().toUpperCase();
+                                if (g.length != 15) return;
+                                setDialogState(() => isVerifying = true);
+                                try {
+                                  final res = await ApiService.verifyGST(g);
+                                  final info = res['taxpayerInfo'] ?? res;
+                                  final trade = (info['tradeNam'] ?? info['tradeName'] ?? info['lgnm'] ?? '').toString().trim();
+                                  final pradr = info['pradr']?['addr'] ?? {};
+                                  final loc = (pradr['loc'] ?? pradr['dst'] ?? info['city'] ?? '').toString().trim();
+                                  final addr = [pradr['bno'], pradr['bnm'], pradr['st'], pradr['loc']]
+                                      .where((e) => e != null && e.toString().trim().isNotEmpty)
+                                      .join(', ');
+                                  if (trade.isNotEmpty) nameCtrl.text = trade;
+                                  if (loc.isNotEmpty) cityCtrl.text = loc;
+                                  if (addr.isNotEmpty) addrCtrl.text = addr;
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('GST lookup note: $e'), backgroundColor: Colors.orange.shade800),
+                                    );
+                                  }
+                                } finally {
+                                  if (ctx.mounted) setDialogState(() => isVerifying = false);
+                                }
+                              },
+                        child: isVerifying
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Verify'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cityCtrl,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'City',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: addrCtrl,
+                    maxLines: 2,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      labelText: 'Address (Optional)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+              icon: isSaving
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check_rounded, size: 16),
+              label: Text(isSaving ? 'Saving...' : 'Save & Select'),
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      if (name.isEmpty) return;
+                      setDialogState(() => isSaving = true);
+                      try {
+                        final branch = ApiService.activeBranch == 'ALL' ? 'MAIN' : ApiService.activeBranch;
+                        final payload = {
+                          'name': name,
+                          'gstin': gstinCtrl.text.trim().isEmpty ? null : gstinCtrl.text.trim().toUpperCase(),
+                          'city': cityCtrl.text.trim().isEmpty ? null : cityCtrl.text.trim(),
+                          'address': addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
+                          'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                          'branch': branch,
+                          'isActive': true,
+                        };
+                        if (isConsignor) {
+                          final created = await ApiService.saveConsignor(payload);
+                          if (!mounted) return;
+                          setState(() {
+                            _consignors.insert(0, created);
+                            _selectedConsignor = created;
+                            _senderPhoneController.text = created.phone ?? '';
+                            _partyAutocompleteEpoch++;
+                          });
+                        } else {
+                          final created = await ApiService.saveConsignee(payload);
+                          if (!mounted) return;
+                          setState(() {
+                            _consignees.insert(0, created);
+                            _selectedConsignee = created;
+                            _receiverPhoneController.text = created.phone ?? '';
+                            _partyAutocompleteEpoch++;
+                          });
+                        }
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Added & selected "$name"'),
+                              backgroundColor: const Color(0xFF059669),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() => isSaving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: Colors.red.shade700),
+                          );
+                        }
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoadingMasters) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+          if (!_isSubmitting) _saveGC();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () {
+          if (!_isSubmitting) _saveGC();
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       key: _scaffoldKey,
       backgroundColor: kSlate50,
       endDrawer: _buildHistoryDrawer(),
@@ -1959,46 +2180,51 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         ),
                                       ),
                                     ),
-                                    KeyedSubtree(
-                                      key: ValueKey('cnor_auto_$_partyAutocompleteEpoch'),
-                                      child: Autocomplete<Consignor>(
-                                      displayStringForOption: (c) => c.name,
-                                      initialValue: _selectedConsignor != null ? TextEditingValue(text: _selectedConsignor!.name) : TextEditingValue.empty,
-                                      optionsBuilder: (TextEditingValue textEditingValue) {
-                                        final q = textEditingValue.text.trim().toLowerCase();
-                                        if (q.isEmpty) {
-                                          return const Iterable<Consignor>.empty();
-                                        }
-                                        return _consignors.where((c) =>
-                                            c.name.toLowerCase().contains(q) ||
-                                            (c.gstin?.toLowerCase().contains(q) ?? false));
-                                      },
-                                      onSelected: (Consignor selection) {
-                                        setState(() {
-                                          _selectedConsignor = selection;
-                                          _senderPhoneController.text = selection.phone ?? '';
-                                        });
-                                      },
-                                      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-                                        return TextFormField(
-                                          controller: controller,
-                                          focusNode: focusNode,
-                                          textInputAction: TextInputAction.next,
-                                          onFieldSubmitted: (_) => onFieldSubmitted(),
-                                          decoration: const InputDecoration(
-                                            labelText: 'Search Consignor *',
-                                            border: OutlineInputBorder(),
-                                            prefixIcon: Icon(Icons.search, size: 18),
-                                            hintText: 'Type name or GSTIN (↑↓ + Enter)...',
-                                          ),
-                                          onChanged: (val) {
-                                            if (_selectedConsignor != null && val != _selectedConsignor!.name) {
-                                              setState(() => _selectedConsignor = null);
-                                            }
-                                          },
-                                        );
-                                      },
-                                      optionsViewBuilder: (context, onSelected, options) {
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: KeyedSubtree(
+                                            key: ValueKey('cnor_auto_$_partyAutocompleteEpoch'),
+                                            child: Autocomplete<Consignor>(
+                                            displayStringForOption: (c) => c.name,
+                                            initialValue: _selectedConsignor != null ? TextEditingValue(text: _selectedConsignor!.name) : TextEditingValue.empty,
+                                            optionsBuilder: (TextEditingValue textEditingValue) {
+                                              final q = textEditingValue.text.trim().toLowerCase();
+                                              if (q.isEmpty) {
+                                                return const Iterable<Consignor>.empty();
+                                              }
+                                              return _consignors.where((c) =>
+                                                  c.name.toLowerCase().contains(q) ||
+                                                  (c.gstin?.toLowerCase().contains(q) ?? false));
+                                            },
+                                            onSelected: (Consignor selection) {
+                                              setState(() {
+                                                _selectedConsignor = selection;
+                                                _senderPhoneController.text = selection.phone ?? '';
+                                              });
+                                            },
+                                            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                                              return TextFormField(
+                                                controller: controller,
+                                                focusNode: focusNode,
+                                                autofocus: _selectedConsignor == null,
+                                                textInputAction: TextInputAction.next,
+                                                onFieldSubmitted: (_) => onFieldSubmitted(),
+                                                decoration: const InputDecoration(
+                                                  labelText: 'Search Consignor *',
+                                                  border: OutlineInputBorder(),
+                                                  prefixIcon: Icon(Icons.search, size: 18),
+                                                  hintText: 'Type name or GSTIN (↑↓ + Enter)...',
+                                                ),
+                                                onChanged: (val) {
+                                                  if (_selectedConsignor != null && val != _selectedConsignor!.name) {
+                                                    setState(() => _selectedConsignor = null);
+                                                  }
+                                                },
+                                              );
+                                            },
+                                            optionsViewBuilder: (context, onSelected, options) {
                                         final highlightedIndex = AutocompleteHighlightedOption.of(context);
                                         return Align(
                                           alignment: Alignment.topLeft,
@@ -2057,6 +2283,28 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         );
                                       },
                                       ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Tooltip(
+                                          message: 'Quick Add Consignor',
+                                          child: SizedBox(
+                                            height: 50,
+                                            child: OutlinedButton(
+                                              onPressed: () => _openQuickAddPartyDialog(isConsignor: true),
+                                              style: OutlinedButton.styleFrom(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                minimumSize: const Size(44, 50),
+                                                foregroundColor: kIndigo700,
+                                                backgroundColor: kIndigo50,
+                                                side: const BorderSide(color: Color(0xFFC7D2FE)),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
+                                              child: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     if (_showSenderPhone) ...[
                                       const SizedBox(height: 10),
@@ -2165,46 +2413,50 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         ),
                                       ),
                                     ),
-                                    KeyedSubtree(
-                                      key: ValueKey('cnee_auto_$_partyAutocompleteEpoch'),
-                                      child: Autocomplete<Consignee>(
-                                      displayStringForOption: (c) => c.name,
-                                      initialValue: _selectedConsignee != null ? TextEditingValue(text: _selectedConsignee!.name) : TextEditingValue.empty,
-                                      optionsBuilder: (TextEditingValue textEditingValue) {
-                                        final q = textEditingValue.text.trim().toLowerCase();
-                                        if (q.isEmpty) {
-                                          return const Iterable<Consignee>.empty();
-                                        }
-                                        return _consignees.where((c) =>
-                                            c.name.toLowerCase().contains(q) ||
-                                            (c.gstin?.toLowerCase().contains(q) ?? false));
-                                      },
-                                      onSelected: (Consignee selection) {
-                                        setState(() {
-                                          _selectedConsignee = selection;
-                                          _receiverPhoneController.text = selection.phone ?? '';
-                                        });
-                                      },
-                                      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-                                        return TextFormField(
-                                          controller: controller,
-                                          focusNode: focusNode,
-                                          textInputAction: TextInputAction.next,
-                                          onFieldSubmitted: (_) => onFieldSubmitted(),
-                                          decoration: const InputDecoration(
-                                            labelText: 'Search Consignee *',
-                                            border: OutlineInputBorder(),
-                                            prefixIcon: Icon(Icons.search, size: 18),
-                                            hintText: 'Type name or GSTIN (↑↓ + Enter)...',
-                                          ),
-                                          onChanged: (val) {
-                                            if (_selectedConsignee != null && val != _selectedConsignee!.name) {
-                                              setState(() => _selectedConsignee = null);
-                                            }
-                                          },
-                                        );
-                                      },
-                                      optionsViewBuilder: (context, onSelected, options) {
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: KeyedSubtree(
+                                            key: ValueKey('cnee_auto_$_partyAutocompleteEpoch'),
+                                            child: Autocomplete<Consignee>(
+                                            displayStringForOption: (c) => c.name,
+                                            initialValue: _selectedConsignee != null ? TextEditingValue(text: _selectedConsignee!.name) : TextEditingValue.empty,
+                                            optionsBuilder: (TextEditingValue textEditingValue) {
+                                              final q = textEditingValue.text.trim().toLowerCase();
+                                              if (q.isEmpty) {
+                                                return const Iterable<Consignee>.empty();
+                                              }
+                                              return _consignees.where((c) =>
+                                                  c.name.toLowerCase().contains(q) ||
+                                                  (c.gstin?.toLowerCase().contains(q) ?? false));
+                                            },
+                                            onSelected: (Consignee selection) {
+                                              setState(() {
+                                                _selectedConsignee = selection;
+                                                _receiverPhoneController.text = selection.phone ?? '';
+                                              });
+                                            },
+                                            fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                                              return TextFormField(
+                                                controller: controller,
+                                                focusNode: focusNode,
+                                                textInputAction: TextInputAction.next,
+                                                onFieldSubmitted: (_) => onFieldSubmitted(),
+                                                decoration: const InputDecoration(
+                                                  labelText: 'Search Consignee *',
+                                                  border: OutlineInputBorder(),
+                                                  prefixIcon: Icon(Icons.search, size: 18),
+                                                  hintText: 'Type name or GSTIN (↑↓ + Enter)...',
+                                                ),
+                                                onChanged: (val) {
+                                                  if (_selectedConsignee != null && val != _selectedConsignee!.name) {
+                                                    setState(() => _selectedConsignee = null);
+                                                  }
+                                                },
+                                              );
+                                            },
+                                            optionsViewBuilder: (context, onSelected, options) {
                                         final highlightedIndex = AutocompleteHighlightedOption.of(context);
                                         return Align(
                                           alignment: Alignment.topLeft,
@@ -2263,6 +2515,28 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         );
                                       },
                                       ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Tooltip(
+                                          message: 'Quick Add Consignee',
+                                          child: SizedBox(
+                                            height: 50,
+                                            child: OutlinedButton(
+                                              onPressed: () => _openQuickAddPartyDialog(isConsignor: false),
+                                              style: OutlinedButton.styleFrom(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                minimumSize: const Size(44, 50),
+                                                foregroundColor: const Color(0xFF047857),
+                                                backgroundColor: const Color(0xFFECFDF5),
+                                                side: const BorderSide(color: Color(0xFFA7F3D0)),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                              ),
+                                              child: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     if (_showReceiverPhone) ...[
                                       const SizedBox(height: 10),
@@ -2860,6 +3134,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
             ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }

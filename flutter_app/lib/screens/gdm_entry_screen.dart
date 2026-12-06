@@ -1186,6 +1186,348 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     );
   }
 
+  Future<void> _openQuickAddVehicleDialog() async {
+    final vNumCtrl = TextEditingController();
+    final ownerCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    String vehicleType = '6 Wheel (Lorry/Truck)';
+    bool isSaving = false;
+    String? errorMsg;
+
+    final created = await showDialog<Vehicle>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            Future<void> submit() async {
+              final numStr = vNumCtrl.text.trim().toUpperCase();
+              if (numStr.isEmpty) {
+                setDlgState(() => errorMsg = 'Vehicle Number is required.');
+                return;
+              }
+              setDlgState(() {
+                isSaving = true;
+                errorMsg = null;
+              });
+              try {
+                final saved = await ApiService.saveVehicle({
+                  'vehicleNumber': numStr,
+                  'type': vehicleType,
+                  'ladenType': 'Open Body',
+                  'ownerName': ownerCtrl.text.trim(),
+                  'ownerPhone': phoneCtrl.text.trim(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx, saved);
+              } catch (e) {
+                setDlgState(() {
+                  isSaving = false;
+                  errorMsg = e.toString().replaceFirst('Exception: ', '');
+                });
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: _indigo50, borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.local_shipping_outlined, color: _indigo600, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('Quick Add Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _slate900)),
+                ],
+              ),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (errorMsg != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(errorMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600)),
+                      ),
+                    TextField(
+                      controller: vNumCtrl,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.characters,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Vehicle Number *',
+                        hintText: 'e.g. TN 28 AB 1234',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: vehicleType,
+                      decoration: const InputDecoration(
+                        labelText: 'Vehicle Type',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: '4 Wheel (Mini/LCV)', child: Text('4 Wheel (Mini/LCV)')),
+                        DropdownMenuItem(value: '6 Wheel (Lorry/Truck)', child: Text('6 Wheel (Lorry/Truck)')),
+                        DropdownMenuItem(value: '10 Wheel (Taurus)', child: Text('10 Wheel (Taurus)')),
+                        DropdownMenuItem(value: '12 Wheel (Multi-Axle)', child: Text('12 Wheel (Multi-Axle)')),
+                        DropdownMenuItem(value: '14+ Wheel (Trailer/Container)', child: Text('14+ Wheel (Trailer/Container)')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDlgState(() => vehicleType = v);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: ownerCtrl,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Owner / Driver Name',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => isSaving ? null : submit(),
+                            decoration: const InputDecoration(
+                              labelText: 'Phone',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: isSaving ? null : submit,
+                  icon: isSaving
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.check_rounded, size: 17),
+                  label: Text(isSaving ? 'Saving...' : 'Save & Select'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _indigo600,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    vNumCtrl.dispose();
+    ownerCtrl.dispose();
+    phoneCtrl.dispose();
+
+    if (created != null && mounted) {
+      setState(() {
+        _vehicles = [created, ..._vehicles.where((v) => v.id != created.id)];
+        _selectedVehicle = created;
+        _vehicleAutoEpoch++;
+        if ((created.ownerName?.isNotEmpty ?? false) && _driverNameController.text.trim().isEmpty) {
+          _driverNameController.text = created.ownerName!;
+        }
+        if ((created.ownerPhone?.isNotEmpty ?? false) && _driverPhoneController.text.trim().isEmpty) {
+          _driverPhoneController.text = created.ownerPhone!;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Vehicle "${created.vehicleNumber}" added & selected.'),
+          backgroundColor: _emerald600,
+        ),
+      );
+      _gcScanFocusNode.requestFocus();
+    }
+  }
+
+  Future<void> _openQuickAddDriverDialog() async {
+    final nameCtrl = TextEditingController(text: _driverNameController.text.trim());
+    final phoneCtrl = TextEditingController(text: _driverPhoneController.text.trim());
+    final licCtrl = TextEditingController(text: _licenseController.text.trim());
+    bool isSaving = false;
+    String? errorMsg;
+
+    final savedMap = await showDialog<Map<String, String>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            Future<void> submit() async {
+              final name = nameCtrl.text.trim();
+              final lic = licCtrl.text.trim().toUpperCase();
+              final phone = phoneCtrl.text.trim();
+              if (name.isEmpty) {
+                setDlgState(() => errorMsg = 'Driver Name is required.');
+                return;
+              }
+              setDlgState(() {
+                isSaving = true;
+                errorMsg = null;
+              });
+              try {
+                await ApiService.saveDriver({
+                  'name': name,
+                  'licenseNumber': lic.isEmpty ? 'TEMP-${DateTime.now().millisecondsSinceEpoch % 100000}' : lic,
+                  'phone': phone,
+                  'status': 'Active',
+                });
+                if (ctx.mounted) {
+                  Navigator.pop(ctx, {'name': name, 'phone': phone, 'license': lic});
+                }
+              } catch (e) {
+                setDlgState(() {
+                  isSaving = false;
+                  errorMsg = e.toString().replaceFirst('Exception: ', '');
+                });
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: _emerald50, borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.person_add_alt_1_rounded, color: _emerald600, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('Quick Add Driver', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _slate900)),
+                ],
+              ),
+              content: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (errorMsg != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(errorMsg!, style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600)),
+                      ),
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Driver Name *',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Mobile Number',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: licCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => isSaving ? null : submit(),
+                      decoration: const InputDecoration(
+                        labelText: 'Driving License No (Optional)',
+                        hintText: 'e.g. TN28 20150001234',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: isSaving ? null : submit,
+                  icon: isSaving
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.check_rounded, size: 17),
+                  label: Text(isSaving ? 'Saving...' : 'Save & Fill'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _emerald600,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    licCtrl.dispose();
+
+    if (savedMap != null && mounted) {
+      setState(() {
+        _driverNameController.text = savedMap['name'] ?? '';
+        _driverPhoneController.text = savedMap['phone'] ?? '';
+        if ((savedMap['license'] ?? '').isNotEmpty) {
+          _licenseController.text = savedMap['license']!;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Driver "${savedMap['name']}" saved to Master & filled.'),
+          backgroundColor: _emerald600,
+        ),
+      );
+    }
+  }
+
   Widget _buildLorryCard() {
     final hasDl = _dlData != null;
     final hasHeavy = hasDl ? _hasHeavyTransportClass(_dlData!) : true;
@@ -1197,10 +1539,14 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildSectionHeader('Lorry & Driver Details', Icons.local_shipping_outlined, _indigo600),
-          // Searchable Vehicle Autocomplete (↑↓ + Enter)
-          KeyedSubtree(
-            key: ValueKey('veh_auto_$_vehicleAutoEpoch'),
-            child: Autocomplete<Vehicle>(
+          // Searchable Vehicle Autocomplete (↑↓ + Enter) + Inline Quick Add
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: KeyedSubtree(
+                  key: ValueKey('veh_auto_$_vehicleAutoEpoch'),
+                  child: Autocomplete<Vehicle>(
               displayStringForOption: (v) => v.vehicleNumber,
               initialValue: _selectedVehicle != null
                   ? TextEditingValue(text: _selectedVehicle!.vehicleNumber)
@@ -1224,6 +1570,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                 return TextFormField(
                   controller: controller,
                   focusNode: focusNode,
+                  autofocus: _selectedVehicle == null && _activeGdmId == null,
                   textInputAction: TextInputAction.next,
                   onFieldSubmitted: (_) => onFieldSubmitted(),
                   decoration: const InputDecoration(
@@ -1292,7 +1639,29 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   ),
                 );
               },
-            ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Quick Add Vehicle',
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton(
+                    onPressed: _openQuickAddVehicleDialog,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(44, 46),
+                      foregroundColor: _indigo700,
+                      backgroundColor: _indigo50,
+                      side: const BorderSide(color: Color(0xFFC7D2FE)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: const Icon(Icons.add_rounded, size: 20),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
@@ -1321,6 +1690,25 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   textInputAction: TextInputAction.next,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Start KM'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Quick Add Driver to Master',
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton(
+                    onPressed: _openQuickAddDriverDialog,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(44, 46),
+                      foregroundColor: _emerald700,
+                      backgroundColor: _emerald50,
+                      side: const BorderSide(color: Color(0xFFA7F3D0)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: const Icon(Icons.person_add_alt_1_rounded, size: 19),
+                  ),
                 ),
               ),
             ],

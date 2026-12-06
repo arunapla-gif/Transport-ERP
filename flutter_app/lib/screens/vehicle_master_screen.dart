@@ -412,6 +412,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     String? placeholder,
     bool boldEmerald = false,
     bool uppercase = false,
+    bool autofocus = false,
     TextInputType? keyboardType,
   }) {
     return Column(
@@ -437,6 +438,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
         const SizedBox(height: 6),
         TextField(
           controller: controller,
+          autofocus: autofocus,
           keyboardType: keyboardType,
           textCapitalization: uppercase ? TextCapitalization.characters : TextCapitalization.none,
           onChanged: (val) {
@@ -976,6 +978,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                       controller: _vehicleNumberController,
                       boldEmerald: true,
                       uppercase: true,
+                      autofocus: _id == null,
                     ),
                   ),
                   const SizedBox(width: 8),

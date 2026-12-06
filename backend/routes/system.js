@@ -10,10 +10,10 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.55",
-      buildNumber: 56,
+      version: "1.0.56",
+      buildNumber: 57,
       forceUpdate: false,
-      releaseNotes: "• Added 1-click in-app 'Update & Relaunch' self-updater for macOS Desktop (downloads, replaces app & relaunches automatically without manually dragging .dmg)"
+      releaseNotes: "• Manual data-entry upgrades: Inline Quick-Add Consignor/Consignee in GC Entry, Ctrl+S/Cmd+S keyboard save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focus on Name/Vehicle/License fields in Masters"
     },
     android: {
       version: "1.0.8",
@@ -23,19 +23,19 @@ router.get(['/app-version', '/system/app-version'], (req, res) => {
       releaseNotes: "• Unified Dashboard desktop header into a single compact 58px bar"
     },
     windows: {
-      version: "1.0.54",
-      buildNumber: 55,
+      version: "1.0.56",
+      buildNumber: 57,
       downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-Windows-Release.zip",
       forceUpdate: false,
-      releaseNotes: "• Latest Desktop release (v1.0.54 b55): Instant PDF Preview + safe Flutter printer picker, Direct A5/A4 Print, 25s resilient HTTP client & Cobalt AP ERP icon"
+      releaseNotes: "• Manual data-entry upgrades (v1.0.56 b57): Inline Quick-Add Consignor/Consignee in GC Entry, Ctrl+S save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focused Master inputs"
     },
     macos: {
-      version: "1.0.55",
-      buildNumber: 56,
+      version: "1.0.56",
+      buildNumber: 57,
       downloadUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.dmg",
       zipUrl: "https://github.com/arunapla-gif/Transport-ERP/releases/download/latest/TransportERP-macOS.zip",
       forceUpdate: false,
-      releaseNotes: "• Built-in 1-click 'Update & Relaunch' self-updater for macOS — future updates install and relaunch automatically inside the app with no manual .dmg drag!"
+      releaseNotes: "• Manual data-entry upgrades (v1.0.56 b57): Inline Quick-Add Consignor/Consignee in GC Entry, Cmd+S save, Inline Quick-Add Vehicle & Driver in GDM Entry, and auto-focused Master inputs"
     }
   });
 });
