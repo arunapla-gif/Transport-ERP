@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.68",
-      buildNumber: 69,
+      version: "1.0.69",
+      buildNumber: 70,
       forceUpdate: false,
-      releaseNotes: "• A4 (2-in-1) GC printing (Consignor top + dotted cut line + Consignee bottom on 1 A4 sheet), clean A5 Landscape default, and broadened desktop updater TLS fallback (Windows auto-build paused until ready)"
+      releaseNotes: "• Polished GC & GDM Register with compact sticky-header desktop ledger tables (12-15 rows per screen, zebra rows, hover highlight)"
     },
     android: {
       version: "1.0.8",

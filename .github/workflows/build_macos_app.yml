@@ -2,11 +2,13 @@ name: Build Transport ERP macOS App
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'flutter_app/**'
-      - '.github/workflows/build_macos_app.yml'
+  # Paused auto-push macOS builds for Web-only updates.
+  # Trigger manually via GitHub Actions (workflow_dispatch) or uncomment push when ready to ship Desktop.
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - 'flutter_app/**'
+  #     - '.github/workflows/build_macos_app.yml'
 
 jobs:
   build-macos:
