@@ -2324,37 +2324,88 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       const SizedBox(height: 8),
                                       Container(
                                         width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFF8FAFC),
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: const Color(0xFFE2E8F0)),
                                         ),
-                                        child: Row(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            const Icon(Icons.place_outlined, size: 15, color: Color(0xFF94A3B8)),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                _selectedConsignor?.address ?? 'No Address',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
-                                              ),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 6,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                if (_selectedConsignor?.city?.trim().isNotEmpty == true)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: kIndigo50,
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: const Color(0xFFC7D2FE)),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(Icons.location_city_rounded, size: 13, color: kIndigo600),
+                                                        const SizedBox(width: 4),
+                                                        Text(
+                                                          _selectedConsignor!.city!.trim().toUpperCase(),
+                                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: kIndigo700),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                if (_selectedConsignor?.gstin?.trim().isNotEmpty == true)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFECFDF5),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(Icons.verified_rounded, size: 14, color: Color(0xFF059669)),
+                                                        const SizedBox(width: 5),
+                                                        Text(
+                                                          _selectedConsignor!.gstin!.trim(),
+                                                          style: const TextStyle(
+                                                            fontSize: 13,
+                                                            fontWeight: FontWeight.w800,
+                                                            color: Color(0xFF047857),
+                                                            fontFamily: 'monospace',
+                                                            letterSpacing: 0.4,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  )
+                                                else
+                                                  const Text(
+                                                    'No GSTIN',
+                                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8)),
+                                                  ),
+                                              ],
                                             ),
-                                            if (_selectedConsignor?.gstin?.isNotEmpty == true) ...[
-                                              const SizedBox(width: 8),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFECFDF5),
-                                                  borderRadius: BorderRadius.circular(5),
-                                                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                                                ),
-                                                child: Text(
-                                                  _selectedConsignor!.gstin!,
-                                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF047857), fontFamily: 'monospace'),
-                                                ),
+                                            if (_selectedConsignor?.address?.trim().isNotEmpty == true) ...[
+                                              const SizedBox(height: 5),
+                                              Row(
+                                                children: [
+                                                  const Icon(Icons.place_outlined, size: 14, color: Color(0xFF94A3B8)),
+                                                  const SizedBox(width: 5),
+                                                  Expanded(
+                                                    child: Text(
+                                                      _selectedConsignor!.address!.trim(),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ],
@@ -2546,37 +2597,88 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       const SizedBox(height: 8),
                                       Container(
                                         width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFF8FAFC),
                                           borderRadius: BorderRadius.circular(8),
                                           border: Border.all(color: const Color(0xFFE2E8F0)),
                                         ),
-                                        child: Row(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            const Icon(Icons.place_outlined, size: 15, color: Color(0xFF94A3B8)),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                _selectedConsignee?.address ?? 'No Address',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
-                                              ),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 6,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                if (_selectedConsignee?.city?.trim().isNotEmpty == true)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFECFDF5),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(Icons.location_city_rounded, size: 13, color: Color(0xFF059669)),
+                                                        const SizedBox(width: 4),
+                                                        Text(
+                                                          _selectedConsignee!.city!.trim().toUpperCase(),
+                                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF047857)),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                if (_selectedConsignee?.gstin?.trim().isNotEmpty == true)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFECFDF5),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(Icons.verified_rounded, size: 14, color: Color(0xFF059669)),
+                                                        const SizedBox(width: 5),
+                                                        Text(
+                                                          _selectedConsignee!.gstin!.trim(),
+                                                          style: const TextStyle(
+                                                            fontSize: 13,
+                                                            fontWeight: FontWeight.w800,
+                                                            color: Color(0xFF047857),
+                                                            fontFamily: 'monospace',
+                                                            letterSpacing: 0.4,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  )
+                                                else
+                                                  const Text(
+                                                    'No GSTIN',
+                                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8)),
+                                                  ),
+                                              ],
                                             ),
-                                            if (_selectedConsignee?.gstin?.isNotEmpty == true) ...[
-                                              const SizedBox(width: 8),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFECFDF5),
-                                                  borderRadius: BorderRadius.circular(5),
-                                                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                                                ),
-                                                child: Text(
-                                                  _selectedConsignee!.gstin!,
-                                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF047857), fontFamily: 'monospace'),
-                                                ),
+                                            if (_selectedConsignee?.address?.trim().isNotEmpty == true) ...[
+                                              const SizedBox(height: 5),
+                                              Row(
+                                                children: [
+                                                  const Icon(Icons.place_outlined, size: 14, color: Color(0xFF94A3B8)),
+                                                  const SizedBox(width: 5),
+                                                  Expanded(
+                                                    child: Text(
+                                                      _selectedConsignee!.address!.trim(),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ],

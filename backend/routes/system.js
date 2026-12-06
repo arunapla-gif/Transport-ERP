@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.58",
-      buildNumber: 59,
+      version: "1.0.59",
+      buildNumber: 60,
       forceUpdate: false,
-      releaseNotes: "• Visual ergonomics & eye-flow upgrade: 1-screen compact GC Entry (Godown-first top strip, left-aligned Invoice row, optional Split Godowns), GDM collapsible DL + sticky Save footer, and required-field highlighting in Masters"
+      releaseNotes: "• GC Entry: Added bold Consignor & Consignee City pills and larger, clearer GSTIN badges in selected party cards"
     },
     android: {
       version: "1.0.8",
