@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.59",
-      buildNumber: 60,
+      version: "1.0.60",
+      buildNumber: 61,
       forceUpdate: false,
-      releaseNotes: "• GC Entry: Added bold Consignor & Consignee City pills and larger, clearer GSTIN badges in selected party cards"
+      releaseNotes: "• Warehouse Inward: Added live Expected Goods (Assigned E-Way Bills) card deck showing EWB No, Consignor Name, and Bill No & Date for instant cross-verification and 1-tap decode"
     },
     android: {
       version: "1.0.8",

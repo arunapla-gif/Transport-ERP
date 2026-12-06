@@ -52,10 +52,20 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
   int? _editingInwardId;
   int? _editingReceiptNo;
 
+  // Expected Goods (Assigned E-Way Bills from NIC)
+  DateTime _expectedDate = DateTime.now();
+  bool _isLoadingExpected = false;
+  String? _expectedError;
+  List<Map<String, dynamic>> _expectedEwbs = [];
+  String _expectedSearch = '';
+  bool _showOnlyExpected = true;
+  String? _activeExpectedEwbNo;
+
   @override
   void initState() {
     super.initState();
     _loadInitialData();
+    _loadExpectedAssignedEwbs();
     _searchFilterController.addListener(() {
       setState(() {
         _searchFilter = _searchFilterController.text.trim().toLowerCase();
@@ -82,6 +92,58 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
   String get _todayDateParam {
     final now = DateTime.now();
     return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  String _formatNicDate(DateTime d) {
+    final dd = d.day.toString().padLeft(2, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    return '$dd/$mm/${d.year}';
+  }
+
+  String _formatEwbDisplay(String raw) {
+    final clean = raw.replaceAll(RegExp(r'\s+'), '');
+    if (clean.length == 12) {
+      return '${clean.substring(0, 4)} ${clean.substring(4, 8)} ${clean.substring(8, 12)}';
+    }
+    return clean;
+  }
+
+  Future<void> _loadExpectedAssignedEwbs() async {
+    setState(() {
+      _isLoadingExpected = true;
+      _expectedError = null;
+    });
+    try {
+      final res = await ApiService.getAssignedEWayBills(
+        company: 'BOTH',
+        date: _formatNicDate(_expectedDate),
+      );
+      if (!mounted) return;
+      setState(() {
+        _expectedEwbs = List<Map<String, dynamic>>.from(res['items'] ?? []);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _expectedError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _isLoadingExpected = false);
+    }
+  }
+
+  void _selectExpectedEwbCard(Map<String, dynamic> item) {
+    final ewbNo = (item['ewbNo'] ?? '').toString().trim();
+    if (ewbNo.isEmpty) return;
+    setState(() {
+      _activeExpectedEwbNo = ewbNo;
+      _ewbController.text = ewbNo;
+      final cnor = item['consignorName']?.toString().trim() ?? '';
+      if (cnor.isNotEmpty) {
+        _consignorNameController.text = cnor.toUpperCase();
+      }
+    });
+    _fetchEwb();
   }
 
   Future<void> _loadInitialData() async {
@@ -321,6 +383,17 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
 
           _editingInwardId = null;
           _editingReceiptNo = null;
+
+          // Mark matching Expected EWB as IN_GODOWN immediately
+          final savedEwbClean = (savedEntry.ewayBillNo ?? '').replaceAll(RegExp(r'\s+'), '');
+          if (savedEwbClean.isNotEmpty) {
+            for (final item in _expectedEwbs) {
+              if ((item['ewbNo'] ?? '').toString().replaceAll(RegExp(r'\s+'), '') == savedEwbClean) {
+                item['erpStatus'] = 'IN_GODOWN';
+              }
+            }
+          }
+          _activeExpectedEwbNo = null;
 
           // Clear form
           _ewbController.clear();
@@ -1345,6 +1418,399 @@ $ewbStr----------------------------------------
     );
   }
 
+  Widget _buildExpectedGoodsSection(bool isMobile) {
+    final allExpectedCount = _expectedEwbs.where((e) => (e['erpStatus'] ?? 'EXPECTED') == 'EXPECTED').length;
+    final visibleCards = _expectedEwbs.where((item) {
+      final status = (item['erpStatus'] ?? 'EXPECTED').toString();
+      if (_showOnlyExpected && status != 'EXPECTED') return false;
+      if (_expectedSearch.isNotEmpty) {
+        final q = _expectedSearch.toLowerCase();
+        final ewb = (item['ewbNo'] ?? '').toString().toLowerCase();
+        final cnor = (item['consignorName'] ?? '').toString().toLowerCase();
+        final gstin = (item['genGstin'] ?? '').toString().toLowerCase();
+        final docNo = (item['docNo'] ?? '').toString().toLowerCase();
+        return ewb.contains(q) || cnor.contains(q) || gstin.contains(q) || docNo.contains(q);
+      }
+      return true;
+    }).toList();
+
+    return _buildGlassCard(
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
+      margin: EdgeInsets.only(bottom: isMobile ? 16 : 20),
+      borderColor: const Color(0xFFFDE68A),
+      bgColor: const Color(0xFFFFFBEB).withValues(alpha: 0.45),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Row: Title + Expected Count + Date Picker + Sync Button
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.local_shipping_rounded, size: 17, color: Color(0xFFD97706)),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Expected Goods (Assigned EWBs)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: isMobile ? 13.5 : 14.5,
+                              color: const Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: allExpectedCount > 0 ? const Color(0xFFD97706) : const Color(0xFF64748B),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '$allExpectedCount Expected',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Text(
+                        'Tap any card to auto-fill E-Way Bill & cross-verify Consignor, Bill No & Date',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  // Expected Only / All Assigned Toggle
+                  ChoiceChip(
+                    label: Text(_showOnlyExpected ? 'Expected Only' : 'All (${_expectedEwbs.length})'),
+                    selected: _showOnlyExpected,
+                    onSelected: (v) => setState(() => _showOnlyExpected = v),
+                    selectedColor: const Color(0xFFFEF3C7),
+                    labelStyle: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: _showOnlyExpected ? const Color(0xFFB45309) : const Color(0xFF475569),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  // Date Picker
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _expectedDate,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null) {
+                        setState(() => _expectedDate = picked);
+                        _loadExpectedAssignedEwbs();
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today_rounded, size: 13),
+                    label: Text(_formatNicDate(_expectedDate), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF334155),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                  // Sync Button
+                  ElevatedButton.icon(
+                    onPressed: _isLoadingExpected ? null : _loadExpectedAssignedEwbs,
+                    icon: _isLoadingExpected
+                        ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.sync_rounded, size: 15),
+                    label: Text(_isLoadingExpected ? 'Syncing...' : 'Refresh', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          if (_expectedEwbs.length > 4) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 36,
+              child: TextField(
+                onChanged: (v) => setState(() => _expectedSearch = v.trim()),
+                style: const TextStyle(fontSize: 12.5),
+                decoration: InputDecoration(
+                  hintText: 'Filter expected cards by EWB No, Consignor, or Bill No...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 12),
+
+          if (_isLoadingExpected && _expectedEwbs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFD97706))),
+                  SizedBox(width: 10),
+                  Text('Fetching today\'s assigned E-Way Bills from NIC...', style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                ],
+              ),
+            )
+          else if (_expectedError != null)
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFB91C1C)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _expectedError!,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (visibleCards.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Text(
+                _expectedEwbs.isEmpty
+                    ? 'No assigned E-Way Bills found for ${_formatNicDate(_expectedDate)}. Pick another date or scan manually below.'
+                    : 'All assigned E-Way Bills for ${_formatNicDate(_expectedDate)} are already inwarded or booked!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: visibleCards.map((item) {
+                final ewbNo = (item['ewbNo'] ?? '').toString().trim();
+                final company = (item['company'] ?? 'AP').toString();
+                final status = (item['erpStatus'] ?? 'EXPECTED').toString();
+                final isSelfGen = item['isSelfGenerated'] == true;
+                final consignorName = item['consignorName']?.toString().trim();
+                final displayConsignor = (consignorName != null && consignorName.isNotEmpty)
+                    ? consignorName
+                    : (isSelfGen ? 'Self-Generated ($company)' : (item['genGstin']?.toString() ?? 'Unknown Consignor'));
+                final docNo = (item['docNo'] ?? '-').toString().trim();
+                final docDate = (item['docDate'] ?? '-').toString().trim();
+                final isSelected = _activeExpectedEwbNo == ewbNo;
+
+                return SizedBox(
+                  width: isMobile ? double.infinity : 276,
+                  child: InkWell(
+                    onTap: () => _selectExpectedEwbCard(item),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isSelected ? const Color(0xFFEEF2FF) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFF4F46E5)
+                              : (status == 'EXPECTED' ? const Color(0xFFFCD34D) : const Color(0xFFE2E8F0)),
+                          width: isSelected ? 1.8 : 1.1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 1. E-Way Bill Number + Company + Status Pill
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: company == 'AP' ? const Color(0xFFEEF2FF) : const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  company,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: company == 'AP' ? const Color(0xFF4338CA) : const Color(0xFF047857),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _formatEwbDisplay(ewbNo),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w900,
+                                    fontFamily: 'monospace',
+                                    color: Color(0xFF0F172A),
+                                    letterSpacing: 0.3,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: status == 'EXPECTED'
+                                      ? const Color(0xFFFEF3C7)
+                                      : status == 'IN_GODOWN'
+                                          ? const Color(0xFFDBEAFE)
+                                          : const Color(0xFFD1FAE5),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  status == 'EXPECTED'
+                                      ? 'EXPECTED'
+                                      : status == 'IN_GODOWN'
+                                          ? 'IN GODOWN'
+                                          : 'BOOKED',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: status == 'EXPECTED'
+                                        ? const Color(0xFFB45309)
+                                        : status == 'IN_GODOWN'
+                                            ? const Color(0xFF1D4ED8)
+                                            : const Color(0xFF047857),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          // 2. Consignor Name
+                          Row(
+                            children: [
+                              const Icon(Icons.business_rounded, size: 13, color: Color(0xFF64748B)),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  displayConsignor,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF1E293B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          // 3. Bill No & Date (for physical invoice cross-verification)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Bill: $docNo',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF334155),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  docDate,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -1560,6 +2026,9 @@ $ewbStr----------------------------------------
                             ],
                           ),
                   ),
+
+                  // Expected Goods (Assigned E-Way Bills as Cards)
+                  _buildExpectedGoodsSection(isMobile),
 
                   // Scanner / E-Way Bill Barcode Section
                   _buildGlassCard(
