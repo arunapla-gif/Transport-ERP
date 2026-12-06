@@ -2,11 +2,13 @@ name: Build Transport ERP Windows EXE
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'flutter_app/**'
-      - '.github/workflows/build_windows_exe.yml'
+  # Paused auto-push Windows builds while operator PC stays on v1.0.67.
+  # Trigger manually via GitHub Actions (workflow_dispatch) or uncomment push when ready to update Windows.
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - 'flutter_app/**'
+  #     - '.github/workflows/build_windows_exe.yml'
 
 jobs:
   build-windows:

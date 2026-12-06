@@ -71,10 +71,8 @@ Future<String?> runMacOsInAppUpdate({
       await sink.flush();
       await sink.close();
       downloadedViaDart = true;
-    } on HandshakeException catch (_) {
-      // Fallback to Windows native Schannel TLS (handles AV HTTPS inspection / Windows CA store)
-      downloadedViaDart = false;
-    } on SocketException catch (_) {
+    } catch (_) {
+      // Fallback to OS native TLS (macOS /usr/bin/curl or Windows Schannel curl.exe / PowerShell)
       downloadedViaDart = false;
     } finally {
       client.close();
@@ -221,10 +219,8 @@ Future<String?> runWindowsInAppUpdate({
       await sink.flush();
       await sink.close();
       downloadedViaDart = true;
-    } on HandshakeException catch (_) {
-      // Fallback to Windows native Schannel TLS (handles AV HTTPS inspection / Windows CA store)
-      downloadedViaDart = false;
-    } on SocketException catch (_) {
+    } catch (_) {
+      // Fallback to OS native TLS (macOS /usr/bin/curl or Windows Schannel curl.exe / PowerShell)
       downloadedViaDart = false;
     } finally {
       client.close();

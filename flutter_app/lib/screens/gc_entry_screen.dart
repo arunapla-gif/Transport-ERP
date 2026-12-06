@@ -903,12 +903,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
   }
 
-  String _defaultPaperMode() =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows ? 'a5_rotated' : 'a5';
+  String _defaultPaperMode() => 'a5';
 
   PdfPageFormat _formatForPaperMode(String mode) {
     if (mode == 'a4_half') return PdfPageFormat.a4;
-    if (mode == 'a5_rotated') return PdfPageFormat.a5;
     return PdfPageFormat.a5.landscape;
   }
 
@@ -927,8 +925,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               loadedPrefs = true;
               SharedPreferences.getInstance().then((prefs) {
                 final saved = prefs.getString('gc_print_paper_mode');
-                if (saved != null && (saved == 'a5' || saved == 'a5_rotated' || saved == 'a4_half')) {
-                  if (context.mounted) setDlgState(() => selectedPaperMode = saved);
+                if (saved == 'a5' || saved == 'a4_half') {
+                  if (context.mounted) setDlgState(() => selectedPaperMode = saved!);
                 }
               });
               PrintHelper.getSavedPrinterName().then((pName) {
@@ -1021,9 +1019,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      modeChip('a5_rotated', 'A5 Rotated (Win Tray)'),
                       modeChip('a5', 'A5 Landscape'),
-                      modeChip('a4_half', 'A4 Top-Half'),
+                      modeChip('a4_half', 'A4 (2-in-1)'),
                     ],
                   ),
                   if (PrintHelper.isDesktop) ...[

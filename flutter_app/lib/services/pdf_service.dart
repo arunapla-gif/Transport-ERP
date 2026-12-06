@@ -157,6 +157,8 @@ class PdfService {
     const smallStyle = pw.TextStyle(fontSize: 7.8, color: black);
     const tinyStyle = pw.TextStyle(fontSize: 7.0, color: muted);
 
+    final List<pw.Widget Function()> a4HalfQueue = [];
+
     for (final gc in gcs) {
       final gcNo = (gc['gcNumber'] ?? '').toString().trim();
       final isAp = gcNo.toUpperCase().startsWith('AP');
@@ -2000,43 +2002,9 @@ class PdfService {
         final pw.Widget Function() activeCardBuilder = buildGcCard;
 
         if (isA4Half) {
-          pdf.addPage(
-            pw.Page(
-              pageFormat: PdfPageFormat.a4,
-              margin: pw.EdgeInsets.zero,
-              build: (pw.Context context) {
-                return pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                  children: [
-                    pw.Container(
-                      padding: const pw.EdgeInsets.fromLTRB(22, 18, 22, 10),
-                      child: activeCardBuilder(),
-                    ),
-                    // Crisp minimal-ink dotted tear/cut line placed right below the GC receipt
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 18),
-                      child: pw.Row(
-                        children: List.generate(
-                          64,
-                          (i) => pw.Expanded(
-                            child: pw.Container(
-                              height: 0.5,
-                              margin: const pw.EdgeInsets.symmetric(horizontal: 1.5),
-                              color: PdfColors.grey600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    pw.Expanded(child: pw.SizedBox()),
-                  ],
-                );
-              },
-            ),
-          );
+          a4HalfQueue.add(activeCardBuilder);
         } else if (paperMode == 'a5_rotated') {
-          // Portrait-fed A5 sheet (148mm × 210mm) with GC card rotated 90° inside the PDF.
-          // Fixes Windows GDI/pdfium printing landscape A5 receipts sideways/portrait on short-edge-fed trays.
+          // Legacy rotated A5 option kept for backwards compatibility
           const double innerLandscapeW = 595.28 - 36.0;
           const double innerLandscapeH = 419.53 - 24.0;
           pdf.addPage(
@@ -2068,6 +2036,58 @@ class PdfService {
         }
       }
     }
+
+    // Flush A4 2-in-1 queue: pair copies 2-per-A4 sheet (Consignor top + dotted cut line + Consignee bottom)
+    for (int i = 0; i < a4HalfQueue.length; i += 2) {
+      final topCard = a4HalfQueue[i];
+      final bottomCard = (i + 1 < a4HalfQueue.length) ? a4HalfQueue[i + 1] : null;
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: pw.EdgeInsets.zero,
+          build: (pw.Context context) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Expanded(
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.fromLTRB(20, 14, 20, 8),
+                    alignment: pw.Alignment.topCenter,
+                    child: topCard(),
+                  ),
+                ),
+                // Crisp minimal-ink dotted tear/cut line between top & bottom copies
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+                  child: pw.Row(
+                    children: List.generate(
+                      64,
+                      (_) => pw.Expanded(
+                        child: pw.Container(
+                          height: 0.6,
+                          margin: const pw.EdgeInsets.symmetric(horizontal: 1.5),
+                          color: PdfColors.grey600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                pw.Expanded(
+                  child: bottomCard != null
+                      ? pw.Container(
+                          padding: const pw.EdgeInsets.fromLTRB(20, 8, 20, 14),
+                          alignment: pw.Alignment.topCenter,
+                          child: bottomCard(),
+                        )
+                      : pw.SizedBox(),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
     return pdf.save();
   }
 
