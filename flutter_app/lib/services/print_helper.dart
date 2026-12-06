@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'error_reporter.dart';
 
 /// Safe cross-platform PDF print helper.
 /// On macOS, calling NSPrintOperation (Printing.layoutPdf / pickPrinter) when a
@@ -11,7 +13,37 @@ import 'package:printing/printing.dart';
 /// instant in-app PdfPreview dialog (pure raster, zero CUPS query) with
 /// 1-click "Save / Open in Preview" and optional "Send to Printer".
 class PrintHelper {
+  static const String _prefPrinterUrl = 'default_desktop_printer_url';
+  static const String _prefPrinterName = 'default_desktop_printer_name';
   static Printer? _cachedPrinter;
+
+  static Future<String?> getSavedPrinterName() async {
+    if (_cachedPrinter != null) return _cachedPrinter!.name;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_prefPrinterName);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> clearSavedPrinter() async {
+    _cachedPrinter = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefPrinterUrl);
+      await prefs.remove(_prefPrinterName);
+    } catch (_) {}
+  }
+
+  static Future<void> _savePrinter(Printer p) async {
+    _cachedPrinter = p;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefPrinterUrl, p.url);
+      await prefs.setString(_prefPrinterName, p.name);
+    } catch (_) {}
+  }
 
   static bool get isDesktop =>
       !kIsWeb &&
@@ -66,13 +98,14 @@ class PrintHelper {
       return;
     }
 
-    // Direct Print (Mac / Windows / Linux) or Windows standard print:
-    // Use a Flutter printer-picker dialog (never native AppKit pickPrinter)
+    // Direct Print (Mac / Windows / Linux) or Windows silent print:
+    // Uses saved Default Printer (SharedPreferences) + usePrinterSettings: true for Windows DEVMODE
     if (directPrint) {
       List<Printer> printers = [];
       try {
-        printers = await Printing.listPrinters().timeout(const Duration(seconds: 3));
-      } catch (_) {
+        printers = await Printing.listPrinters().timeout(const Duration(seconds: 6));
+      } catch (e, st) {
+        ErrorReporter.report(e, st, source: 'PrintHelper.listPrinters');
         printers = [];
       }
 
@@ -83,10 +116,26 @@ class PrintHelper {
             pdfBytes: pdfBytes,
             fileName: fileName,
             format: format,
-            bannerMessage: 'No printer connected — preview or save PDF below.',
+            bannerMessage: 'No printer found by OS — preview or save PDF below.',
           );
         }
         return;
+      }
+
+      // Restore saved default printer from SharedPreferences if not cached in RAM
+      if (_cachedPrinter == null) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final savedUrl = prefs.getString(_prefPrinterUrl);
+          if (savedUrl != null && savedUrl.isNotEmpty) {
+            for (final p in printers) {
+              if (p.url == savedUrl) {
+                _cachedPrinter = p;
+                break;
+              }
+            }
+          }
+        } catch (_) {}
       }
 
       if (_cachedPrinter != null &&
@@ -95,54 +144,103 @@ class PrintHelper {
       }
 
       if (_cachedPrinter == null && context.mounted) {
-        _cachedPrinter = await _showSafePrinterPicker(
+        final chosen = await _showSafePrinterPicker(
           context,
           printers: printers,
           pdfBytes: pdfBytes,
           fileName: fileName,
           format: format,
         );
+        if (chosen != null) {
+          await _savePrinter(chosen);
+        }
       }
       if (_cachedPrinter == null) return;
+
+      final targetPrinter = _cachedPrinter!;
+      // Show visible sending dialog so Windows users always see active progress
+      bool progressOpen = false;
+      if (context.mounted) {
+        progressOpen = true;
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            content: Row(
+              children: [
+                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    'Sending $fileName to ${targetPrinter.name}...',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      void closeProgress() {
+        if (progressOpen && context.mounted) {
+          progressOpen = false;
+          Navigator.of(context, rootNavigator: false).pop();
+        }
+      }
 
       try {
         final ok = await Future<bool>.value(
           Printing.directPrintPdf(
-            printer: _cachedPrinter!,
+            printer: targetPrinter,
             format: format,
             name: fileName,
+            usePrinterSettings: true,
             onLayout: (_) async => pdfBytes,
           ),
-        ).timeout(const Duration(seconds: 12));
+        ).timeout(const Duration(seconds: 15));
+
+        closeProgress();
 
         if (ok && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Sent $fileName directly to ${_cachedPrinter!.name}'),
-              backgroundColor: const Color(0xFF059669),
-            ),
-          );
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text('Sent $fileName directly to ${targetPrinter.name}'),
+                backgroundColor: const Color(0xFF059669),
+              ),
+            );
           return;
         }
-        _cachedPrinter = null;
+        ErrorReporter.report(
+          'directPrintPdf returned false for printer ${targetPrinter.name} (${targetPrinter.url})',
+          null,
+          source: 'PrintHelper.directPrintPdf',
+          contextInfo: fileName,
+        );
+        await clearSavedPrinter();
         if (context.mounted) {
           await _showInAppPdfPreview(
             context,
             pdfBytes: pdfBytes,
             fileName: fileName,
             format: format,
-            bannerMessage: 'Printer did not respond — preview or save PDF below.',
+            bannerMessage: 'Printer "${targetPrinter.name}" rejected or did not accept the job — preview or save PDF below.',
           );
         }
-      } catch (e) {
-        _cachedPrinter = null;
+      } catch (e, st) {
+        closeProgress();
+        ErrorReporter.report(e, st, source: 'PrintHelper.directPrintPdf', contextInfo: '${targetPrinter.name} | $fileName');
+        await clearSavedPrinter();
         if (context.mounted) {
           await _showInAppPdfPreview(
             context,
             pdfBytes: pdfBytes,
             fileName: fileName,
             format: format,
-            bannerMessage: 'Could not reach printer — preview or save PDF below.',
+            bannerMessage: 'Could not print to "${targetPrinter.name}" ($e) — preview or save PDF below.',
           );
         }
       }
@@ -247,9 +345,10 @@ class PrintHelper {
                               printer: chosen,
                               format: format,
                               name: fileName,
+                              usePrinterSettings: true,
                               onLayout: (_) async => pdfBytes,
                             ),
-                          ).timeout(const Duration(seconds: 12));
+                          ).timeout(const Duration(seconds: 15));
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(

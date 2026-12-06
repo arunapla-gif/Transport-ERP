@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.64",
-      buildNumber: 65,
+      version: "1.0.65",
+      buildNumber: 66,
       forceUpdate: false,
-      releaseNotes: "• Windows A5 Print Fix: Added 'A5 Rotated (Win Tray)' 90°-rotated PDF mode (default on Windows) so A5 receipts print full-size landscape on portrait-fed trays + Remote Client Error Reporting"
+      releaseNotes: "• Windows Direct/Silent Print Fix: Enabled usePrinterSettings (real Windows DEVMODE), saved Default Printer with 1-click Change, visible 'Sending to printer...' progress & remote error logging"
     },
     android: {
       version: "1.0.8",

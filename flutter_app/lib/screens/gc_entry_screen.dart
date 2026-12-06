@@ -914,6 +914,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   void _showSuccessDialog(Gc createdGc, {bool isUpdated = false}) {
     String selectedPaperMode = _defaultPaperMode();
+    String? savedPrinterName;
     bool loadedPrefs = false;
 
     showDialog(
@@ -928,6 +929,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                 final saved = prefs.getString('gc_print_paper_mode');
                 if (saved != null && (saved == 'a5' || saved == 'a5_rotated' || saved == 'a4_half')) {
                   if (context.mounted) setDlgState(() => selectedPaperMode = saved);
+                }
+              });
+              PrintHelper.getSavedPrinterName().then((pName) {
+                if (context.mounted && pName != null) {
+                  setDlgState(() => savedPrinterName = pName);
                 }
               });
             }
@@ -1020,6 +1026,37 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       modeChip('a4_half', 'A4 Top-Half'),
                     ],
                   ),
+                  if (PrintHelper.isDesktop) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(Icons.print_outlined, size: 14, color: Color(0xFF64748B)),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            savedPrinterName != null
+                                ? 'Direct Printer: $savedPrinterName'
+                                : 'Direct Printer: Ask on click',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (savedPrinterName != null)
+                          TextButton(
+                            onPressed: () async {
+                              await PrintHelper.clearSavedPrinter();
+                              if (context.mounted) setDlgState(() => savedPrinterName = null);
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('Change', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
               actions: [
