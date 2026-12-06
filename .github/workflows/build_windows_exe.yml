@@ -34,12 +34,6 @@ jobs:
       - name: Build Windows Release EXE
         run: flutter build windows --release
 
-      - name: Upload Windows Release Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TransportERP-Windows-Release
-          path: flutter_app/build/windows/x64/runner/Release/
-
       - name: Package & Publish Windows ZIP & Version Manifest to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

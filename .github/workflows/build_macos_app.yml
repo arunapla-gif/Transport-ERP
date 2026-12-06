@@ -42,12 +42,6 @@ jobs:
           hdiutil create -volname "Transport ERP" -srcfolder build/dmg -ov -format UDZO build/TransportERP-macOS.dmg
           ditto -c -k --sequesterRsrc --keepParent "build/dmg/Transport ERP.app" build/TransportERP-macOS.zip
 
-      - name: Upload macOS DMG Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TransportERP-macOS-DMG
-          path: flutter_app/build/TransportERP-macOS.dmg
-
       - name: Publish macOS DMG, ZIP & Version Manifest to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
