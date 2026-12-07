@@ -850,7 +850,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'ewbNumber': _fetchedEwbDetails != null
             ? (_fetchedEwbDetails!['ewayBillNo'] ?? _fetchedEwbDetails!['ewbNo'])?.toString()
             : (_ewbNumberController.text.isNotEmpty ? _ewbNumberController.text : null),
-        'ewbRawData': _fetchedEwbDetails?['rawData'],
+        'ewbRawData': _fetchedEwbDetails?['rawData'] ?? _fetchedEwbDetails,
         'godown': headerGodownSummary,
         'branch': ApiService.activeBranch,
         'goods': goods,
@@ -2902,23 +2902,100 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              if (_fetchedEwbDetails?.containsKey('rawData') == true)
-                                Container(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(colors: [kIndigo50, kViolet50]),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: kIndigo100),
-                                  ),
-                                  child: const Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('✨ EWB Data Auto-Filled', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kIndigo700)),
-                                      Text('Verify goods matching E-Way Bill items below.', style: TextStyle(fontSize: 11, color: kIndigo600)),
-                                    ],
-                                  ),
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final dynamic rawItems = _fetchedEwbDetails?['itemList'] ??
+                                      (_fetchedEwbDetails?['rawData'] is Map
+                                          ? (_fetchedEwbDetails!['rawData'] as Map)['itemList']
+                                          : null);
+                                  final List<dynamic> ewbItems = rawItems is List ? rawItems : const [];
+                                  if (ewbItems.isEmpty) return const SizedBox.shrink();
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(colors: [kIndigo50, kViolet50]),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: kIndigo100),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                gradient: const LinearGradient(colors: [kIndigo600, Color(0xFF7C3AED)]),
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: const Text(
+                                                '✨ EWB DATA AUTO-FILLED',
+                                                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.4),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Text(
+                                              'Type actual physical packages below.',
+                                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kIndigo700),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        ...ewbItems.asMap().entries.map((entry) {
+                                          final idx = entry.key;
+                                          final item = entry.value is Map ? entry.value as Map : const {};
+                                          final qty = (item['quantity'] ?? '').toString().trim();
+                                          final unit = (item['qtyUnit'] ?? '').toString().trim();
+                                          final name = (item['productName'] ?? item['productDesc'] ?? '-').toString().trim();
+                                          final hsn = (item['hsnCode'] ?? '').toString().trim();
+                                          return Padding(
+                                            padding: const EdgeInsets.only(top: 3),
+                                            child: Row(
+                                              children: [
+                                                Text(
+                                                  '• EWB Item ${idx + 1}: ',
+                                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: kIndigo700),
+                                                ),
+                                                if (qty.isNotEmpty || unit.isNotEmpty) ...[
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.white.withValues(alpha: 0.8),
+                                                      borderRadius: BorderRadius.circular(4),
+                                                      border: Border.all(color: kIndigo100),
+                                                    ),
+                                                    child: Text(
+                                                      '$qty $unit'.trim(),
+                                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kIndigo700),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                Expanded(
+                                                  child: Text(
+                                                    name,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: kIndigo600),
+                                                  ),
+                                                ),
+                                                if (hsn.isNotEmpty) ...[
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    '(HSN: $hsn)',
+                                                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: kSlate500),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          );
+                                        }),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
                               // Grid Table Header
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),

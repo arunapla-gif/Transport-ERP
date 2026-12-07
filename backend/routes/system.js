@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.78",
-      buildNumber: 79,
+      version: "1.0.79",
+      buildNumber: 80,
       forceUpdate: false,
-      releaseNotes: "• EWB Fetch aligned with React ERP: preserves transport Goods rows (no raw invoice itemList dump), strips spaces from pasted EWB numbers, and checks both docNo & documentNo"
+      releaseNotes: "• GC Entry EWB Items Preview Hint: Displays fetched E-Way Bill itemList (qty, unit, product, HSN) as a read-only reference strip above the Goods table, matching React ERP"
     },
     android: {
       version: "1.0.8",
