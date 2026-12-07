@@ -194,6 +194,8 @@ class PdfService {
               (totalFreight + statChg + unloadChg - advance);
       final String freightType =
           (gc['freightType'] ?? 'To Pay').toString().toUpperCase();
+      final bool isFreightFixed =
+          (gc['freightFixed'] ?? 'Yes').toString().trim().toLowerCase() != 'no';
 
       final cnor = gc['consignor'] as Map<String, dynamic>? ?? {};
       final cnee = gc['consignee'] as Map<String, dynamic>? ?? {};
@@ -261,6 +263,7 @@ class PdfService {
         final normalizedCopy = rawCopyType.trim().toUpperCase();
         final isLorryCopy =
             normalizedCopy == 'LORRY COPY' || normalizedCopy == 'DRIVER';
+        final bool showFreightFigures = isLorryCopy || !isFreightFixed;
         final isConsigneeCopy =
             normalizedCopy == 'CONSIGNEE' || normalizedCopy == 'CONSIGNEE COPY';
         final displayCopyLabel = isLorryCopy
@@ -845,14 +848,14 @@ class PdfService {
                                     ),
                                     _freightRow(
                                       'Freight',
-                                      isLorryCopy
+                                      showFreightFigures
                                           ? _formatIndianNumber(totalFreight)
                                           : 'FIXED',
                                       prominent: true,
                                     ),
                                     _freightRow(
                                       'Statistical Chg.',
-                                      isLorryCopy
+                                      showFreightFigures
                                           ? (statChg > 0
                                               ? _formatIndianNumber(statChg)
                                               : '-')
@@ -860,7 +863,7 @@ class PdfService {
                                     ),
                                     _freightRow(
                                       'Unloading Chg.',
-                                      isLorryCopy
+                                      showFreightFigures
                                           ? (unloadChg > 0
                                               ? _formatIndianNumber(unloadChg)
                                               : '-')
@@ -868,7 +871,7 @@ class PdfService {
                                     ),
                                     _freightRow(
                                       'Less: Advance',
-                                      isLorryCopy
+                                      showFreightFigures
                                           ? (advance > 0
                                               ? _formatIndianNumber(advance)
                                               : '-')
@@ -1030,7 +1033,7 @@ class PdfService {
                                             vertical: 8,
                                           ),
                                           child: pw.Text(
-                                            isLorryCopy
+                                            showFreightFigures
                                                 ? _formatIndianNumber(balance)
                                                 : 'FIXED',
                                             style: pw.TextStyle(
@@ -1067,7 +1070,7 @@ class PdfService {
                               pw.Text('$freightType Rupees :  ', style: labelBoldStyle),
                               pw.Expanded(
                                 child: pw.Text(
-                                  isLorryCopy
+                                  showFreightFigures
                                       ? _numberToWords(
                                           balance > 0 ? balance : totalFreight,
                                         )

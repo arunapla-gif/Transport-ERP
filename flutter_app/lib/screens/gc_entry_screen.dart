@@ -956,6 +956,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       'advancePaid': createdGc.advancePaid,
                       'balanceFreight': createdGc.balanceFreight,
                       'freightType': createdGc.paymentType,
+                      'freightFixed': _freightFixed,
                       'privateMark': createdGc.privateMark,
                       'goods': createdGc.goods
                           .map((g) => {

@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.76",
-      buildNumber: 77,
+      version: "1.0.77",
+      buildNumber: 78,
       forceUpdate: false,
-      releaseNotes: "• Fuller GC Print Layout (eliminates bottom gap on A5 & A4 2-in-1, larger Consignor/Consignee text, Option 2 phone line with clean blank space when empty) + Recent GCs Print button in GC Entry"
+      releaseNotes: "• GC Print Freight Figures: Shows real ₹ Freight, Advance, Balance & Rupees in words on Consignor/Consignee copies whenever Freight Fixed = No (stays FIXED when Fixed = Yes)"
     },
     android: {
       version: "1.0.8",
