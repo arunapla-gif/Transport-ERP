@@ -142,20 +142,20 @@ class PdfService {
     const double thinLine = 0.45;
     const double hairLine = 0.3;
 
-    const labelStyle = pw.TextStyle(fontSize: 7.2, color: muted);
+    const labelStyle = pw.TextStyle(fontSize: 7.6, color: muted);
     final labelBoldStyle = pw.TextStyle(
-      fontSize: 7.6,
+      fontSize: 8.2,
       fontWeight: pw.FontWeight.bold,
       color: black,
     );
     final valStyle = pw.TextStyle(
-      fontSize: 8.8,
+      fontSize: 9.4,
       fontWeight: pw.FontWeight.bold,
       color: black,
     );
-    const bodyStyle = pw.TextStyle(fontSize: 8.6, color: black);
-    const smallStyle = pw.TextStyle(fontSize: 7.8, color: black);
-    const tinyStyle = pw.TextStyle(fontSize: 7.0, color: muted);
+    const bodyStyle = pw.TextStyle(fontSize: 9.2, color: black);
+    const smallStyle = pw.TextStyle(fontSize: 8.3, color: black);
+    const tinyStyle = pw.TextStyle(fontSize: 7.6, color: muted);
 
     final List<pw.Widget Function()> a4HalfQueue = [];
 
@@ -295,6 +295,8 @@ class PdfService {
         ];
 
         final int rowCount = goodsList.length > 5 ? goodsList.length : 5;
+        final double goodsRowPad = rowCount > 5 ? 3.5 : 5.2;
+        final double emptyRowPad = rowCount > 5 ? 4.2 : 6.0;
         for (int i = 0; i < rowCount; i++) {
           if (i < goodsList.length) {
             final g = goodsList[i];
@@ -311,11 +313,11 @@ class PdfService {
               pw.TableRow(
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 4),
+                    padding: pw.EdgeInsets.symmetric(vertical: goodsRowPad, horizontal: 4),
                     child: pw.Text(
                       qty,
                       style: pw.TextStyle(
-                        fontSize: 9.8,
+                        fontSize: 10.4,
                         fontWeight: pw.FontWeight.bold,
                         color: black,
                       ),
@@ -323,7 +325,7 @@ class PdfService {
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 6),
+                    padding: pw.EdgeInsets.symmetric(vertical: goodsRowPad, horizontal: 6),
                     child: pw.Text(
                       unitDesc.isNotEmpty ? unitDesc : '-',
                       style: bodyStyle,
@@ -331,7 +333,7 @@ class PdfService {
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 3.8, horizontal: 5),
+                    padding: pw.EdgeInsets.symmetric(vertical: goodsRowPad, horizontal: 5),
                     child: pw.Text(
                       wt,
                       style: bodyStyle,
@@ -346,15 +348,15 @@ class PdfService {
               pw.TableRow(
                 children: [
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 4),
+                    padding: pw.EdgeInsets.symmetric(vertical: emptyRowPad, horizontal: 4),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 6),
+                    padding: pw.EdgeInsets.symmetric(vertical: emptyRowPad, horizontal: 6),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 5.2, horizontal: 5),
+                    padding: pw.EdgeInsets.symmetric(vertical: emptyRowPad, horizontal: 5),
                     child: pw.Text(' ', style: bodyStyle),
                   ),
                 ],
@@ -373,11 +375,11 @@ class PdfService {
             ),
             children: [
               pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
                 child: pw.Text(
                   totalPkgs > 0 ? '$totalPkgs' : '-',
                   style: pw.TextStyle(
-                    fontSize: 9,
+                    fontSize: 9.8,
                     fontWeight: pw.FontWeight.bold,
                     color: black,
                   ),
@@ -385,11 +387,11 @@ class PdfService {
                 ),
               ),
               pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 6),
+                padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 6),
                 child: pw.Text('TOTAL PACKAGES', style: labelStyle),
               ),
               pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 5),
+                padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 5),
                 child: pw.Text(
                   (gc['actualWeight'] ?? '-').toString(),
                   style: labelBoldStyle,
@@ -502,21 +504,21 @@ class PdfService {
                                               companyName,
                                               style: pw.TextStyle(
                                                 font: timesBold,
-                                                fontSize: 17.5,
+                                                fontSize: 19.0,
                                                 letterSpacing: 0.5,
                                                 color: black,
                                               ),
                                             ),
-                                            pw.SizedBox(height: 1),
+                                            pw.SizedBox(height: 1.5),
                                             pw.Text(
                                               companyAddress,
                                               style: const pw.TextStyle(
-                                                fontSize: 7.4,
+                                                fontSize: 7.9,
                                                 color: black,
                                               ),
                                               textAlign: pw.TextAlign.center,
                                             ),
-                                            pw.SizedBox(height: 1),
+                                            pw.SizedBox(height: 1.5),
                                             pw.Text(
                                               'GSTIN: $companyGstin$companyPhone',
                                               style: labelBoldStyle,
@@ -531,7 +533,7 @@ class PdfService {
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
                                     horizontal: 8,
-                                    vertical: 4.5,
+                                    vertical: 6.0,
                                   ),
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -542,7 +544,7 @@ class PdfService {
                                         gcNo.isNotEmpty ? gcNo : '-',
                                         labelStyle,
                                         pw.TextStyle(
-                                          fontSize: 12.5,
+                                          fontSize: 13.5,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
@@ -582,7 +584,7 @@ class PdfService {
                           ),
                           padding: const pw.EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 3.5,
+                            vertical: 4.8,
                           ),
                           child: pw.Row(
                             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -636,51 +638,42 @@ class PdfService {
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
                                     horizontal: 8,
-                                    vertical: 4.5,
+                                    vertical: 6.0,
                                   ),
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                                     children: [
-                                      pw.Row(
-                                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          pw.Text('Consignor M/s.', style: labelStyle),
-                                          if (!isConsigneeCopy && cnorPhone.isNotEmpty)
-                                            pw.Text('Ph: $cnorPhone', style: labelBoldStyle),
-                                        ],
-                                      ),
-                                      pw.SizedBox(height: 1.5),
+                                      pw.Text('Consignor M/s.', style: labelStyle),
+                                      pw.SizedBox(height: 2),
                                       pw.Text(
                                         cnorName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.5,
+                                          fontSize: 10.6,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
                                         maxLines: 2,
                                       ),
                                       if (cnorAddr.isNotEmpty) ...[
-                                        pw.SizedBox(height: 1),
+                                        pw.SizedBox(height: 1.5),
                                         pw.Text(
                                           cnorAddr,
                                           style: tinyStyle,
                                           maxLines: 2,
                                         ),
                                       ],
-                                      pw.SizedBox(height: 1.5),
+                                      pw.SizedBox(height: 2),
                                       pw.Text(
                                         '$cnorCity  |  GSTIN: $cnorGstin',
                                         style: smallStyle,
                                         maxLines: 1,
                                       ),
-                                      if (isConsigneeCopy && cnorPhone.isNotEmpty) ...[
-                                        pw.SizedBox(height: 1),
-                                        pw.Text(
-                                          'Ph: $cnorPhone',
-                                          style: labelBoldStyle,
-                                          maxLines: 1,
-                                        ),
-                                      ],
+                                      pw.SizedBox(height: 2),
+                                      pw.Text(
+                                        cnorPhone.isNotEmpty ? 'Ph: $cnorPhone' : ' ',
+                                        style: labelBoldStyle,
+                                        maxLines: 1,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -688,7 +681,7 @@ class PdfService {
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
                                     horizontal: 4,
-                                    vertical: 4.5,
+                                    vertical: 6.0,
                                   ),
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -697,19 +690,19 @@ class PdfService {
                                       pw.Text(
                                         'FREIGHT',
                                         style: pw.TextStyle(
-                                          fontSize: 8.2,
+                                          fontSize: 8.6,
                                           fontWeight: pw.FontWeight.bold,
                                           letterSpacing: 0.4,
                                           color: black,
                                         ),
                                       ),
-                                      pw.SizedBox(height: 2),
+                                      pw.SizedBox(height: 2.5),
                                       pw.Text('Charged Upto', style: tinyStyle),
-                                      pw.SizedBox(height: 2),
+                                      pw.SizedBox(height: 2.5),
                                       pw.Text(
                                         chargedUpto,
                                         style: pw.TextStyle(
-                                          fontSize: 9.0,
+                                          fontSize: 9.6,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
@@ -723,51 +716,42 @@ class PdfService {
                                 pw.Padding(
                                   padding: const pw.EdgeInsets.symmetric(
                                     horizontal: 8,
-                                    vertical: 4.5,
+                                    vertical: 6.0,
                                   ),
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                                     children: [
-                                      pw.Row(
-                                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          pw.Text('Consignee M/s.', style: labelStyle),
-                                          if (!isConsigneeCopy && cneePhone.isNotEmpty)
-                                            pw.Text('Ph: $cneePhone', style: labelBoldStyle),
-                                        ],
-                                      ),
-                                      pw.SizedBox(height: 1.5),
+                                      pw.Text('Consignee M/s.', style: labelStyle),
+                                      pw.SizedBox(height: 2),
                                       pw.Text(
                                         cneeName,
                                         style: pw.TextStyle(
-                                          fontSize: 9.5,
+                                          fontSize: 10.6,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
                                         maxLines: 2,
                                       ),
                                       if (cneeAddr.isNotEmpty) ...[
-                                        pw.SizedBox(height: 1),
+                                        pw.SizedBox(height: 1.5),
                                         pw.Text(
                                           cneeAddr,
                                           style: tinyStyle,
                                           maxLines: 2,
                                         ),
                                       ],
-                                      pw.SizedBox(height: 1.5),
+                                      pw.SizedBox(height: 2),
                                       pw.Text(
                                         '$destCity  |  GSTIN: $cneeGstin',
                                         style: smallStyle,
                                         maxLines: 1,
                                       ),
-                                      if (isConsigneeCopy && cneePhone.isNotEmpty) ...[
-                                        pw.SizedBox(height: 1),
-                                        pw.Text(
-                                          'Ph: $cneePhone',
-                                          style: labelBoldStyle,
-                                          maxLines: 1,
-                                        ),
-                                      ],
+                                      pw.SizedBox(height: 2),
+                                      pw.Text(
+                                        cneePhone.isNotEmpty ? 'Ph: $cneePhone' : ' ',
+                                        style: labelBoldStyle,
+                                        maxLines: 1,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -935,7 +919,7 @@ class PdfService {
                                         pw.Padding(
                                           padding: const pw.EdgeInsets.symmetric(
                                             horizontal: 6,
-                                            vertical: 4,
+                                            vertical: 5.8,
                                           ),
                                           child: pw.Column(
                                             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -950,7 +934,7 @@ class PdfService {
                                         pw.Padding(
                                           padding: const pw.EdgeInsets.symmetric(
                                             horizontal: 6,
-                                            vertical: 4,
+                                            vertical: 5.8,
                                           ),
                                           child: pw.Column(
                                             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -969,13 +953,13 @@ class PdfService {
                                         pw.Padding(
                                           padding: const pw.EdgeInsets.symmetric(
                                             horizontal: 4,
-                                            vertical: 4,
+                                            vertical: 5.8,
                                           ),
                                           child: pw.Center(
                                             child: pw.Text(
                                               'AT\nOWNER\'S\nRISK',
                                               style: pw.TextStyle(
-                                                fontSize: 7.5,
+                                                fontSize: 7.8,
                                                 fontWeight: pw.FontWeight.bold,
                                                 color: black,
                                               ),
@@ -986,7 +970,7 @@ class PdfService {
                                         pw.Padding(
                                           padding: const pw.EdgeInsets.symmetric(
                                             horizontal: 6,
-                                            vertical: 4,
+                                            vertical: 5.8,
                                           ),
                                           child: pw.Column(
                                             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1153,7 +1137,7 @@ class PdfService {
                                   ),
                                 ),
                                 pw.Padding(
-                                  padding: const pw.EdgeInsets.fromLTRB(8, 5, 8, 5),
+                                  padding: const pw.EdgeInsets.fromLTRB(8, 6.5, 8, 6.5),
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.center,
                                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -1161,13 +1145,13 @@ class PdfService {
                                       pw.Text(
                                         'For $companyName',
                                         style: pw.TextStyle(
-                                          fontSize: 7.8,
+                                          fontSize: 8.2,
                                           fontWeight: pw.FontWeight.bold,
                                           color: black,
                                         ),
                                         textAlign: pw.TextAlign.center,
                                       ),
-                                      pw.SizedBox(height: 18),
+                                      pw.SizedBox(height: 24),
                                       pw.Text(
                                         'Authorised Signatory',
                                         style: tinyStyle,

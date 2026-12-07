@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.75",
-      buildNumber: 76,
+      version: "1.0.76",
+      buildNumber: 77,
       forceUpdate: false,
-      releaseNotes: "• GC Print Phone Number A/B Test: Consignor Copy uses top-right Ph: (Option 1), Consignee Copy uses bottom Ph: line (Option 2); hidden when empty"
+      releaseNotes: "• Fuller GC Print Layout (eliminates bottom gap on A5 & A4 2-in-1, larger Consignor/Consignee text, Option 2 phone line with clean blank space when empty) + Recent GCs Print button in GC Entry"
     },
     android: {
       version: "1.0.8",

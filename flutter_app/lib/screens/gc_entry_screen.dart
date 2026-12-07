@@ -1414,8 +1414,57 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
                                     TextButton.icon(
-                                      icon: const Icon(Icons.edit, size: 14, color: kIndigo600),
-                                      label: const Text('Edit', style: TextStyle(fontSize: 12, color: kIndigo600)),
+                                      icon: const Icon(Icons.print_outlined, size: 14, color: kSlate600),
+                                      label: const Text('Print', style: TextStyle(fontSize: 12, color: kSlate600)),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () async {
+                                        final gcNo = (gc['gcNumber'] ?? '').toString().trim();
+                                        if (gcNo.isEmpty) return;
+                                        try {
+                                          final full = await ApiService.getGcDetails(gcNo);
+                                          final prefs = await SharedPreferences.getInstance();
+                                          final savedMode = prefs.getString('gc_print_paper_mode');
+                                          final paperMode = (savedMode == 'a5' || savedMode == 'a4_half')
+                                              ? savedMode!
+                                              : 'a5';
+                                          final pdfBytes = await PdfService.generateGcPdf(
+                                            [full],
+                                            ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
+                                            paperMode: paperMode,
+                                          );
+                                          if (!mounted) return;
+                                          await PrintHelper.printPdf(
+                                            this.context,
+                                            pdfBytes: pdfBytes,
+                                            fileName: '$gcNo.pdf',
+                                            format: _formatForPaperMode(paperMode),
+                                            directPrint: false,
+                                          );
+                                        } catch (e) {
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(this.context).showSnackBar(
+                                              SnackBar(
+                                                content: Text('Print failed: ${e.toString().replaceFirst('Exception: ', '')}'),
+                                                backgroundColor: Colors.red.shade700,
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      },
+                                    ),
+                                    const SizedBox(width: 6),
+                                    TextButton.icon(
+                                      icon: const Icon(Icons.edit_outlined, size: 14, color: kIndigo600),
+                                      label: const Text('Edit', style: TextStyle(fontSize: 12, color: kIndigo600, fontWeight: FontWeight.w700)),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
                                       onPressed: () => _loadGcForEdit(gc['gcNumber']),
                                     ),
                                   ],
