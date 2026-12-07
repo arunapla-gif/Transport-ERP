@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -95,11 +96,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
               'Status': item['status']
             });
           } else {
+            final rawEwb = item['ewbRawData'] is Map ? item['ewbRawData'] as Map : null;
+            final ewbDateStr = (rawEwb?['ewayBillDate'] ??
+                    rawEwb?['ewbDate'] ??
+                    rawEwb?['docDate'] ??
+                    item['date']?.toString().split('T').first ??
+                    '-')
+                .toString()
+                .trim();
+            final validUptoStr = (rawEwb?['validUpto'] ??
+                    rawEwb?['ewbValidUpto'] ??
+                    '-')
+                .toString()
+                .trim();
             parsedData.add({
               'id': item['id'],
               'E-Way Bill No': item['ewbNumber'] ?? 'PENDING',
               'GC No': item['gcNumber'],
-              'Date': item['date']?.toString().split('T').first ?? '',
+              'EWB Date': ewbDateStr,
+              'Valid Upto': validUptoStr,
               'Consignor': item['consignor']?['name'] ?? '-',
               'Consignee': item['consignee']?['name'] ?? '-',
               'Invoice Value': item['invoiceValue'],
@@ -407,10 +422,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  DateTime? _parseEwbDate(String? s) {
+    if (s == null || s.trim().isEmpty || s.trim() == '-') return null;
+    final iso = DateTime.tryParse(s.trim());
+    if (iso != null) return iso;
+    final m = RegExp(
+      r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?',
+      caseSensitive: false,
+    ).firstMatch(s.trim());
+    if (m == null) return null;
+    int hour = int.tryParse(m.group(4) ?? '') ?? 23;
+    final minute = int.tryParse(m.group(5) ?? '') ?? 59;
+    final second = int.tryParse(m.group(6) ?? '') ?? 0;
+    final ampm = m.group(7)?.toUpperCase();
+    if (ampm == 'PM' && hour < 12) hour += 12;
+    if (ampm == 'AM' && hour == 12) hour = 0;
+    return DateTime(int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!), hour, minute, second);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+    return SmoothMouseScroll(
+      controller: _verticalScrollController,
+      child: SingleChildScrollView(
+        controller: _verticalScrollController,
+        padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -967,93 +1003,128 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   ),
                                 ),
                               )
-                            : Scrollbar(
-                                controller: _horizontalScrollController,
-                                thumbVisibility: true,
-                                child: SingleChildScrollView(
-                                  controller: _horizontalScrollController,
-                                  scrollDirection: Axis.horizontal,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(minWidth: 1000),
-                                    child: DataTable(
-                                      headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                                      dataRowMinHeight: 48,
-                                      dataRowMaxHeight: 52,
-                                      horizontalMargin: 20,
-                                      columnSpacing: 24,
-                                      columns: _reportData.first.keys
-                                          .where((k) => k != 'id' && k != '_gcObj')
-                                          .map((k) => DataColumn(
-                                                label: Text(
-                                                  k.toUpperCase(),
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w900,
-                                                    fontSize: 11,
-                                                    color: Color(0xFF64748B),
-                                                    letterSpacing: 0.5,
-                                                  ),
-                                                ),
-                                              ))
-                                          .toList(),
-                                      rows: _reportData.map((row) {
-                                        return DataRow(
-                                          onSelectChanged: (_) => _showRecordDetailModal(row),
-                                          cells: row.entries
-                                              .where((e) => e.key != 'id' && e.key != '_gcObj')
-                                              .map((e) {
-                                            final valStr = e.value?.toString() ?? '-';
-                                            final isMoney = e.key.toLowerCase().contains('freight') ||
-                                                e.key.toLowerCase().contains('value') ||
-                                                e.key.toLowerCase().contains('amount');
-                                            final isStatus = e.key.toLowerCase().contains('status');
+                            : DesktopTableScroll(
+                                minWidth: 960,
+                                child: DataTable(
+                                  showCheckboxColumn: false,
+                                  headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                                  headingRowHeight: 40,
+                                  dataRowMinHeight: 44,
+                                  dataRowMaxHeight: 52,
+                                  horizontalMargin: 16,
+                                  columnSpacing: 20,
+                                  columns: _reportData.first.keys
+                                      .where((k) => k != 'id' && k != '_gcObj')
+                                      .map((k) => DataColumn(
+                                            label: Text(
+                                              k.toUpperCase(),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 11,
+                                                color: Color(0xFF475569),
+                                                letterSpacing: 0.4,
+                                              ),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  rows: _reportData.asMap().entries.map((entry) {
+                                    final rowIdx = entry.key;
+                                    final row = entry.value;
+                                    return DataRow(
+                                      color: WidgetStatePropertyAll(
+                                        rowIdx.isOdd ? const Color(0xFFFAFBFC) : Colors.white,
+                                      ),
+                                      onSelectChanged: (_) => _showRecordDetailModal(row),
+                                      cells: row.entries
+                                          .where((e) => e.key != 'id' && e.key != '_gcObj')
+                                          .map((e) {
+                                        final valStr = e.value?.toString() ?? '-';
+                                        final keyLower = e.key.toLowerCase();
+                                        final isMoney = !keyLower.contains('type') &&
+                                            (keyLower.contains('freight') ||
+                                                keyLower.contains('value') ||
+                                                keyLower.contains('amount') ||
+                                                keyLower.contains('balance'));
+                                        final isStatus = keyLower.contains('status');
+                                        final isValidUpto = keyLower == 'valid upto';
 
-                                            if (isStatus) {
-                                              final isDelivered = valStr.toLowerCase() == 'delivered';
-                                              final isInTransit = valStr.toLowerCase() == 'in transit';
-                                              return DataCell(
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                                  decoration: BoxDecoration(
-                                                    color: isDelivered
-                                                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                                                        : (isInTransit
-                                                            ? const Color(0xFF2563EB).withValues(alpha: 0.12)
-                                                            : const Color(0xFFF1F5F9)),
-                                                    borderRadius: BorderRadius.circular(6),
-                                                  ),
-                                                  child: Text(
-                                                    valStr,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: isDelivered
-                                                          ? const Color(0xFF059669)
-                                                          : (isInTransit
-                                                              ? const Color(0xFF2563EB)
-                                                              : const Color(0xFF475569)),
-                                                    ),
-                                                  ),
-                                                ),
-                                              );
+                                        if (isValidUpto) {
+                                          final dt = _parseEwbDate(valStr);
+                                          Color bg = const Color(0xFFF1F5F9);
+                                          Color fg = const Color(0xFF475569);
+                                          if (dt != null) {
+                                            final diff = dt.difference(DateTime.now());
+                                            if (diff.isNegative) {
+                                              bg = const Color(0xFFFFF1F2);
+                                              fg = const Color(0xFFBE123C);
+                                            } else if (diff.inHours <= 12) {
+                                              bg = const Color(0xFFFFFBEB);
+                                              fg = const Color(0xFFB45309);
+                                            } else {
+                                              bg = const Color(0xFFECFDF5);
+                                              fg = const Color(0xFF047857);
                                             }
+                                          }
+                                          return DataCell(
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: bg,
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                valStr,
+                                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: fg),
+                                              ),
+                                            ),
+                                          );
+                                        }
 
-                                            return DataCell(
-                                              Text(
-                                                isMoney && double.tryParse(valStr) != null
-                                                    ? '₹$valStr'
-                                                    : valStr,
+                                        if (isStatus) {
+                                          final isDelivered = valStr.toLowerCase() == 'delivered';
+                                          final isInTransit = valStr.toLowerCase() == 'in transit';
+                                          return DataCell(
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: isDelivered
+                                                    ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                                                    : (isInTransit
+                                                        ? const Color(0xFF2563EB).withValues(alpha: 0.12)
+                                                        : const Color(0xFFF1F5F9)),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                valStr,
                                                 style: TextStyle(
-                                                  fontWeight: isMoney ? FontWeight.w900 : FontWeight.w700,
-                                                  fontSize: 12,
-                                                  color: isMoney ? const Color(0xFF059669) : const Color(0xFF1E293B),
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isDelivered
+                                                      ? const Color(0xFF059669)
+                                                      : (isInTransit
+                                                          ? const Color(0xFF2563EB)
+                                                          : const Color(0xFF475569)),
                                                 ),
                                               ),
-                                            );
-                                          }).toList(),
+                                            ),
+                                          );
+                                        }
+
+                                        return DataCell(
+                                          Text(
+                                            isMoney && double.tryParse(valStr) != null
+                                                ? '₹$valStr'
+                                                : valStr,
+                                            style: TextStyle(
+                                              fontWeight: isMoney ? FontWeight.w900 : FontWeight.w600,
+                                              fontSize: 12,
+                                              color: isMoney ? const Color(0xFF059669) : const Color(0xFF1E293B),
+                                            ),
+                                          ),
                                         );
                                       }).toList(),
-                                    ),
-                                  ),
+                                    );
+                                  }).toList(),
                                 ),
                               ),
                   ),
@@ -1090,6 +1161,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

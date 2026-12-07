@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.79",
-      buildNumber: 80,
+      version: "1.0.80",
+      buildNumber: 81,
       forceUpdate: false,
-      releaseNotes: "• GC Entry EWB Items Preview Hint: Displays fetched E-Way Bill itemList (qty, unit, product, HSN) as a read-only reference strip above the Goods table, matching React ERP"
+      releaseNotes: "• Govt Compliance & Reports Upgrade: Per-row EWB expiry/NIC status badges, 1-click Bundle All for Lorry, Direct Print CEWB, E-Way Bill Report EWB Date & Valid Upto expiry pills, zebra tables, and Smooth Mouse Scroll"
     },
     android: {
       version: "1.0.8",

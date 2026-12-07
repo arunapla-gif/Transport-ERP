@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class GovtComplianceScreen extends StatefulWidget {
   const GovtComplianceScreen({super.key});
@@ -12,9 +12,11 @@ class GovtComplianceScreen extends StatefulWidget {
 }
 
 class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
+  final ScrollController _pageScrollController = ScrollController();
   List<dynamic> _pendingGdms = [];
   bool _isLoading = false;
   final Set<int> _selectedGdmIds = {};
+  final Map<String, Map<String, dynamic>> _verifyResultsByEwb = {};
   
   bool _isVerifying = false;
   bool _isHealing = false;
@@ -28,6 +30,87 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
   void initState() {
     super.initState();
     _fetchPendingGdms();
+  }
+
+  @override
+  void dispose() {
+    _pageScrollController.dispose();
+    super.dispose();
+  }
+
+  DateTime? _parseIndianDateTime(String? s) {
+    if (s == null || s.trim().isEmpty) return null;
+    final iso = DateTime.tryParse(s.trim());
+    if (iso != null) return iso;
+    final match = RegExp(
+      r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?',
+      caseSensitive: false,
+    ).firstMatch(s.trim());
+    if (match == null) return null;
+    final day = int.parse(match.group(1)!);
+    final month = int.parse(match.group(2)!);
+    final year = int.parse(match.group(3)!);
+    int hour = int.tryParse(match.group(4) ?? '') ?? 23;
+    final minute = int.tryParse(match.group(5) ?? '') ?? 59;
+    final second = int.tryParse(match.group(6) ?? '') ?? 0;
+    final ampm = match.group(7)?.toUpperCase();
+    if (ampm == 'PM' && hour < 12) hour += 12;
+    if (ampm == 'AM' && hour == 12) hour = 0;
+    return DateTime(year, month, day, hour, minute, second);
+  }
+
+  ({String state, String label, String? validUpto}) _evaluateEwbHealth(dynamic gc) {
+    final ewb = _extractEwbNo(gc);
+    if (ewb == null) {
+      return (state: 'MISSING', label: 'Missing EWB', validUpto: null);
+    }
+    final live = _verifyResultsByEwb[ewb];
+    final raw = gc['ewbRawData'] is Map ? gc['ewbRawData'] as Map : null;
+    final status = (live?['status'] ?? raw?['status'] ?? '').toString().toUpperCase();
+    final rej = (live?['rejectStatus'] ?? raw?['rejectStatus'] ?? '').toString().toUpperCase();
+    final err = live?['error']?.toString().trim();
+    final validUpto = (live?['validUpto'] ?? live?['ewbValidUpto'] ?? raw?['validUpto'] ?? raw?['ewbValidUpto'] ?? gc['ewbValidUpto'])
+        ?.toString()
+        .trim();
+
+    if (err != null && err.isNotEmpty) {
+      return (state: 'ERROR', label: 'NIC Error', validUpto: err);
+    }
+    if (status == 'CNL' || status == 'REJ' || rej == 'Y') {
+      return (state: 'CANCELLED', label: status == 'REJ' || rej == 'Y' ? 'REJECTED' : 'CANCELLED', validUpto: validUpto);
+    }
+
+    final parsed = _parseIndianDateTime(validUpto);
+    if (parsed != null) {
+      final diff = parsed.difference(DateTime.now());
+      if (diff.isNegative) {
+        return (state: 'EXPIRED', label: 'EXPIRED', validUpto: validUpto);
+      }
+      if (diff.inHours <= 12) {
+        return (state: 'EXPIRING', label: 'EXPIRING <12h', validUpto: validUpto);
+      }
+      return (state: 'VALID', label: live != null ? 'VERIFIED' : 'VALID', validUpto: validUpto);
+    }
+
+    if (live != null) {
+      return (state: 'VALID', label: 'VERIFIED', validUpto: validUpto);
+    }
+    return (state: 'UNKNOWN', label: 'UNVERIFIED', validUpto: validUpto);
+  }
+
+  void _selectAllForActiveVehicle() {
+    if (_activeVehicleNo == null) return;
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+      for (final gdm in _pendingGdms) {
+        final v = gdm['vehicle']?['vehicleNumber'] ?? gdm['vehicleNo'] ?? 'UNKNOWN';
+        final id = gdm['id'] as int? ?? 0;
+        if (v == _activeVehicleNo && id > 0) {
+          _selectedGdmIds.add(id);
+        }
+      }
+    });
   }
 
   Future<void> _fetchPendingGdms() async {
@@ -154,6 +237,10 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
       int issueCount = 0;
       final List<String> issueDetails = [];
       for (final r in results) {
+        final ewbKey = (r['ewbNo'] ?? r['ewayBillNo'] ?? '').toString().trim();
+        if (ewbKey.isNotEmpty && r is Map) {
+          _verifyResultsByEwb[ewbKey] = Map<String, dynamic>.from(r);
+        }
         final status = (r['status'] ?? '').toString().toUpperCase();
         final rej = (r['rejectStatus'] ?? '').toString().toUpperCase();
         final err = r['error']?.toString();
@@ -341,6 +428,21 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
         content: Text('Generated & attached cleanly per GSTIN:\n\n$summary'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          if (PrintHelper.isDesktop)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
+              label: const Text('Direct Print'),
+              onPressed: () async {
+                final bytes = await PdfService.generateGdmsPdf(printableGdms, format: 'cewb');
+                if (!ctx.mounted) return;
+                await PrintHelper.printPdf(
+                  ctx,
+                  pdfBytes: bytes,
+                  fileName: 'Master_CEWB.pdf',
+                  directPrint: true,
+                );
+              },
+            ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
             icon: const Icon(Icons.print_rounded, size: 16),
@@ -581,8 +683,11 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
             end: Alignment.bottomCenter,
           ),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: SmoothMouseScroll(
+          controller: _pageScrollController,
+          child: SingleChildScrollView(
+            controller: _pageScrollController,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1300),
@@ -659,6 +764,7 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                 ],
               ),
             ),
+          ),
           ),
         ),
       ),
@@ -1001,6 +1107,41 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                     fillColor: Colors.white,
                   ),
                 ),
+                if (_activeVehicleNo != null) ...[
+                  Builder(
+                    builder: (_) {
+                      final sameTruckTotal = _pendingGdms.where((g) {
+                        final v = g['vehicle']?['vehicleNumber'] ?? g['vehicleNo'] ?? 'UNKNOWN';
+                        return v == _activeVehicleNo;
+                      }).length;
+                      final unselectedSame = sameTruckTotal - _selectedGdmIds.length;
+                      if (unselectedSame <= 0) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _selectAllForActiveVehicle,
+                                icon: const Icon(Icons.done_all_rounded, size: 15, color: Color(0xFF1D4ED8)),
+                                label: Text(
+                                  'Bundle All $sameTruckTotal GDMs for $_activeVehicleNo',
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFEFF6FF),
+                                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ],
             ),
           ),
@@ -1149,7 +1290,39 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
     );
   }
 
+  Widget _buildHealthPill(String text, Color textColor, Color bg, Color border) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(color: textColor, fontWeight: FontWeight.w800, fontSize: 10.5),
+      ),
+    );
+  }
+
   Widget _buildCewbStagingPanel(List<dynamic> stagedGcs) {
+    int validCount = 0;
+    int expiredCount = 0;
+    int expiringCount = 0;
+    int missingCount = 0;
+    for (final gc in stagedGcs) {
+      final h = _evaluateEwbHealth(gc);
+      if (h.state == 'EXPIRED' || h.state == 'CANCELLED' || h.state == 'ERROR') {
+        expiredCount++;
+      } else if (h.state == 'EXPIRING') {
+        expiringCount++;
+      } else if (h.state == 'MISSING') {
+        missingCount++;
+      } else {
+        validCount++;
+      }
+    }
+
     return _buildSwissCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -1163,10 +1336,14 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
               borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
               children: [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.fact_check_rounded, color: Color(0xFF10B981), size: 22),
                     const SizedBox(width: 8),
@@ -1179,26 +1356,27 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                         ),
                         Text(
                           _activeVehicleNo != null
-                              ? 'Active Truck: $_activeVehicleNo'
+                              ? 'Active Truck: $_activeVehicleNo  •  ${stagedGcs.length} GCs ($_totalArticlesInStaging Pkgs)'
                               : 'Select GDMs from the queue on the left',
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
                   ],
                 ),
-                if (_activeVehicleNo != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFA7F3D0)),
-                    ),
-                    child: Text(
-                      '${stagedGcs.length} GCs Ready ($_totalArticlesInStaging Articles)',
-                      style: const TextStyle(color: Color(0xFF065F46), fontWeight: FontWeight.w800, fontSize: 11),
-                    ),
+                if (stagedGcs.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _buildHealthPill('$validCount Valid', const Color(0xFF065F46), const Color(0xFFECFDF5), const Color(0xFFA7F3D0)),
+                      if (expiringCount > 0)
+                        _buildHealthPill('$expiringCount Expiring', const Color(0xFFB45309), const Color(0xFFFFFBEB), const Color(0xFFFDE68A)),
+                      if (expiredCount > 0)
+                        _buildHealthPill('$expiredCount Expired/Issue', const Color(0xFFBE123C), const Color(0xFFFFF1F2), const Color(0xFFFECDD3)),
+                      if (missingCount > 0)
+                        _buildHealthPill('$missingCount Missing', const Color(0xFF475569), const Color(0xFFF1F5F9), const Color(0xFFCBD5E1)),
+                    ],
                   ),
               ],
             ),
@@ -1243,116 +1421,143 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
                 final gcNum = gc['gcNumber']?.toString() ?? 'GC-#';
                 final gdmNum = gc['gdmNumber']?.toString() ?? 'GDM-#';
                 final ewb = _extractEwbNo(gc);
+                final health = _evaluateEwbHealth(gc);
                 final consignee = gc['consignee']?['name'] ?? gc['consigneeName'] ?? 'N/A';
                 final city = gc['consignee']?['city'] ?? gc['city'] ?? '';
                 final isBell = gc['companyString'] == 'BELL';
 
-                return InkWell(
-                  onTap: () => _showConsignmentDetailsModal(gc),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                    child: Row(
-                      children: [
-                        // GC # + Company Tag
-                        Expanded(
-                          flex: 3,
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: isBell ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(color: isBell ? const Color(0xFFA7F3D0) : const Color(0xFFBFDBFE)),
-                                ),
-                                child: Text(
-                                  isBell ? 'BELL' : 'AP',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w900,
-                                    color: isBell ? const Color(0xFF065F46) : const Color(0xFF1E40AF),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  gcNum,
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF0F172A)),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // GDM Ref
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            gdmNum,
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        // EWB
-                        Expanded(
-                          flex: 3,
-                          child: ewb != null
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                Color badgeBg = const Color(0xFFECFDF5);
+                Color badgeBorder = const Color(0xFFA7F3D0);
+                Color badgeText = const Color(0xFF047857);
+                if (health.state == 'EXPIRED' || health.state == 'CANCELLED' || health.state == 'ERROR' || health.state == 'MISSING') {
+                  badgeBg = const Color(0xFFFFF1F2);
+                  badgeBorder = const Color(0xFFFECDD3);
+                  badgeText = const Color(0xFFBE123C);
+                } else if (health.state == 'EXPIRING') {
+                  badgeBg = const Color(0xFFFFFBEB);
+                  badgeBorder = const Color(0xFFFDE68A);
+                  badgeText = const Color(0xFFB45309);
+                } else if (health.state == 'UNKNOWN') {
+                  badgeBg = const Color(0xFFF1F5F9);
+                  badgeBorder = const Color(0xFFCBD5E1);
+                  badgeText = const Color(0xFF334155);
+                }
+
+                return Material(
+                  color: index.isOdd ? const Color(0xFFFAFBFC) : Colors.white,
+                  child: InkWell(
+                    onTap: () => _showConsignmentDetailsModal(gc),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      child: Row(
+                        children: [
+                          // GC # + Company Tag
+                          Expanded(
+                            flex: 3,
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFECFDF5),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                                    color: isBell ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: isBell ? const Color(0xFFA7F3D0) : const Color(0xFFBFDBFE)),
                                   ),
                                   child: Text(
-                                    ewb.toString(),
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF047857),
+                                    isBell ? 'BELL' : 'AP',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w900,
+                                      color: isBell ? const Color(0xFF065F46) : const Color(0xFF1E40AF),
                                     ),
-                                    textAlign: TextAlign.center,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )
-                              : Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFF1F2),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: const Color(0xFFFECDD3)),
-                                  ),
-                                  child: const Text(
-                                    'Missing EWB',
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFFBE123C)),
-                                    textAlign: TextAlign.center,
                                   ),
                                 ),
-                        ),
-                        // Receiver
-                        Expanded(
-                          flex: 4,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                consignee,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.right,
-                              ),
-                              if (city.isNotEmpty)
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    gcNum,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF0F172A)),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // GDM Ref
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              gdmNum,
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          // EWB + Live Expiry / Verify Status
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: badgeBg,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: badgeBorder),
+                                  ),
+                                  child: Text(
+                                    ewb ?? 'Missing EWB',
+                                    style: TextStyle(
+                                      fontFamily: ewb != null ? 'monospace' : null,
+                                      fontSize: ewb != null ? 11 : 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: badgeText,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (ewb != null) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    health.validUpto != null && health.validUpto!.isNotEmpty
+                                        ? '${health.label} • ${health.validUpto}'
+                                        : health.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: badgeText,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          // Receiver
+                          Expanded(
+                            flex: 4,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
                                 Text(
-                                  city,
-                                  style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                                  consignee,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.right,
                                 ),
-                            ],
+                                if (city.isNotEmpty)
+                                  Text(
+                                    city,
+                                    style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.right,
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );
