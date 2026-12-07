@@ -487,11 +487,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   }
 
   Future<void> _fetchEwbDetails() async {
-    final ewb = _ewbNumberController.text.trim();
+    final ewb = _ewbNumberController.text.replaceAll(RegExp(r'\s+'), '').trim();
     if (ewb.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter E-Way Bill Number first')));
       return;
     }
+    _ewbNumberController.text = ewb;
 
     try {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fetching EWB $ewb...')));
@@ -578,13 +579,19 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       }
 
       setState(() {
-        _invoiceNumberController.text = data['docNo'] ?? '';
-        _invoiceValueController.text = data['totInvValue']?.toString() ?? '';
-        _privateMarkController.text = ewb; // Legacy: privateMark gets EWB
+        final fetchedDocNo = (data['docNo'] ?? data['documentNo'] ?? '').toString().trim();
+        if (fetchedDocNo.isNotEmpty) {
+          _invoiceNumberController.text = fetchedDocNo;
+        }
+        final fetchedVal = data['totInvValue']?.toString().trim() ?? '';
+        if (fetchedVal.isNotEmpty) {
+          _invoiceValueController.text = fetchedVal;
+        }
+        _privateMarkController.text = ewb; // Legacy: privateMark gets clean EWB
 
         // Parse date
-        final rawDate = data['docDate'] ?? data['documentDate'];
-        if (rawDate != null) {
+        final rawDate = (data['docDate'] ?? data['documentDate'])?.toString().trim();
+        if (rawDate != null && rawDate.isNotEmpty) {
           if (rawDate.contains('/')) {
             final parts = rawDate.split('/');
             if (parts.length == 3) {
@@ -593,6 +600,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           } else if (rawDate.contains('-') && rawDate.split('-')[0].length == 2) {
             final parts = rawDate.split('-');
             _invoiceDate = DateTime.tryParse('${parts[2]}-${parts[1]}-${parts[0]}') ?? _invoiceDate;
+          } else {
+            _invoiceDate = DateTime.tryParse(rawDate) ?? _invoiceDate;
           }
         }
         
@@ -600,21 +609,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         _selectedConsignee = matchedCnee;
         _partyAutocompleteEpoch++;
 
-        if (data['itemList'] != null && data['itemList'] is List && data['itemList'].isNotEmpty) {
-          for (final r in _itemRows) {
-            r.dispose();
-          }
-          _itemRows.clear();
-          for (var item in data['itemList']) {
-            final row = GcEntryItemRow();
-            row.descriptionController.text = item['productName'] ?? '';
-            row.hsnController.text = item['hsnCode']?.toString() ?? '';
-            final parsedQty = double.tryParse(item['quantity']?.toString() ?? '')?.round();
-            row.articlesController.text = (parsedQty != null && parsedQty > 0) ? parsedQty.toString() : '1';
-            row.godownController.text = _defaultGodown;
-            _itemRows.add(row);
-          }
-        }
+        // Keep Goods rows untouched (matching React ERP): EWB itemList contains raw invoice
+        // product lines (PCS/PKT) rather than physical transport parcels (Cases of Fireworks).
       });
       
       if (mounted) {

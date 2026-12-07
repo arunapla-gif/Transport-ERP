@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.77",
-      buildNumber: 78,
+      version: "1.0.78",
+      buildNumber: 79,
       forceUpdate: false,
-      releaseNotes: "• GC Print Freight Figures: Shows real ₹ Freight, Advance, Balance & Rupees in words on Consignor/Consignee copies whenever Freight Fixed = No (stays FIXED when Fixed = Yes)"
+      releaseNotes: "• EWB Fetch aligned with React ERP: preserves transport Goods rows (no raw invoice itemList dump), strips spaces from pasted EWB numbers, and checks both docNo & documentNo"
     },
     android: {
       version: "1.0.8",
