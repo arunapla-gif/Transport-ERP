@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.73",
-      buildNumber: 74,
+      version: "1.0.74",
+      buildNumber: 75,
       forceUpdate: false,
-      releaseNotes: "• Smooth Mouse-Wheel & Desktop Scroll Upgrade: Always-visible interactive scrollbars, boosted smooth mouse-wheel scrolling (preserving native touchpad), Shift+Wheel horizontal table scroll, and desktop-fitted GDM manifest table"
+      releaseNotes: "• macOS CUPS Direct Print (zero freeze on AirPrint/Canon GX1070), Desktop Top-Bar Printer Switcher, Cmd+P Preview Print, and Smooth Mouse Scroll on Warehouse Inward"
     },
     android: {
       version: "1.0.8",

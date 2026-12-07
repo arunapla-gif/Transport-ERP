@@ -7,6 +7,7 @@ import '../models/consignee.dart';
 import '../models/godown.dart';
 import '../services/api_service.dart';
 import '../widgets/barcode_scanner_modal.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class WarehouseEntryScreen extends StatefulWidget {
   const WarehouseEntryScreen({super.key});
@@ -1951,8 +1952,10 @@ $ewbStr----------------------------------------
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 700;
 
-        return SingleChildScrollView(
+        return SmoothMouseScroll(
           controller: _scrollController,
+          child: SingleChildScrollView(
+            controller: _scrollController,
           padding: EdgeInsets.symmetric(
             horizontal: isMobile ? 12 : 24,
             vertical: isMobile ? 14 : 24,
@@ -3435,6 +3438,7 @@ $ewbStr----------------------------------------
                 ],
               ),
             ),
+          ),
           ),
         );
       },
