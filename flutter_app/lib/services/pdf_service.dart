@@ -230,11 +230,23 @@ class PdfService {
       final cnorAddr = (cnor['address'] ?? '').toString().trim().toUpperCase();
       final cnorCity = (cnor['city'] ?? originCity).toString().trim().toUpperCase();
       final cnorGstin = (cnor['gstin'] ?? 'URP').toString().trim().toUpperCase();
+      final cnorPhone = (gc['senderContactPhone'] ??
+              gc['senderPhone'] ??
+              cnor['phone'] ??
+              '')
+          .toString()
+          .trim();
 
       final cneeName =
           '${cnee['name'] ?? gc['consigneeName'] ?? '-'}'.trim().toUpperCase();
       final cneeAddr = (cnee['address'] ?? '').toString().trim().toUpperCase();
       final cneeGstin = (cnee['gstin'] ?? 'URP').toString().trim().toUpperCase();
+      final cneePhone = (gc['receiverContactPhone'] ??
+              gc['receiverPhone'] ??
+              cnee['phone'] ??
+              '')
+          .toString()
+          .trim();
 
       // Build total packages count
       int totalPkgs = 0;
@@ -629,7 +641,14 @@ class PdfService {
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                                     children: [
-                                      pw.Text('Consignor M/s.', style: labelStyle),
+                                      pw.Row(
+                                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          pw.Text('Consignor M/s.', style: labelStyle),
+                                          if (!isConsigneeCopy && cnorPhone.isNotEmpty)
+                                            pw.Text('Ph: $cnorPhone', style: labelBoldStyle),
+                                        ],
+                                      ),
                                       pw.SizedBox(height: 1.5),
                                       pw.Text(
                                         cnorName,
@@ -654,6 +673,14 @@ class PdfService {
                                         style: smallStyle,
                                         maxLines: 1,
                                       ),
+                                      if (isConsigneeCopy && cnorPhone.isNotEmpty) ...[
+                                        pw.SizedBox(height: 1),
+                                        pw.Text(
+                                          'Ph: $cnorPhone',
+                                          style: labelBoldStyle,
+                                          maxLines: 1,
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -701,7 +728,14 @@ class PdfService {
                                   child: pw.Column(
                                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                                     children: [
-                                      pw.Text('Consignee M/s.', style: labelStyle),
+                                      pw.Row(
+                                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          pw.Text('Consignee M/s.', style: labelStyle),
+                                          if (!isConsigneeCopy && cneePhone.isNotEmpty)
+                                            pw.Text('Ph: $cneePhone', style: labelBoldStyle),
+                                        ],
+                                      ),
                                       pw.SizedBox(height: 1.5),
                                       pw.Text(
                                         cneeName,
@@ -726,6 +760,14 @@ class PdfService {
                                         style: smallStyle,
                                         maxLines: 1,
                                       ),
+                                      if (isConsigneeCopy && cneePhone.isNotEmpty) ...[
+                                        pw.SizedBox(height: 1),
+                                        pw.Text(
+                                          'Ph: $cneePhone',
+                                          style: labelBoldStyle,
+                                          maxLines: 1,
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

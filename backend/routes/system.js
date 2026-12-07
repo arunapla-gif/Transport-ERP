@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.74",
-      buildNumber: 75,
+      version: "1.0.75",
+      buildNumber: 76,
       forceUpdate: false,
-      releaseNotes: "• macOS CUPS Direct Print (zero freeze on AirPrint/Canon GX1070), Desktop Top-Bar Printer Switcher, Cmd+P Preview Print, and Smooth Mouse Scroll on Warehouse Inward"
+      releaseNotes: "• GC Print Phone Number A/B Test: Consignor Copy uses top-right Ph: (Option 1), Consignee Copy uses bottom Ph: line (Option 2); hidden when empty"
     },
     android: {
       version: "1.0.8",
