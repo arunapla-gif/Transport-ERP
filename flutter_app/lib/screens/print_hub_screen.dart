@@ -1,13 +1,12 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:pdf/pdf.dart';
-import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 
 class PrintHubScreen extends StatefulWidget {
   const PrintHubScreen({super.key});
@@ -22,7 +21,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   final TextEditingController _gdmInputController = TextEditingController();
   
   String _gcSearchMode = 'gc'; // 'gc' or 'gdm'
-  String _gcPrefix = 'BELL';
+  String _gcPrefix = 'AP';
   String _gdmPrefix = 'AP';
   String _gdmPrintType = 'gdm'; // 'gdm', 'cewb', 'gdm-combined'
 
@@ -43,6 +42,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   int _gdmPage = 1;
   Timer? _debounce;
 
+  final ScrollController _pageScrollController = ScrollController();
   final ScrollController _gcScrollController = ScrollController();
   final ScrollController _gdmScrollController = ScrollController();
 
@@ -78,6 +78,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     _gdmInputController.dispose();
     _gcSearchController.dispose();
     _gdmSearchController.dispose();
+    _pageScrollController.dispose();
     _gcScrollController.dispose();
     _gdmScrollController.dispose();
     _debounce?.cancel();
@@ -172,7 +173,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   }
 
   void _showGcCopiesModal(List<String> gcNumbers, {List<String>? initialCopies}) {
-    List<String> selectedCopies = List<String>.from(initialCopies ?? ['CONSIGNOR COPY']);
+    List<String> selectedCopies = List<String>.from(initialCopies ?? ['CONSIGNOR COPY', 'CONSIGNEE COPY']);
     showDialog(
       context: context,
       builder: (context) {
@@ -313,15 +314,16 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                   label: const Text('Preview / PDF'),
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
                 ),
-                ElevatedButton.icon(
-                  onPressed: selectedCopies.isEmpty ? null : () async {
-                    Navigator.pop(context);
-                    await _printGcs(gcNumbers, selectedCopies, directPrint: true);
-                  },
-                  icon: const Icon(Icons.print, size: 16),
-                  label: const Text('Silent Print'),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade600, foregroundColor: Colors.white),
-                ),
+                if (PrintHelper.isDesktop)
+                  ElevatedButton.icon(
+                    onPressed: selectedCopies.isEmpty ? null : () async {
+                      Navigator.pop(context);
+                      await _printGcs(gcNumbers, selectedCopies, directPrint: true);
+                    },
+                    icon: const Icon(Icons.bolt_rounded, size: 16),
+                    label: const Text('Direct Print'),
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+                  ),
               ],
             );
           },
@@ -357,8 +359,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final pdfBytes = await PdfService.generateGcPdf(gcs, copies, paperMode: _gcPaperMode);
       final targetFormat = _gcPaperMode == 'a4_half'
           ? PdfPageFormat.a4
-          : (_gcPaperMode == 'a5_rotated' ? PdfPageFormat.a5 : PdfPageFormat.a5.landscape);
-      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, format: targetFormat);
+          : PdfPageFormat.a5.landscape;
+      final fileName = gcNumbers.length == 1
+          ? '${gcNumbers.first}.pdf'
+          : 'Batch_${gcNumbers.length}_GCs.pdf';
+      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, format: targetFormat, fileName: fileName);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error printing GC: $e')));
@@ -430,15 +435,16 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                   label: const Text('Preview / PDF'),
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.teal, foregroundColor: Colors.white),
                 ),
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    await _printGdms(gdmNumbers, directPrint: true);
-                  },
-                  icon: const Icon(Icons.print, size: 16),
-                  label: const Text('Silent Print'),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade600, foregroundColor: Colors.white),
-                ),
+                if (PrintHelper.isDesktop)
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      await _printGdms(gdmNumbers, directPrint: true);
+                    },
+                    icon: const Icon(Icons.bolt_rounded, size: 16),
+                    label: const Text('Direct Print'),
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+                  ),
               ],
             );
           },
@@ -454,7 +460,10 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final gdmFutures = gdmNumbers.map((num) => ApiService.getGdmDetails(num));
       final gdms = await Future.wait(gdmFutures);
       final pdfBytes = await PdfService.generateGdmsPdf(gdms, format: _gdmPrintType);
-      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint);
+      final fileName = gdmNumbers.length == 1
+          ? 'GDM_${gdmNumbers.first}_$_gdmPrintType.pdf'
+          : 'Batch_${gdmNumbers.length}_GDMs_$_gdmPrintType.pdf';
+      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, fileName: fileName);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error printing GDM: $e')));
@@ -727,8 +736,10 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   }
 
   Widget _buildGcTable() {
-    return ListView.separated(
+    return SmoothMouseScroll(
       controller: _gcScrollController,
+      child: ListView.separated(
+        controller: _gcScrollController,
       padding: EdgeInsets.zero,
       itemCount: _recentGcs.length + (_hasMoreGcs ? 1 : 0),
       separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade100),
@@ -762,12 +773,15 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
           },
         );
       },
+    ),
     );
   }
 
   Widget _buildGdmTable() {
-    return ListView.separated(
+    return SmoothMouseScroll(
       controller: _gdmScrollController,
+      child: ListView.separated(
+        controller: _gdmScrollController,
       padding: EdgeInsets.zero,
       itemCount: _recentGdms.length + (_hasMoreGdms ? 1 : 0),
       separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade100),
@@ -801,6 +815,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
           },
         );
       },
+    ),
     );
   }
 
@@ -808,8 +823,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+      body: SmoothMouseScroll(
+        controller: _pageScrollController,
+        child: SingleChildScrollView(
+          controller: _pageScrollController,
+          padding: const EdgeInsets.all(32),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1200),
@@ -971,6 +989,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

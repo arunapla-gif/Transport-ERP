@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.80",
-      buildNumber: 81,
+      version: "1.0.81",
+      buildNumber: 82,
       forceUpdate: false,
-      releaseNotes: "• Govt Compliance & Reports Upgrade: Per-row EWB expiry/NIC status badges, 1-click Bundle All for Lorry, Direct Print CEWB, E-Way Bill Report EWB Date & Valid Upto expiry pills, zebra tables, and Smooth Mouse Scroll"
+      releaseNotes: "• Print Hub Polish: Default Consignor + Consignee copies (ready for A4 2-in-1), Desktop-only Direct Print button, smart PDF filenames (AP-5012.pdf / Batch_N_GCs.pdf), AP default prefix, and Smooth Mouse Scroll"
     },
     android: {
       version: "1.0.8",
