@@ -1,0 +1,16 @@
+# Exclude non-backend projects & dev artifacts from Railpack / Docker build context
+# (Railway only runs backend/ — backend/public/ and backend/downloads/ are kept!)
+flutter_app/
+frontend/
+mobile/
+scratch/
+.github/
+.git/
+*.md
+*.log
+.DS_Store
+backend/node_modules/
+backend/tests/
+backend/check_*.js
+backend/seed-*.js
+
