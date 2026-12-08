@@ -2,12 +2,15 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'services/auth_service.dart';
+import 'services/desktop_http_overrides_stub.dart'
+    if (dart.library.io) 'services/desktop_http_overrides_io.dart';
 import 'services/error_reporter.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  installDesktopHttpOverrides();
   SemanticsBinding.instance.ensureSemantics(); // expose UI tree for accessibility & automated testing
 
   // Global uncaught error guards so desktop/mobile windows never silently freeze or crash

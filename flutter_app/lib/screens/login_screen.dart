@@ -79,10 +79,11 @@ class _LoginScreenState extends State<LoginScreen> {
           _isLoadingUsers = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
+        final detail = e.toString().replaceFirst('Exception: ', '').trim();
         setState(() {
-          _errorMessage = 'Unable to reach server. Check your connection or server URL.';
+          _errorMessage = 'Unable to reach server ($detail). Check connection or Server URL.';
           _isLoadingUsers = false;
         });
       }
