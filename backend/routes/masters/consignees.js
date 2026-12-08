@@ -214,6 +214,38 @@ router.post('/merge', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { name, branch = 'MAIN', stateCode, ...rest } = req.body;
+    const cleanGstin = (rest.gstin || '').toString().trim().toUpperCase();
+    if (cleanGstin) rest.gstin = cleanGstin;
+
+    // Same-GSTIN duplicate prevention guard (15-char valid GSTIN only; allows blank / URP)
+    if (cleanGstin.length === 15 && cleanGstin !== 'URP') {
+      const existingByGstin = await prisma.consignee.findFirst({
+        where: {
+          branch,
+          isActive: true,
+          gstin: { equals: cleanGstin, mode: 'insensitive' }
+        }
+      });
+      if (existingByGstin) {
+        if (rest.migrationType === 'EWB_LITE') {
+          // Reuse existing party and only backfill blank fields
+          const patch = {};
+          if (!existingByGstin.address && rest.address) patch.address = rest.address;
+          if (!existingByGstin.city && rest.city) patch.city = rest.city;
+          if (!existingByGstin.pincode && rest.pincode) patch.pincode = rest.pincode;
+          if (!existingByGstin.state && rest.state) patch.state = rest.state;
+          if (!existingByGstin.stateCode && stateCode) patch.stateCode = stateCode;
+          const updated = Object.keys(patch).length > 0
+            ? await prisma.consignee.update({ where: { id: existingByGstin.id }, data: patch })
+            : existingByGstin;
+          return res.json(updated);
+        }
+        return res.status(400).json({
+          error: `A Consignee with GSTIN ${cleanGstin} already exists ("${existingByGstin.name}"). Please use or edit the existing record.`
+        });
+      }
+    }
+
     const consignee = rest.migrationType === 'EWB_LITE'
       ? await prisma.consignee.upsert({
           where: { name_branch: { name, branch } },
