@@ -1079,13 +1079,16 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                 ),
                 const SizedBox(width: 8),
                 if (isGc) ...[
-                  const SizedBox(width: 96, child: Text('GC NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const SizedBox(width: 86, child: Text('DATE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const Expanded(flex: 4, child: Text('CONSIGNOR → CONSIGNEE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const SizedBox(width: 110, child: Text('TO CITY', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const SizedBox(width: 52, child: Text('PKGS', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const SizedBox(width: 86, child: Text('FREIGHT', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
-                  const SizedBox(width: 54, child: Text('PRINT', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 96, child: Text('GC NO', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 86, child: Text('DATE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const Expanded(flex: 3, child: Text('CONSIGNOR', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 12),
+                  const Expanded(flex: 3, child: Text('CONSIGNEE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 10),
+                  const SizedBox(width: 110, child: Text('TO CITY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 52, child: Text('PKGS', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 86, child: Text('FREIGHT', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 54, child: Text('PRINT', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700))),
                 ] else ...[
                   const SizedBox(width: 110, child: Text('GDM NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
                   const SizedBox(width: 90, child: Text('DATE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
@@ -1154,7 +1157,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                 });
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                 child: Row(
                   children: [
                     SizedBox(
@@ -1181,7 +1184,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                         number,
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: Color(0xFF3730A3),
                           fontFamily: 'monospace',
                         ),
@@ -1189,35 +1192,34 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                     ),
                     SizedBox(
                       width: 86,
-                      child: Text(dateStr, style: const TextStyle(fontSize: 11.5, color: _slate500)),
+                      child: Text(dateStr, style: const TextStyle(fontSize: 12, color: _slate500)),
                     ),
                     Expanded(
-                      flex: 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            cnor,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _slate900),
-                          ),
-                          Text(
-                            '→ $cnee',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, color: _slate500),
-                          ),
-                        ],
+                      flex: 3,
+                      child: Text(
+                        cnor,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _slate900, height: 1.25),
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        cnee,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _slate700, height: 1.25),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     SizedBox(
                       width: 110,
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                           decoration: BoxDecoration(
                             color: _slate100,
                             borderRadius: BorderRadius.circular(5),
@@ -1226,7 +1228,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                             city,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _slate700),
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _slate700),
                           ),
                         ),
                       ),
@@ -1237,7 +1239,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                         '$pkgs',
                         textAlign: TextAlign.right,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: _slate900,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -1250,7 +1252,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                         '₹${freightVal.toStringAsFixed(0)}',
                         textAlign: TextAlign.right,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF059669),
                           fontFeatures: [FontFeature.tabularFigures()],
