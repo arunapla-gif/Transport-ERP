@@ -1,7 +1,26 @@
 const express = require('express');
 const router = express.Router();
+const fs = require('fs');
+const path = require('path');
 const os = require('os');
 const prisma = require('../db');
+
+function getPublishedWebVersion() {
+  try {
+    const versionFile = path.join(__dirname, '../public/version.json');
+    if (fs.existsSync(versionFile)) {
+      const parsed = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+      const version = String(parsed.version || '').trim();
+      const buildNumber = parseInt(parsed.build_number, 10);
+      if (version && Number.isInteger(buildNumber)) {
+        return { version, buildNumber };
+      }
+    }
+  } catch (err) {
+    console.warn('[app-version] Could not read public/version.json:', err.message);
+  }
+  return { version: '1.0.86', buildNumber: 87 };
+}
 
 // ==============================
 // APP VERSION & AUTO-UPDATER
@@ -58,14 +77,15 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
     getPublishedDesktopManifest('macos'),
     getPublishedDesktopManifest('windows'),
   ]);
+  const webVersion = getPublishedWebVersion();
 
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.83",
-      buildNumber: 84,
+      version: webVersion.version,
+      buildNumber: webVersion.buildNumber,
       forceUpdate: false,
-      releaseNotes: "• GC Entry → Recent GCs: Added read-only View popup beside Print & Edit (inspect parties, EWB, goods & freight without touching your current unsaved GC)"
+      releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
       version: "1.0.8",
