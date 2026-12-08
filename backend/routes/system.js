@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.82",
-      buildNumber: 83,
+      version: "1.0.83",
+      buildNumber: 84,
       forceUpdate: false,
-      releaseNotes: "• Print Hub Redesign: Compact equal-height quick-print cards (Enter-to-print), top-bar A5/A4 paper toggle, Batch Print ledger tables with ALL/AP/BELL filters & 1-click row Print, PDF progress spinner, and removed obsolete Print Agent banner"
+      releaseNotes: "• GC Entry → Recent GCs: Added read-only View popup beside Print & Edit (inspect parties, EWB, goods & freight without touching your current unsaved GC)"
     },
     android: {
       version: "1.0.8",

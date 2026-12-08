@@ -1411,6 +1411,20 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
                                     TextButton.icon(
+                                      icon: const Icon(Icons.visibility_outlined, size: 14, color: Color(0xFF0284C7)),
+                                      label: const Text('View', style: TextStyle(fontSize: 12, color: Color(0xFF0284C7), fontWeight: FontWeight.w700)),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () {
+                                        final gcNo = (gc['gcNumber'] ?? '').toString().trim();
+                                        if (gcNo.isNotEmpty) _showRecentGcViewDialog(gcNo);
+                                      },
+                                    ),
+                                    const SizedBox(width: 4),
+                                    TextButton.icon(
                                       icon: const Icon(Icons.print_outlined, size: 14, color: kSlate600),
                                       label: const Text('Print', style: TextStyle(fontSize: 12, color: kSlate600)),
                                       style: TextButton.styleFrom(
@@ -1421,39 +1435,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       onPressed: () async {
                                         final gcNo = (gc['gcNumber'] ?? '').toString().trim();
                                         if (gcNo.isEmpty) return;
-                                        try {
-                                          final full = await ApiService.getGcDetails(gcNo);
-                                          final prefs = await SharedPreferences.getInstance();
-                                          final savedMode = prefs.getString('gc_print_paper_mode');
-                                          final paperMode = (savedMode == 'a5' || savedMode == 'a4_half')
-                                              ? savedMode!
-                                              : 'a5';
-                                          final pdfBytes = await PdfService.generateGcPdf(
-                                            [full],
-                                            ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
-                                            paperMode: paperMode,
-                                          );
-                                          if (!mounted) return;
-                                          await PrintHelper.printPdf(
-                                            this.context,
-                                            pdfBytes: pdfBytes,
-                                            fileName: '$gcNo.pdf',
-                                            format: _formatForPaperMode(paperMode),
-                                            directPrint: false,
-                                          );
-                                        } catch (e) {
-                                          if (mounted) {
-                                            ScaffoldMessenger.of(this.context).showSnackBar(
-                                              SnackBar(
-                                                content: Text('Print failed: ${e.toString().replaceFirst('Exception: ', '')}'),
-                                                backgroundColor: Colors.red.shade700,
-                                              ),
-                                            );
-                                          }
-                                        }
+                                        await _printRecentGcByNumber(gcNo);
                                       },
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4),
                                     TextButton.icon(
                                       icon: const Icon(Icons.edit_outlined, size: 14, color: kIndigo600),
                                       label: const Text('Edit', style: TextStyle(fontSize: 12, color: kIndigo600, fontWeight: FontWeight.w700)),
@@ -1473,6 +1458,363 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _printRecentGcByNumber(String gcNo) async {
+    try {
+      final full = await ApiService.getGcDetails(gcNo);
+      final prefs = await SharedPreferences.getInstance();
+      final savedMode = prefs.getString('gc_print_paper_mode');
+      final paperMode = (savedMode == 'a5' || savedMode == 'a4_half') ? savedMode! : 'a5';
+      final pdfBytes = await PdfService.generateGcPdf(
+        [full],
+        ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
+        paperMode: paperMode,
+      );
+      if (!mounted) return;
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: pdfBytes,
+        fileName: '$gcNo.pdf',
+        format: _formatForPaperMode(paperMode),
+        directPrint: false,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Print failed: ${e.toString().replaceFirst('Exception: ', '')}'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showRecentGcViewDialog(String gcNo) async {
+    Map<String, dynamic>? full;
+    String? err;
+    try {
+      full = await ApiService.getGcDetails(gcNo);
+    } catch (e) {
+      err = e.toString().replaceFirst('Exception: ', '');
+    }
+    if (!mounted) return;
+    if (err != null || full == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load $gcNo: ${err ?? 'Not found'}'), backgroundColor: Colors.red.shade700),
+      );
+      return;
+    }
+
+    final data = full;
+    final cnor = data['consignor'] is Map ? data['consignor'] as Map : const {};
+    final cnee = data['consignee'] is Map ? data['consignee'] as Map : const {};
+    final gdmNo = data['gdm'] is Map ? data['gdm']['gdmNumber']?.toString() : data['gdmNumber']?.toString();
+    final goods = (data['goods'] as List?) ?? const [];
+    final dateStr = data['date']?.toString().split('T').first ?? '-';
+    final invDateStr = data['invoiceDate']?.toString().split('T').first ?? '-';
+    final godownStr = (data['godown'] ?? '').toString().trim();
+    final ewbStr = (data['ewbNumber'] ?? '').toString().trim();
+    final cnorPhone = (data['senderContactPhone'] ?? cnor['phone'] ?? '').toString().trim();
+    final cneePhone = (data['receiverContactPhone'] ?? cnee['phone'] ?? '').toString().trim();
+    final freightFixed = (data['freightFixed'] ?? 'Yes').toString();
+    final freightType = (data['freightType'] ?? 'To Pay').toString();
+    final freightTotal = double.tryParse((data['freightTotal'] ?? '0').toString()) ?? 0;
+    final advancePaid = double.tryParse((data['advancePaid'] ?? '0').toString()) ?? 0;
+    final balanceFreight = double.tryParse((data['balanceFreight'] ?? '0').toString()) ?? 0;
+    final status = (data['status'] ?? 'Created').toString();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 620),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                  border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFC7D2FE)),
+                      ),
+                      child: Text(
+                        gcNo,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF3730A3),
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(dateStr, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kSlate600)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(status, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                          ),
+                          if (gdmNo != null && gdmNo.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEDE9FE),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text('GDM: $gdmNo', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF6D28D9))),
+                            ),
+                          if (godownStr.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE0F2FE),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(godownStr, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF0369A1))),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded, size: 20, color: kSlate500),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Body
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Parties side-by-side
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: kSlate200),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('CONSIGNOR', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate500)),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    (cnor['name'] ?? data['consignorName'] ?? '-').toString(),
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                  ),
+                                  if ((cnor['city'] ?? '').toString().isNotEmpty)
+                                    Text(cnor['city'].toString(), style: const TextStyle(fontSize: 11.5, color: kSlate600)),
+                                  if ((cnor['gstin'] ?? '').toString().isNotEmpty)
+                                    Text('GSTIN: ${cnor['gstin']}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: kSlate600)),
+                                  if (cnorPhone.isNotEmpty)
+                                    Text('Ph: $cnorPhone', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kIndigo700)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: kSlate200),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('CONSIGNEE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate500)),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    (cnee['name'] ?? data['consigneeName'] ?? '-').toString(),
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                  ),
+                                  if ((cnee['city'] ?? '').toString().isNotEmpty)
+                                    Text(cnee['city'].toString(), style: const TextStyle(fontSize: 11.5, color: kSlate600)),
+                                  if ((cnee['gstin'] ?? '').toString().isNotEmpty)
+                                    Text('GSTIN: ${cnee['gstin']}', style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: kSlate600)),
+                                  if (cneePhone.isNotEmpty)
+                                    Text('Ph: $cneePhone', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kIndigo700)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Invoice & EWB strip
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: kSlate200),
+                        ),
+                        child: Wrap(
+                          spacing: 18,
+                          runSpacing: 6,
+                          children: [
+                            Text('Invoice: ${data['invoiceNumber'] ?? '-'} ($invDateStr)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kSlate600)),
+                            Text('Value: ₹${data['invoiceValue'] ?? '-'}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kSlate600)),
+                            if (ewbStr.isNotEmpty)
+                              Text('EWB: $ewbStr', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, fontFamily: 'monospace', color: Color(0xFF047857))),
+                            if ((data['privateMark'] ?? '').toString().trim().isNotEmpty)
+                              Text('Pvt Mark: ${data['privateMark']}', style: const TextStyle(fontSize: 11.5, color: kSlate600)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Goods Breakdown
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: kSlate200),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            Container(
+                              color: const Color(0xFFF1F5F9),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              child: const Row(
+                                children: [
+                                  SizedBox(width: 48, child: Text('QTY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate600))),
+                                  Expanded(flex: 2, child: Text('UNIT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate600))),
+                                  Expanded(flex: 3, child: Text('DESCRIPTION', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate600))),
+                                  SizedBox(width: 60, child: Text('HSN', textAlign: TextAlign.right, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kSlate600))),
+                                ],
+                              ),
+                            ),
+                            if (goods.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(10),
+                                child: Text('No goods rows recorded.', style: TextStyle(fontSize: 12, color: kSlate500)),
+                              )
+                            else
+                              ...goods.map((g) {
+                                final m = g is Map ? g : const {};
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF1F5F9)))),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(width: 48, child: Text('${m['articleCount'] ?? m['articles'] ?? 0}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
+                                      Expanded(flex: 2, child: Text('${m['units'] ?? '-'}', style: const TextStyle(fontSize: 11.5, color: kSlate600))),
+                                      Expanded(flex: 3, child: Text('${m['description'] ?? '-'}', style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F172A)))),
+                                      SizedBox(width: 60, child: Text('${m['hsn'] ?? '-'}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: kSlate500))),
+                                    ],
+                                  ),
+                                );
+                              }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Freight Summary
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: kSlate200),
+                        ),
+                        child: Wrap(
+                          spacing: 18,
+                          runSpacing: 6,
+                          children: [
+                            Text('Terms: $freightType (Fixed: $freightFixed)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+                            Text('Total: ₹${freightTotal.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF059669))),
+                            Text('Advance: ₹${advancePaid.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kSlate600)),
+                            Text('Balance: ₹${balanceFreight.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF1D4ED8))),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Footer Actions
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _printRecentGcByNumber(gcNo);
+                      },
+                      icon: const Icon(Icons.print_rounded, size: 15),
+                      label: const Text('Print'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _loadGcForEdit(gcNo);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 15),
+                      label: const Text('Edit This GC'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kIndigo600,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
