@@ -32,7 +32,16 @@ jobs:
       - name: Build Windows Release EXE
         run: flutter build windows --release
 
-      - name: Package & Publish Windows ZIP & Version Manifest to GitHub Releases (latest)
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $verLine = (Get-Content pubspec.yaml | Where-Object { $_ -match '^version:\s*([^+]+)\+(\d+)' } | Select-Object -First 1)
+          $appVer = if ($verLine -match '^version:\s*([^+]+)\+(\d+)') { $Matches[1].Trim() } else { "1.0.0" }
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "iscc" }
+          & $iscc "/DMyAppVersion=$appVer" "windows\installer.iss"
+
+      - name: Package & Publish Windows Setup EXE, ZIP & Version Manifest to GitHub Releases (latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
@@ -42,8 +51,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create latest --title "Transport ERP Desktop Latest" --notes "Latest macOS DMG and Windows Release builds"
           }
-          # 1. Upload binary FIRST so it is live before the manifest announces the new build
-          gh release upload latest build/TransportERP-Windows-Release.zip --clobber
+          # 1. Upload binaries FIRST so they are live before the manifest announces the new build
+          gh release upload latest build/TransportERP-Windows-Setup.exe build/TransportERP-Windows-Release.zip --clobber
           # 2. Extract exact version & buildNumber from pubspec.yaml and publish manifest LAST
           $verLine = (Get-Content pubspec.yaml | Where-Object { $_ -match '^version:\s*([^+]+)\+(\d+)' } | Select-Object -First 1)
           if ($verLine -match '^version:\s*([^+]+)\+(\d+)') {
