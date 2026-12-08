@@ -17,7 +17,7 @@ router.post('/track', async (req, res) => {
 
   try {
     const response = await axios.post(
-      'https://fastagtracking.com/qiktrack/trackingApi',
+      'https://fastagtracking.com/qiktrack/tracking-Api',
       {
         company_id: companyId,
         tracking_For: 'FASTAG',
@@ -57,7 +57,7 @@ router.post('/rc', async (req, res) => {
 
   try {
     const response = await axios.post(
-      'https://fastagtracking.com/qiktrack/trackingApi',
+      'https://fastagtracking.com/qiktrack/tracking-Api',
       {
         company_id: companyId,
         tracking_For: 'VAHAN',
@@ -68,18 +68,35 @@ router.post('/rc', async (req, res) => {
       { headers: { 'Content-Type': 'application/json' } }
     );
 
-    if (response.data.error === "true" || !response.data.response || response.data.response.length === 0) {
-      return res.status(400).json({ error: response.data.message || 'Error fetching RC data' });
+    const payload = response.data || {};
+    if (payload.success === false || payload.error === "true") {
+      return res.status(400).json({ error: payload.message || 'Error fetching RC data' });
     }
 
-    const xmlData = response.data.response[0]?.response;
-    if (!xmlData) {
+    // New QikTrack/ULIP response format: direct flat JSON with rc_* keys
+    if (payload.rc_regn_no || payload.rc_maker_model || payload.rc_status) {
+      logApiUsage('FastagTracking', 'VAHAN_RC', 'Success', 1.00);
+      return res.json({ success: true, data: payload });
+    }
+
+    // Legacy XML fallback inside response[0].response
+    if (!payload.response || payload.response.length === 0) {
+      return res.status(400).json({ error: payload.message || 'Error fetching RC data' });
+    }
+
+    const rawEntry = payload.response[0]?.response;
+    if (!rawEntry) {
       return res.status(400).json({ error: 'Invalid or empty response from VAHAN API' });
     }
 
-    // Parse XML
+    if (typeof rawEntry === 'object') {
+      logApiUsage('FastagTracking', 'VAHAN_RC', 'Success', 1.00);
+      return res.json({ success: true, data: rawEntry });
+    }
+
+    // Parse XML string
     const parser = new xml2js.Parser({ explicitArray: false });
-    const result = await parser.parseStringPromise(xmlData);
+    const result = await parser.parseStringPromise(rawEntry);
 
     if (!result || !result.VehicleDetails) {
        return res.status(400).json({ error: 'Could not parse RC details' });
