@@ -1,8 +1,14 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/consignor.dart';
 import '../models/consignee.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
+import '../services/pdf_service.dart';
+import '../services/print_helper.dart';
 
 class RetailGcEntryScreen extends StatefulWidget {
   const RetailGcEntryScreen({super.key});
@@ -12,27 +18,56 @@ class RetailGcEntryScreen extends StatefulWidget {
 }
 
 class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
-  // Sender state
-  Consignor? _selectedSender;
-  final TextEditingController _senderContactPhoneController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
-  // Receiver state
-  Consignee? _selectedReceiver;
-  final TextEditingController _receiverContactPhoneController = TextEditingController();
+  // Direct walk-in / auto-filled controllers (no mandatory master popup)
+  Consignor? _matchedSender;
+  final TextEditingController _senderPhoneController = TextEditingController();
+  final TextEditingController _senderNameController = TextEditingController();
+  final TextEditingController _senderCityController = TextEditingController(text: 'SIVAKASI');
+  String _senderGstin = '';
+
+  Consignee? _matchedReceiver;
+  final TextEditingController _receiverPhoneController = TextEditingController();
+  final TextEditingController _receiverNameController = TextEditingController();
   final TextEditingController _destinationCityController = TextEditingController();
+  String _receiverGstin = '';
 
-  // Parcel & Freight state
+  // Parcel, Invoice & Freight state
   final TextEditingController _articlesController = TextEditingController(text: '1');
+  final TextEditingController _goodsDescController = TextEditingController(text: 'Retail Goods');
+  final TextEditingController _invoiceNoController = TextEditingController();
+  final TextEditingController _invoiceValController = TextEditingController();
   final TextEditingController _freightTotalController = TextEditingController();
   String _freightType = 'To Pay';
   String _selectedGodown = '';
 
+  // AI Photo Scan state
+  Uint8List? _scannedImageBytes;
+  bool _isScanningPhoto = false;
+  bool _wasAiFilled = false;
+  bool _isLookingUpSenderPhone = false;
+  bool _isLookingUpReceiverPhone = false;
+
+  // Save & Post-Save state
   List<dynamic> _godowns = [];
   bool _isLoadingGodowns = false;
   bool _isSaving = false;
+  bool _isPrinting = false;
   String? _errorMessage;
   String? _successMessage;
   Gc? _createdGc;
+  Map<String, dynamic>? _createdGcRaw;
+
+  static const List<String> _quickCities = [
+    'CHENNAI',
+    'BENGALURU',
+    'COIMBATORE',
+    'MADURAI',
+    'TRICHY',
+    'SALEM',
+    'HYDERABAD',
+  ];
 
   @override
   void initState() {
@@ -42,10 +77,16 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
 
   @override
   void dispose() {
-    _senderContactPhoneController.dispose();
-    _receiverContactPhoneController.dispose();
+    _senderPhoneController.dispose();
+    _senderNameController.dispose();
+    _senderCityController.dispose();
+    _receiverPhoneController.dispose();
+    _receiverNameController.dispose();
     _destinationCityController.dispose();
     _articlesController.dispose();
+    _goodsDescController.dispose();
+    _invoiceNoController.dispose();
+    _invoiceValController.dispose();
     _freightTotalController.dispose();
     super.dispose();
   }
@@ -70,18 +111,224 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
 
   void _resetForm() {
     setState(() {
-      _selectedSender = null;
-      _senderContactPhoneController.clear();
-      _selectedReceiver = null;
-      _receiverContactPhoneController.clear();
+      _matchedSender = null;
+      _senderPhoneController.clear();
+      _senderNameController.clear();
+      _senderCityController.text = 'SIVAKASI';
+      _senderGstin = '';
+
+      _matchedReceiver = null;
+      _receiverPhoneController.clear();
+      _receiverNameController.clear();
       _destinationCityController.clear();
+      _receiverGstin = '';
+
       _articlesController.text = '1';
+      _goodsDescController.text = 'Retail Goods';
+      _invoiceNoController.clear();
+      _invoiceValController.clear();
       _freightTotalController.clear();
       _freightType = 'To Pay';
+
+      _scannedImageBytes = null;
+      _wasAiFilled = false;
       _errorMessage = null;
       _successMessage = null;
       _createdGc = null;
+      _createdGcRaw = null;
     });
+  }
+
+  // --- AI Photo Scan (Camera or Gallery) ---
+  Future<void> _scanBillPhoto(ImageSource source) async {
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+    });
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      setState(() {
+        _scannedImageBytes = bytes;
+        _isScanningPhoto = true;
+        _wasAiFilled = false;
+      });
+
+      final b64 = base64Encode(bytes);
+      final ext = picked.name.toLowerCase();
+      final mimeType = ext.endsWith('.png') ? 'image/png' : 'image/jpeg';
+
+      final data = await ApiService.scanRetailBill(b64, mimeType: mimeType);
+
+      if (!mounted) return;
+      setState(() {
+        final sName = (data['senderName'] ?? '').toString().trim();
+        final sPhone = (data['senderPhone'] ?? '').toString().trim();
+        final sCity = (data['senderCity'] ?? '').toString().trim();
+        final sGstin = (data['senderGstin'] ?? '').toString().trim();
+
+        final rName = (data['receiverName'] ?? '').toString().trim();
+        final rPhone = (data['receiverPhone'] ?? '').toString().trim();
+        final rCity = (data['receiverCity'] ?? '').toString().trim();
+        final rGstin = (data['receiverGstin'] ?? '').toString().trim();
+
+        final invNo = (data['invoiceNumber'] ?? '').toString().trim();
+        final invVal = (data['invoiceValue'] ?? 0);
+        final arts = int.tryParse((data['articles'] ?? '1').toString()) ?? 1;
+        final desc = (data['goodsDescription'] ?? '').toString().trim();
+
+        if (sName.isNotEmpty) {
+          _senderNameController.text = sName.toUpperCase();
+          _matchedSender = null;
+        }
+        if (sPhone.isNotEmpty) _senderPhoneController.text = sPhone;
+        if (sCity.isNotEmpty) _senderCityController.text = sCity.toUpperCase();
+        if (sGstin.isNotEmpty) _senderGstin = sGstin.toUpperCase();
+
+        if (rName.isNotEmpty) {
+          _receiverNameController.text = rName.toUpperCase();
+          _matchedReceiver = null;
+        }
+        if (rPhone.isNotEmpty) _receiverPhoneController.text = rPhone;
+        if (rCity.isNotEmpty) _destinationCityController.text = rCity.toUpperCase();
+        if (rGstin.isNotEmpty) _receiverGstin = rGstin.toUpperCase();
+
+        if (invNo.isNotEmpty) _invoiceNoController.text = invNo;
+        if (invVal is num && invVal > 0) {
+          _invoiceValController.text = invVal.toStringAsFixed(0);
+        }
+        _articlesController.text = (arts > 0 ? arts : 1).toString();
+        if (desc.isNotEmpty) _goodsDescController.text = desc;
+
+        _wasAiFilled = true;
+        _isScanningPhoto = false;
+      });
+
+      // Silently check if extracted phone matches an existing repeat customer
+      if (_senderPhoneController.text.trim().length == 10 && _senderNameController.text.trim().isEmpty) {
+        _lookupPartyByPhone(_senderPhoneController.text.trim(), isSender: true);
+      }
+      if (_receiverPhoneController.text.trim().length == 10 && _receiverNameController.text.trim().isEmpty) {
+        _lookupPartyByPhone(_receiverPhoneController.text.trim(), isSender: false);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isScanningPhoto = false;
+          _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+        });
+      }
+    }
+  }
+
+  // --- Phone-First Auto-Fill for Repeat Walk-In Customers ---
+  Future<void> _lookupPartyByPhone(String phone, {required bool isSender}) async {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length != 10) return;
+    setState(() {
+      if (isSender) {
+        _isLookingUpSenderPhone = true;
+      } else {
+        _isLookingUpReceiverPhone = true;
+      }
+    });
+    try {
+      if (isSender) {
+        final list = await ApiService.getConsignors(query: digits, limit: 5);
+        if (mounted && list.isNotEmpty) {
+          final match = list.first;
+          setState(() {
+            _matchedSender = match;
+            if (_senderNameController.text.trim().isEmpty) {
+              _senderNameController.text = match.name;
+            }
+            if ((match.city ?? '').trim().isNotEmpty) {
+              _senderCityController.text = match.city!.trim().toUpperCase();
+            }
+          });
+        }
+      } else {
+        final list = await ApiService.getConsignees(query: digits, limit: 5);
+        if (mounted && list.isNotEmpty) {
+          final match = list.first;
+          setState(() {
+            _matchedReceiver = match;
+            if (_receiverNameController.text.trim().isEmpty) {
+              _receiverNameController.text = match.name;
+            }
+            if (_destinationCityController.text.trim().isEmpty &&
+                (match.city ?? '').trim().isNotEmpty) {
+              _destinationCityController.text = match.city!.trim().toUpperCase();
+            }
+          });
+        }
+      }
+    } catch (_) {
+      // Non-blocking convenience lookup
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (isSender) {
+            _isLookingUpSenderPhone = false;
+          } else {
+            _isLookingUpReceiverPhone = false;
+          }
+        });
+      }
+    }
+  }
+
+  Future<int> _resolveOrCreateParty({
+    required bool isSender,
+    required String name,
+    required String phone,
+    required String city,
+    required String gstin,
+    required String branch,
+  }) async {
+    if (isSender && _matchedSender != null && _matchedSender!.name.toUpperCase() == name.toUpperCase()) {
+      return _matchedSender!.id;
+    }
+    if (!isSender && _matchedReceiver != null && _matchedReceiver!.name.toUpperCase() == name.toUpperCase()) {
+      return _matchedReceiver!.id;
+    }
+
+    final cleanGstin = gstin.trim().length == 15 ? gstin.trim().toUpperCase() : 'URP';
+    final payload = {
+      'name': name.trim().toUpperCase(),
+      'phone': phone.trim(),
+      'city': city.trim().toUpperCase(),
+      'gstin': cleanGstin,
+      'migrationType': 'RETAIL_WITH_PHONE',
+      'branch': branch,
+    };
+
+    try {
+      if (isSender) {
+        final created = await ApiService.saveConsignor(payload);
+        return created.id;
+      } else {
+        final created = await ApiService.saveConsignee(payload);
+        return created.id;
+      }
+    } catch (_) {
+      // If name or GSTIN already exists in this branch, look it up and reuse cleanly
+      if (isSender) {
+        final existing = await ApiService.getConsignors(query: name.trim(), limit: 10);
+        if (existing.isNotEmpty) return existing.first.id;
+      } else {
+        final existing = await ApiService.getConsignees(query: name.trim(), limit: 10);
+        if (existing.isNotEmpty) return existing.first.id;
+      }
+      rethrow;
+    }
   }
 
   Future<void> _handleSave() async {
@@ -90,49 +337,84 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       _successMessage = null;
     });
 
-    if (_selectedSender == null) {
-      setState(() => _errorMessage = 'Please select a Sender (Consignor)');
+    final senderName = _senderNameController.text.trim();
+    final senderPhone = _senderPhoneController.text.trim();
+    final senderCity = _senderCityController.text.trim().isEmpty
+        ? 'SIVAKASI'
+        : _senderCityController.text.trim();
+
+    final receiverName = _receiverNameController.text.trim();
+    final receiverPhone = _receiverPhoneController.text.trim();
+    final destCity = _destinationCityController.text.trim();
+
+    if (senderName.isEmpty) {
+      setState(() => _errorMessage = 'Please enter Sender Name (or scan the bill photo)');
       return;
     }
-    if (_selectedReceiver == null) {
-      setState(() => _errorMessage = 'Please select a Receiver (Consignee)');
+    if (receiverName.isEmpty) {
+      setState(() => _errorMessage = 'Please enter Receiver Name (or scan the bill photo)');
       return;
     }
-    if (_senderContactPhoneController.text.trim().isEmpty) {
-      setState(() => _errorMessage = 'Sender contact phone is required for this parcel');
+    if (receiverPhone.isEmpty) {
+      setState(() => _errorMessage = 'Receiver mobile number is required for parcel delivery');
       return;
     }
-    if (_receiverContactPhoneController.text.trim().isEmpty) {
-      setState(() => _errorMessage = 'Receiver contact phone is required for this parcel');
+    if (destCity.isEmpty) {
+      setState(() => _errorMessage = 'Destination City is required');
       return;
     }
     final articles = int.tryParse(_articlesController.text.trim());
     if (articles == null || articles <= 0) {
-      setState(() => _errorMessage = 'Please enter a valid number of articles');
+      setState(() => _errorMessage = 'Please enter a valid number of boxes/articles');
       return;
     }
     final freightTotal = double.tryParse(_freightTotalController.text.trim());
     if (freightTotal == null || freightTotal <= 0) {
-      setState(() => _errorMessage = 'Please enter a valid freight amount');
+      setState(() => _errorMessage = 'Please enter a valid Freight amount (₹)');
+      return;
+    }
+    if (_selectedGodown.trim().isEmpty) {
+      setState(() => _errorMessage = 'Please select a Target Godown');
       return;
     }
 
-    if (_selectedGodown.trim().isEmpty) {
-      setState(() => _errorMessage = 'Please select a Target Godown (1-8 or FACTORY)');
-      return;
-    }
     setState(() => _isSaving = true);
 
     try {
       final now = DateTime.now();
-      final dateStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      final dateStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final timeStr =
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
       final branch = ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN';
       final fyStart = now.month >= 4 ? now.year : now.year - 1;
       final fyStr = '$fyStart-${fyStart + 1}';
 
+      // Resolve or create walk-in parties under RETAIL_WITH_PHONE (keeps B2B Master clean)
+      final senderId = await _resolveOrCreateParty(
+        isSender: true,
+        name: senderName,
+        phone: senderPhone,
+        city: senderCity,
+        gstin: _senderGstin,
+        branch: branch,
+      );
+      final receiverId = await _resolveOrCreateParty(
+        isSender: false,
+        name: receiverName,
+        phone: receiverPhone,
+        city: destCity,
+        gstin: _receiverGstin,
+        branch: branch,
+      );
+
+      // Retail is always THE BELL LORRY AGENCIES (RET-xxxx series -> prints under BELL)
       final String retSeq = await ApiService.getNextGcNumber(mode: 'RET');
       final isPaid = _freightType == 'Paid';
+      final invVal = double.tryParse(_invoiceValController.text.trim()) ?? 0.0;
+      final goodsDesc = _goodsDescController.text.trim().isEmpty
+          ? 'Retail Goods'
+          : _goodsDescController.text.trim();
 
       final payload = {
         'gcNumber': 'RET-$retSeq',
@@ -142,25 +424,28 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
         'date': dateStr,
         'time': timeStr,
         'status': 'Created',
+        'origin': senderCity.toUpperCase(),
+        'destination': destCity.toUpperCase(),
         'godown': _selectedGodown.trim(),
-        'consignorId': _selectedSender!.id,
-        'consigneeId': _selectedReceiver!.id,
-        'senderContactPhone': _senderContactPhoneController.text.trim(),
-        'receiverContactPhone': _receiverContactPhoneController.text.trim(),
+        'consignorId': senderId,
+        'consigneeId': receiverId,
+        'senderContactPhone': senderPhone,
+        'receiverContactPhone': receiverPhone,
+        'invoiceNumber': _invoiceNoController.text.trim(),
+        'invoiceValue': invVal,
         'freightType': _freightType == 'Billed' ? 'T.B.B.' : _freightType,
         'freightTotal': freightTotal,
         'freightRate': 0,
         'advancePaid': isPaid ? freightTotal : 0.0,
         'balanceFreight': isPaid ? 0.0 : freightTotal,
-        'freightFixed': 'Yes',
+        'freightFixed': 'No',
         'actualWeight': 'FIXED',
-        'invoiceValue': 0,
         'goods': [
           {
             'articles': articles,
             'units': 'Parcels',
             'godown': _selectedGodown.trim(),
-            'description': 'Retail Goods',
+            'description': goodsDesc,
             'weight': 10,
             'rate': 0,
             'amount': freightTotal,
@@ -169,11 +454,28 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       };
 
       final gc = await ApiService.createGc(payload);
+      final printableRaw = <String, dynamic>{
+        ...payload,
+        'gcNumber': gc.gcNumber,
+        'consignor': {
+          'name': senderName.toUpperCase(),
+          'city': senderCity.toUpperCase(),
+          'phone': senderPhone,
+          'gstin': _senderGstin.length == 15 ? _senderGstin : 'URP',
+        },
+        'consignee': {
+          'name': receiverName.toUpperCase(),
+          'city': destCity.toUpperCase(),
+          'phone': receiverPhone,
+          'gstin': _receiverGstin.length == 15 ? _receiverGstin : 'URP',
+        },
+      };
 
       if (mounted) {
         setState(() {
           _createdGc = gc;
-          _successMessage = 'Retail Quick Bill #${gc.gcNumber} generated successfully!';
+          _createdGcRaw = printableRaw;
+          _successMessage = 'Bell Retail Bill #${gc.gcNumber} created!';
           _isSaving = false;
         });
       }
@@ -187,20 +489,77 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
     }
   }
 
+  Future<void> _printCreatedGc() async {
+    if (_createdGcRaw == null) return;
+    setState(() => _isPrinting = true);
+    try {
+      final bytes = await PdfService.generateGcPdf(
+        [_createdGcRaw!],
+        ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
+        paperMode: 'a5',
+      );
+      if (!mounted) return;
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: '${(_createdGc?.gcNumber ?? 'Retail_GC').replaceAll('/', '_')}.pdf',
+        directPrint: false,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPrinting = false);
+    }
+  }
+
+  Future<void> _shareWhatsAppReceipt() async {
+    if (_createdGc == null) return;
+    final digits = _receiverPhoneController.text.replaceAll(RegExp(r'\D'), '');
+    final waPhone = digits.length == 10 ? '91$digits' : digits;
+    final msg = [
+      '🚚 *THE BELL LORRY AGENCIES*',
+      '359, Thiruthangal Road, Sivakasi',
+      '--------------------------------',
+      '🧾 *LR / GC No:* ${_createdGc!.gcNumber}',
+      '📤 *From:* ${_senderNameController.text.trim().toUpperCase()}',
+      '📥 *To:* ${_receiverNameController.text.trim().toUpperCase()} (${_destinationCityController.text.trim().toUpperCase()})',
+      '📦 *Articles:* ${_articlesController.text.trim()} Parcel(s)',
+      '💰 *Freight:* ₹${_freightTotalController.text.trim()} ($_freightType)',
+      '--------------------------------',
+      'Thank you for booking with The Bell Lorry Agencies!',
+    ].join('\n');
+
+    final url = Uri.parse(
+      waPhone.isNotEmpty
+          ? 'https://wa.me/$waPhone?text=${Uri.encodeComponent(msg)}'
+          : 'https://wa.me/?text=${Uri.encodeComponent(msg)}',
+    );
+    await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
+
   void _openCustomerSearchDialog({required bool isSender}) {
     showDialog(
       context: context,
-      builder: (ctx) => _CustomerSearchModal(
+      builder: (ctx) => _QuickCustomerPickerDialog(
         isSender: isSender,
-        onSelected: (customer) {
+        onSelected: (name, phone, city, gstin, party) {
           setState(() {
             if (isSender) {
-              _selectedSender = customer as Consignor;
-              _senderContactPhoneController.text = customer.phone ?? '';
+              _matchedSender = party as Consignor?;
+              _senderNameController.text = name;
+              if (phone.isNotEmpty) _senderPhoneController.text = phone;
+              if (city.isNotEmpty) _senderCityController.text = city.toUpperCase();
+              _senderGstin = gstin;
             } else {
-              _selectedReceiver = customer as Consignee;
-              _receiverContactPhoneController.text = customer.phone ?? '';
-              _destinationCityController.text = customer.city ?? '';
+              _matchedReceiver = party as Consignee?;
+              _receiverNameController.text = name;
+              if (phone.isNotEmpty) _receiverPhoneController.text = phone;
+              if (city.isNotEmpty) _destinationCityController.text = city.toUpperCase();
+              _receiverGstin = gstin;
             }
           });
         },
@@ -210,601 +569,528 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeBranch = ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN';
+    final isNarrow = MediaQuery.of(context).size.width < 700;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0B132B) : const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF1F5F9),
       body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Modern Swiss Midnight Slate Cockpit
-            _buildCockpitHeader(activeBranch),
-
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: EdgeInsets.fromLTRB(
+          isNarrow ? 12 : 24,
+          14,
+          isNarrow ? 12 : 24,
+          36,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. BELL Retail Banner
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF1E1B4B), Color(0xFF312E81)],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
                     children: [
-                      // Error Banner
-                      if (_errorMessage != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          margin: const EdgeInsets.only(bottom: 20),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF1F2),
-                            border: Border.all(color: const Color(0xFFFECDD3)),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.error_outline_rounded, color: Color(0xFFE11D48)),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _errorMessage!,
-                                  style: const TextStyle(
-                                    color: Color(0xFFBE123C),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close, size: 18, color: Color(0xFFBE123C)),
-                                onPressed: () => setState(() => _errorMessage = null),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-
-                      // Success Confirmation Banner
-                      if (_successMessage != null && _createdGc != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          margin: const EdgeInsets.only(bottom: 20),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFECFDF5), Color(0xFFF0FDF4)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFA7F3D0)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: const Icon(Icons.check_circle_rounded, color: Colors.white, size: 28),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _successMessage!,
-                                      style: const TextStyle(
-                                        color: Color(0xFF065F46),
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'From: ${_selectedSender?.name ?? ""} ➔ To: ${_selectedReceiver?.name ?? ""}',
-                                      style: const TextStyle(color: Color(0xFF047857), fontSize: 13, fontWeight: FontWeight.w600),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              ElevatedButton.icon(
-                                onPressed: _resetForm,
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('Book Next Parcel'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF059669),
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-
-                      // Main Form Container Card
                       Container(
-                        padding: const EdgeInsets.all(28),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
+                          color: Colors.amber.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
                         ),
+                        child: const Icon(Icons.flash_on_rounded, color: Color(0xFFFBBF24), size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Sender and Receiver Dual Columns
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                final isNarrow = constraints.maxWidth < 700;
-                                return Flex(
-                                  direction: isNarrow ? Axis.vertical : Axis.horizontal,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Sender Card (FROM)
-                                    Expanded(
-                                      flex: isNarrow ? 0 : 1,
-                                      child: _buildCustomerCard(
-                                        title: 'SENDER (FROM)',
-                                        icon: Icons.person_pin_circle_rounded,
-                                        iconColor: const Color(0xFF6366F1),
-                                        isSender: true,
-                                        customer: _selectedSender,
-                                        phoneController: _senderContactPhoneController,
-                                        onSelect: () => _openCustomerSearchDialog(isSender: true),
-                                        onClear: () {
-                                          setState(() {
-                                            _selectedSender = null;
-                                            _senderContactPhoneController.clear();
-                                          });
-                                        },
-                                        isDark: isDark,
-                                      ),
-                                    ),
-                                    SizedBox(width: isNarrow ? 0 : 20, height: isNarrow ? 20 : 0),
-                                    // Receiver Card (TO)
-                                    Expanded(
-                                      flex: isNarrow ? 0 : 1,
-                                      child: _buildCustomerCard(
-                                        title: 'RECEIVER (TO)',
-                                        icon: Icons.location_on_rounded,
-                                        iconColor: const Color(0xFF059669),
-                                        isSender: false,
-                                        customer: _selectedReceiver,
-                                        phoneController: _receiverContactPhoneController,
-                                        destinationCityController: _destinationCityController,
-                                        onSelect: () => _openCustomerSearchDialog(isSender: false),
-                                        onClear: () {
-                                          setState(() {
-                                            _selectedReceiver = null;
-                                            _receiverContactPhoneController.clear();
-                                            _destinationCityController.clear();
-                                          });
-                                        },
-                                        isDark: isDark,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
+                            Text(
+                              'THE BELL LORRY AGENCIES',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                                letterSpacing: 0.3,
+                              ),
                             ),
-                            const SizedBox(height: 28),
-                            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-                            const SizedBox(height: 24),
-
-                            // Parcel & Freight Configuration Section
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFECFDF5),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: const Icon(Icons.inventory_2_rounded, color: Color(0xFF059669), size: 18),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'PARCEL & VALUATION DETAILS',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                final isNarrow = constraints.maxWidth < 700;
-                                return Column(
-                                  children: [
-                                    Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        // Number of Articles
-                                        Expanded(
-                                          flex: 2,
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              const Text(
-                                                'NO. OF ARTICLES *',
-                                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              TextField(
-                                                controller: _articlesController,
-                                                keyboardType: TextInputType.number,
-                                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                                                decoration: _inputDecoration(isDark, hint: '1'),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              // Quick Article increment pills
-                                              Wrap(
-                                                spacing: 6,
-                                                children: [1, 2, 5, 10].map((val) {
-                                                  return InkWell(
-                                                    onTap: () {
-                                                      final cur = int.tryParse(_articlesController.text.trim()) ?? 0;
-                                                      setState(() => _articlesController.text = (cur + val).toString());
-                                                    },
-                                                    borderRadius: BorderRadius.circular(6),
-                                                    child: Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                      decoration: BoxDecoration(
-                                                        color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
-                                                        borderRadius: BorderRadius.circular(6),
-                                                        border: Border.all(color: isDark ? const Color(0xFF475569) : const Color(0xFFE2E8F0)),
-                                                      ),
-                                                      child: Text(
-                                                        '+$val',
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight: FontWeight.w800,
-                                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                                        ),
-                                                      ),
-                                                      ),
-                                                    );
-                                                  }).toList(),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 16),
-
-                                        // Payment / Freight Type
-                                        Expanded(
-                                          flex: 2,
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              const Text(
-                                                'PAYMENT / FREIGHT TYPE',
-                                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              DropdownButtonFormField<String>(
-                                                value: _freightType,
-                                                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                                decoration: _inputDecoration(isDark),
-                                                items: const [
-                                                  DropdownMenuItem(value: 'To Pay', child: Text('To Pay', style: TextStyle(fontWeight: FontWeight.bold))),
-                                                  DropdownMenuItem(value: 'Paid', child: Text('Paid', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF059669)))),
-                                                  DropdownMenuItem(value: 'Billed', child: Text('Billed (T.B.B.)', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF3B82F6)))),
-                                                ],
-                                                onChanged: (val) {
-                                                  if (val != null) setState(() => _freightType = val);
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-
-                                        if (!isNarrow) ...[
-                                          const SizedBox(width: 16),
-                                          // Target Godown
-                                          Expanded(
-                                            flex: 2,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                const Text(
-                                                  'TARGET GODOWN',
-                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                                ),
-                                                const SizedBox(height: 6),
-                                                _isLoadingGodowns
-                                                    ? const SizedBox(
-                                                        height: 48,
-                                                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                                                      )
-                                                    : DropdownButtonFormField<String>(
-                                                        value: _godowns.any((g) => g['name']?.toString().trim() == _selectedGodown)
-                                                            ? _selectedGodown
-                                                            : null,
-                                                        hint: const Text('Select Godown *', style: TextStyle(fontSize: 13)),
-                                                        dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                                                        decoration: _inputDecoration(isDark),
-                                                        items: _godowns
-                                                            .map((g) => g['name']?.toString().trim() ?? '')
-                                                            .where((n) => n.isNotEmpty)
-                                                            .toSet()
-                                                            .map((name) {
-                                                          return DropdownMenuItem<String>(
-                                                            value: name,
-                                                            child: Text(
-                                                              name,
-                                                              overflow: TextOverflow.ellipsis,
-                                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                                                            ),
-                                                          );
-                                                        }).toList(),
-                                                        onChanged: (val) {
-                                                          if (val != null) setState(() => _selectedGodown = val);
-                                                        },
-                                                      ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 24),
-
-                                    // Hero Freight Amount Card & Action
-                                    Container(
-                                      padding: const EdgeInsets.all(22),
-                                      decoration: BoxDecoration(
-                                        gradient: const LinearGradient(
-                                          colors: [Color(0xFFECFDF5), Color(0xFFD1FAE5)],
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                        ),
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: const Color(0xFFA7F3D0)),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: const Color(0xFF10B981).withValues(alpha: 0.08),
-                                            blurRadius: 14,
-                                            offset: const Offset(0, 6),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(14),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF059669).withValues(alpha: 0.15),
-                                              borderRadius: BorderRadius.circular(16),
-                                            ),
-                                            child: const Icon(Icons.currency_rupee_rounded, color: Color(0xFF059669), size: 30),
-                                          ),
-                                          const SizedBox(width: 18),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                const Text(
-                                                  'TOTAL FREIGHT AMOUNT (₹) *',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: Color(0xFF065F46),
-                                                    letterSpacing: 0.5,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                TextField(
-                                                  controller: _freightTotalController,
-                                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                                  style: const TextStyle(
-                                                    fontSize: 28,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: Color(0xFF065F46),
-                                                  ),
-                                                  decoration: InputDecoration(
-                                                    border: InputBorder.none,
-                                                    isDense: true,
-                                                    contentPadding: EdgeInsets.zero,
-                                                    hintText: '0.00',
-                                                    hintStyle: TextStyle(
-                                                      color: const Color(0xFF065F46).withValues(alpha: 0.35),
-                                                      fontWeight: FontWeight.w900,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          ElevatedButton.icon(
-                                            onPressed: (_isSaving || _createdGc != null) ? null : _handleSave,
-                                            icon: _isSaving
-                                                ? const SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                                  )
-                                                : const Icon(Icons.flash_on_rounded, size: 20),
-                                            label: Text(
-                                              _isSaving ? 'Generating Bill...' : 'Generate Quick Bill',
-                                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
-                                            ),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF059669),
-                                              foregroundColor: Colors.white,
-                                              elevation: 0,
-                                              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
+                            Text(
+                              'Retail Quick Bill • Snap Bill Photo to Auto-Fill',
+                              style: TextStyle(color: Color(0xFFC7D2FE), fontSize: 11.5),
                             ),
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 48),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCockpitHeader(String activeBranch) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF059669), Color(0xFF10B981)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF059669).withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text(
+                          'BELL',
+                          style: TextStyle(
+                            color: Color(0xFF1E1B4B),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 11,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.flash_on_rounded, color: Colors.white, size: 28),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
+
+                const SizedBox(height: 12),
+
+                // 2. Success Card (if bill just created)
+                if (_createdGc != null) ...[
+                  _buildSuccessCard(),
+                  const SizedBox(height: 14),
+                ],
+
+                // 3. Error Banner
+                if (_errorMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              color: Color(0xFF991B1B),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
+                // 4. AI Photo Scanner Card
+                _buildPhotoScannerCard(),
+                const SizedBox(height: 12),
+
+                // 5. Sender Card
+                _buildSectionCard(
+                  title: 'SENDER (CONSIGNOR)',
+                  icon: Icons.outbox_rounded,
+                  accent: const Color(0xFF2563EB),
+                  trailing: TextButton.icon(
+                    onPressed: () => _openCustomerSearchDialog(isSender: true),
+                    icon: const Icon(Icons.search_rounded, size: 16),
+                    label: const Text('Existing', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
+                      _buildInput(
+                        controller: _senderPhoneController,
+                        label: 'Sender Mobile (auto-fills repeat sender)',
+                        hint: '10-digit mobile number',
+                        icon: Icons.phone_android_rounded,
+                        keyboardType: TextInputType.phone,
+                        suffix: _isLookingUpSenderPhone
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : null,
+                        onChanged: (v) {
+                          if (v.replaceAll(RegExp(r'\D'), '').length == 10) {
+                            _lookupPartyByPhone(v, isSender: true);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
-                          const Text(
-                            'Retail Quick Bill',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: -0.5,
+                          Expanded(
+                            flex: 3,
+                            child: _buildInput(
+                              controller: _senderNameController,
+                              label: 'Sender Name *',
+                              hint: 'Shop or Person Name',
+                              icon: Icons.person_outline_rounded,
+                              textCapitalization: TextCapitalization.characters,
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.bolt_rounded, size: 12, color: Color(0xFF34D399)),
-                                SizedBox(width: 4),
-                                Text(
-                                  'FAST COUNTER POS',
-                                  style: TextStyle(
-                                    color: Color(0xFF34D399),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF334155),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'BRANCH: $activeBranch',
-                              style: const TextStyle(
-                                color: Color(0xFFCBD5E1),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          Expanded(
+                            flex: 2,
+                            child: _buildInput(
+                              controller: _senderCityController,
+                              label: 'From City',
+                              hint: 'SIVAKASI',
+                              icon: Icons.location_city_rounded,
+                              textCapitalization: TextCapitalization.characters,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      const Text(
-                        '1-Click instant parcel booking for walk-in retail customers with automatic contact verification',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF94A3B8),
-                          fontWeight: FontWeight.w500,
-                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 6. Receiver Card
+                _buildSectionCard(
+                  title: 'RECEIVER (CONSIGNEE)',
+                  icon: Icons.move_to_inbox_rounded,
+                  accent: const Color(0xFF059669),
+                  trailing: TextButton.icon(
+                    onPressed: () => _openCustomerSearchDialog(isSender: false),
+                    icon: const Icon(Icons.search_rounded, size: 16),
+                    label: const Text('Existing', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildInput(
+                        controller: _receiverPhoneController,
+                        label: 'Receiver Mobile *',
+                        hint: '10-digit mobile number',
+                        icon: Icons.phone_rounded,
+                        keyboardType: TextInputType.phone,
+                        suffix: _isLookingUpReceiverPhone
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : null,
+                        onChanged: (v) {
+                          if (v.replaceAll(RegExp(r'\D'), '').length == 10) {
+                            _lookupPartyByPhone(v, isSender: false);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      _buildInput(
+                        controller: _receiverNameController,
+                        label: 'Receiver Name *',
+                        hint: 'Buyer / Receiver Name',
+                        icon: Icons.badge_outlined,
+                        textCapitalization: TextCapitalization.characters,
+                      ),
+                      const SizedBox(height: 10),
+                      _buildInput(
+                        controller: _destinationCityController,
+                        label: 'Destination City *',
+                        hint: 'e.g. CHENNAI, BENGALURU, MADURAI',
+                        icon: Icons.place_rounded,
+                        textCapitalization: TextCapitalization.characters,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _quickCities.map((city) {
+                          final active = _destinationCityController.text.trim().toUpperCase() == city;
+                          return InkWell(
+                            onTap: () => setState(() => _destinationCityController.text = city),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: active ? const Color(0xFF059669) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: active ? const Color(0xFF059669) : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Text(
+                                city,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: active ? Colors.white : const Color(0xFF334155),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ],
                   ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _resetForm,
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Reset Form', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFCBD5E1),
-                    side: const BorderSide(color: Color(0xFF475569)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                const SizedBox(height: 12),
+
+                // 7. Parcel & Freight Card
+                _buildSectionCard(
+                  title: 'PARCEL & FREIGHT',
+                  icon: Icons.inventory_2_rounded,
+                  accent: const Color(0xFFD97706),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          // Articles Stepper
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Boxes / Articles *',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF475569),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Container(
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.remove_rounded, size: 18),
+                                        onPressed: () {
+                                          final v = int.tryParse(_articlesController.text) ?? 1;
+                                          if (v > 1) {
+                                            setState(() => _articlesController.text = '${v - 1}');
+                                          }
+                                        },
+                                      ),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _articlesController,
+                                          textAlign: TextAlign.center,
+                                          keyboardType: TextInputType.number,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 16,
+                                          ),
+                                          decoration: const InputDecoration(
+                                            border: InputBorder.none,
+                                            isDense: true,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.add_rounded, size: 18),
+                                        onPressed: () {
+                                          final v = int.tryParse(_articlesController.text) ?? 1;
+                                          setState(() => _articlesController.text = '${v + 1}');
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          // Freight Amount
+                          Expanded(
+                            flex: 3,
+                            child: _buildInput(
+                              controller: _freightTotalController,
+                              label: 'Freight Amount (₹) *',
+                              hint: 'e.g. 250',
+                              icon: Icons.currency_rupee_rounded,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Payment Mode Pills
+                      const Text(
+                        'Freight Mode',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: ['To Pay', 'Paid', 'Billed'].map((mode) {
+                          final selected = _freightType == mode;
+                          final color = mode == 'Paid'
+                              ? const Color(0xFF059669)
+                              : (mode == 'To Pay'
+                                  ? const Color(0xFFDC2626)
+                                  : const Color(0xFF4F46E5));
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(right: mode == 'Billed' ? 0 : 8),
+                              child: InkWell(
+                                onTap: () => setState(() => _freightType = mode),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  height: 40,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: selected ? color : const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: selected ? color : const Color(0xFFCBD5E1),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    mode,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: selected ? Colors.white : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Goods & Optional Bill Details
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: _buildInput(
+                              controller: _goodsDescController,
+                              label: 'Goods Description',
+                              hint: 'Retail Goods / Crackers',
+                              icon: Icons.category_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: _buildInput(
+                              controller: _invoiceNoController,
+                              label: 'Bill No (Optional)',
+                              hint: 'Inv #',
+                              icon: Icons.receipt_long_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Target Godown Chips
+                      const Text(
+                        'Target Godown *',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (_isLoadingGodowns)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 6),
+                          child: LinearProgressIndicator(minHeight: 2),
+                        )
+                      else
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _godowns.map((g) {
+                            final name = (g['name'] ?? '').toString().trim();
+                            final active = _selectedGodown == name;
+                            return InkWell(
+                              onTap: () => setState(() => _selectedGodown = name),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: active ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: active ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: active ? Colors.white : const Color(0xFF334155),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                    ],
                   ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // 8. Primary Action Buttons
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _isSaving ? null : _resetForm,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Clear', style: TextStyle(fontWeight: FontWeight.w700)),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(96, 52),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _isSaving ? null : _handleSave,
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                              )
+                            : const Icon(Icons.bolt_rounded, size: 22),
+                        label: Text(
+                          _isSaving ? 'Generating Bill...' : 'Generate Bell Quick Bill',
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(52),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          elevation: 2,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -814,207 +1100,104 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
     );
   }
 
-  Widget _buildCustomerCard({
-    required String title,
-    required IconData icon,
-    required Color iconColor,
-    required bool isSender,
-    required dynamic customer,
-    required TextEditingController phoneController,
-    TextEditingController? destinationCityController,
-    required VoidCallback onSelect,
-    required VoidCallback onClear,
-    required bool isDark,
-  }) {
-    if (customer == null) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: iconColor, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            InkWell(
-              onTap: onSelect,
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: iconColor.withValues(alpha: 0.4),
-                    width: 1.5,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Icon(Icons.person_search_rounded, size: 34, color: iconColor),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Search / Add ${isSender ? "Sender" : "Receiver"}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: iconColor,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Fast lookup by phone, GSTIN, or name',
-                      style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
+  Widget _buildPhotoScannerCard() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: iconColor.withValues(alpha: 0.5),
+          color: _wasAiFilled ? const Color(0xFF10B981) : const Color(0xFFC7D2FE),
           width: 1.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(icon, color: iconColor, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                  letterSpacing: 0.5,
+              Expanded(
+                flex: 3,
+                child: ElevatedButton.icon(
+                  onPressed: _isScanningPhoto ? null : () => _scanBillPhoto(ImageSource.camera),
+                  icon: _isScanningPhoto
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : const Icon(Icons.camera_alt_rounded, size: 20),
+                  label: Text(
+                    _isScanningPhoto ? 'Reading Bill Photo...' : 'Take Bill Photo',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F172A),
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                  ),
                 ),
               ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: onClear,
-                icon: const Icon(Icons.close, size: 14),
-                label: const Text('Change', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFE11D48),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  onPressed: _isScanningPhoto ? null : () => _scanBillPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_rounded, size: 18),
+                  label: const Text('Gallery', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Selected Customer Info Card
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  customer.name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    if (customer.city != null && customer.city.isNotEmpty) ...[
-                      const Icon(Icons.location_city_rounded, size: 13, color: Color(0xFF64748B)),
-                      const SizedBox(width: 4),
-                      Text(customer.city, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 12),
-                    ],
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: customer.gstin != null && customer.gstin != 'URP'
-                            ? const Color(0xFFEEF2FF)
-                            : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        customer.gstin != null && customer.gstin != 'URP' ? customer.gstin : 'URP (No GST)',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: customer.gstin != null && customer.gstin != 'URP'
-                              ? const Color(0xFF4338CA)
-                              : const Color(0xFF64748B),
-                        ),
+          if (_wasAiFilled || _scannedImageBytes != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: _wasAiFilled ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  if (_scannedImageBytes != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(
+                        _scannedImageBytes!,
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.cover,
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Parcel Contact Phone (Required)
-          const Text(
-            'PARCEL CONTACT PHONE *',
-            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: phoneController,
-            keyboardType: TextInputType.phone,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            decoration: _inputDecoration(isDark, hint: 'e.g. 9876543210'),
-          ),
-
-          if (destinationCityController != null) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'DESTINATION CITY',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: destinationCityController,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              decoration: _inputDecoration(isDark, hint: 'Destination city'),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _isScanningPhoto
+                          ? 'Extracting Sender, Receiver, Mobile & City with AI...'
+                          : 'Auto-filled from bill photo — please verify details & enter Freight ₹',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _wasAiFilled ? const Color(0xFF065F46) : const Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -1022,455 +1205,302 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(bool isDark, {String? hint}) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      filled: true,
-      fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+  Widget _buildSuccessCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF10B981), width: 1.5),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Color(0xFF059669), size: 24),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _successMessage ?? 'Bill Generated!',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF065F46),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: _isPrinting ? null : _printCreatedGc,
+                icon: _isPrinting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.print_rounded, size: 17),
+                label: const Text('Print / PDF', style: TextStyle(fontWeight: FontWeight.w800)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: _shareWhatsAppReceipt,
+                icon: const Icon(Icons.chat_rounded, size: 17),
+                label: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.w800)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF16A34A),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _resetForm,
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Next Bill', style: TextStyle(fontWeight: FontWeight.w800)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF065F46),
+                  side: const BorderSide(color: Color(0xFF10B981)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5),
+    );
+  }
+
+  Widget _buildSectionCard({
+    required String title,
+    required IconData icon,
+    required Color accent,
+    required Widget child,
+    Widget? trailing,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 17, color: accent),
+              const SizedBox(width: 7),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.5,
+                  color: accent,
+                ),
+              ),
+              const Spacer(),
+              if (trailing != null) trailing,
+            ],
+          ),
+          const Divider(height: 16, color: Color(0xFFF1F5F9)),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInput({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+    Widget? suffix,
+    ValueChanged<String>? onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF475569),
+          ),
+        ),
+        const SizedBox(height: 5),
+        TextField(
+          controller: controller,
+          keyboardType: keyboardType,
+          textCapitalization: textCapitalization,
+          onChanged: onChanged,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: Color(0xFF94A3B8)),
+            prefixIcon: Icon(icon, size: 18, color: const Color(0xFF64748B)),
+            suffixIcon: suffix != null
+                ? Padding(padding: const EdgeInsets.all(12), child: suffix)
+                : null,
+            filled: true,
+            fillColor: const Color(0xFFF8FAFC),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.6),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _CustomerSearchModal extends StatefulWidget {
+/// Optional quick picker for repeat customers (not required for walk-in new customers)
+class _QuickCustomerPickerDialog extends StatefulWidget {
   final bool isSender;
-  final Function(dynamic) onSelected;
+  final void Function(String name, String phone, String city, String gstin, dynamic party) onSelected;
 
-  const _CustomerSearchModal({
+  const _QuickCustomerPickerDialog({
     required this.isSender,
     required this.onSelected,
   });
 
   @override
-  State<_CustomerSearchModal> createState() => _CustomerSearchModalState();
+  State<_QuickCustomerPickerDialog> createState() => _QuickCustomerPickerDialogState();
 }
 
-class _CustomerSearchModalState extends State<_CustomerSearchModal> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  final TextEditingController _searchController = TextEditingController();
-  List<dynamic> _searchResults = [];
-  bool _isSearching = false;
-
-  // New Customer Form
-  final _createFormKey = GlobalKey<FormState>();
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController();
-  final TextEditingController _gstinController = TextEditingController();
-  bool _isUnregistered = false;
-  bool _isVerifyingGst = false;
-  bool _isCreating = false;
-  String? _createError;
+class _QuickCustomerPickerDialogState extends State<_QuickCustomerPickerDialog> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  List<dynamic> _results = [];
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _performSearch('');
+    _search('');
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
-    _searchController.dispose();
-    _nameController.dispose();
-    _phoneController.dispose();
-    _cityController.dispose();
-    _gstinController.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _performSearch(String query) async {
-    setState(() => _isSearching = true);
+  Future<void> _search(String q) async {
+    setState(() => _loading = true);
     try {
-      if (widget.isSender) {
-        final list = await ApiService.getConsignors(query: query);
-        if (mounted) setState(() => _searchResults = list);
-      } else {
-        final list = await ApiService.getConsignees(query: query);
-        if (mounted) setState(() => _searchResults = list);
-      }
-    } catch (_) {
-      if (mounted) setState(() => _searchResults = []);
-    } finally {
-      if (mounted) setState(() => _isSearching = false);
-    }
-  }
-
-  Future<void> _verifyGst() async {
-    final gstin = _gstinController.text.trim();
-    if (gstin.isEmpty) return;
-
-    setState(() {
-      _isVerifyingGst = true;
-      _createError = null;
-    });
-
-    try {
-      final res = await ApiService.verifyGST(gstin);
-      final taxpayer = res['taxpayerInfo'] ?? res['data'] ?? {};
-      final tradeName = taxpayer['tradeNam']?.toString() ?? taxpayer['lgnm']?.toString();
-      final addr = taxpayer['pradr']?['addr'] ?? {};
-      final city = addr['loc']?.toString() ?? addr['city']?.toString() ?? addr['dst']?.toString();
-
-      if (tradeName != null && tradeName.isNotEmpty) {
-        _nameController.text = tradeName;
-      }
-      if (city != null && city.isNotEmpty) {
-        _cityController.text = city;
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _createError = 'Failed to verify GSTIN: ${e.toString().replaceAll("Exception:", "").trim()}');
-      }
-    } finally {
-      if (mounted) setState(() => _isVerifyingGst = false);
-    }
-  }
-
-  Future<void> _handleCreateCustomer() async {
-    if (!_createFormKey.currentState!.validate()) return;
-
-    setState(() {
-      _isCreating = true;
-      _createError = null;
-    });
-
-    final branch = ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN';
-    final payload = {
-      'name': _nameController.text.trim(),
-      'phone': _phoneController.text.trim(),
-      'city': _cityController.text.trim(),
-      'gstin': _isUnregistered ? 'URP' : _gstinController.text.trim().toUpperCase(),
-      'migrationType': 'RETAIL_WITH_PHONE',
-      'branch': branch,
-    };
-
-    try {
-      dynamic created;
-      if (widget.isSender) {
-        created = await ApiService.saveConsignor(payload);
-      } else {
-        created = await ApiService.saveConsignee(payload);
-      }
-      if (mounted) {
-        widget.onSelected(created);
-        Navigator.pop(context);
-      }
-    } catch (e) {
+      final list = widget.isSender
+          ? await ApiService.getConsignors(query: q, limit: 40)
+          : await ApiService.getConsignees(query: q, limit: 40);
       if (mounted) {
         setState(() {
-          _createError = e.toString().replaceAll('Exception:', '').trim();
-          _isCreating = false;
+          _results = list;
+          _loading = false;
         });
       }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final label = widget.isSender ? 'Sender' : 'Receiver';
-
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540, maxHeight: 620),
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 520),
         child: Column(
           children: [
-            // Top Bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.person_search_rounded, color: Color(0xFF059669), size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Select or Add $label',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    widget.isSender ? 'Pick Existing Sender' : 'Pick Existing Receiver',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                   ),
+                  const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    color: const Color(0xFF94A3B8),
+                    icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-
-            TabBar(
-              controller: _tabController,
-              labelColor: const Color(0xFF059669),
-              unselectedLabelColor: const Color(0xFF64748B),
-              indicatorColor: const Color(0xFF059669),
-              indicatorWeight: 3,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-              tabs: [
-                Tab(icon: const Icon(Icons.search_rounded, size: 18), text: 'Search Existing $label'),
-                Tab(icon: const Icon(Icons.person_add_rounded, size: 18), text: 'Create New $label'),
-              ],
-            ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
-
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  // Tab 1: Search Existing
-                  Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (val) => _performSearch(val),
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
-                            hintText: 'Search $label by name, phone or GSTIN...',
-                            hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                            filled: true,
-                            fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: _isSearching
-                            ? const Center(child: CircularProgressIndicator(color: Color(0xFF059669)))
-                            : _searchResults.isEmpty
-                                ? Center(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        const Icon(Icons.search_off_rounded, size: 40, color: Color(0xFF94A3B8)),
-                                        const SizedBox(height: 8),
-                                        Text('No $label found', style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
-                                        const SizedBox(height: 4),
-                                        Text('Switch to "Create New" tab to register.', style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-                                      ],
-                                    ),
-                                  )
-                                : ListView.separated(
-                                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                                    itemCount: _searchResults.length,
-                                    separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                                    itemBuilder: (ctx, idx) {
-                                      final item = _searchResults[idx];
-                                      return ListTile(
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                        title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                                        subtitle: Text(
-                                          '${item.phone ?? "No phone"} • ${item.city ?? "No city"}',
-                                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                                        ),
-                                        trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF059669)),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                        onTap: () {
-                                          widget.onSelected(item);
-                                          Navigator.pop(context);
-                                        },
-                                      );
-                                    },
-                                  ),
-                      ),
-                    ],
-                  ),
-
-                  // Tab 2: Create New
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.all(22),
-                    child: Form(
-                      key: _createFormKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_createError != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFF1F2),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFFECDD3)),
-                              ),
-                              child: Text(_createError!, style: const TextStyle(color: Color(0xFF9F1239), fontSize: 12, fontWeight: FontWeight.bold)),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-
-                          // GSTIN with Unregistered Checkbox
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('GSTIN (OPTIONAL)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                              Row(
-                                children: [
-                                  Checkbox(
-                                    value: _isUnregistered,
-                                    activeColor: const Color(0xFF059669),
-                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _isUnregistered = val ?? false;
-                                        if (_isUnregistered) _gstinController.clear();
-                                      });
-                                    },
-                                  ),
-                                  const Text('Unregistered (URP)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _gstinController,
-                                  enabled: !_isUnregistered,
-                                  textCapitalization: TextCapitalization.characters,
-                                  decoration: InputDecoration(
-                                    hintText: 'e.g. 27AADCB2230M1Z2',
-                                    filled: true,
-                                    fillColor: _isUnregistered
-                                        ? (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9))
-                                        : (isDark ? const Color(0xFF0F172A) : Colors.white),
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              ElevatedButton(
-                                onPressed: (_isUnregistered || _isVerifyingGst) ? null : _verifyGst,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF059669),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: _isVerifyingGst
-                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : const Text('Verify GST', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Name
-                          const Text('CUSTOMER NAME *', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                          const SizedBox(height: 4),
-                          TextFormField(
-                            controller: _nameController,
-                            decoration: InputDecoration(
-                              hintText: 'Company or personal name',
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            validator: (v) => v == null || v.trim().isEmpty ? 'Name required' : null,
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Phone & City
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('PHONE NUMBER *', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                                    const SizedBox(height: 4),
-                                    TextFormField(
-                                      controller: _phoneController,
-                                      keyboardType: TextInputType.phone,
-                                      decoration: InputDecoration(
-                                        hintText: '10-digit mobile',
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                      validator: (v) => v == null || v.trim().isEmpty ? 'Phone required' : null,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('CITY / DESTINATION', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                                    const SizedBox(height: 4),
-                                    TextFormField(
-                                      controller: _cityController,
-                                      decoration: InputDecoration(
-                                        hintText: 'City name',
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed: _isCreating ? null : _handleCreateCustomer,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF059669),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: _isCreating
-                                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : Text('Register & Select $label', style: const TextStyle(fontWeight: FontWeight.w900)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: TextField(
+                controller: _searchCtrl,
+                autofocus: true,
+                onChanged: _search,
+                decoration: InputDecoration(
+                  hintText: 'Search by name, phone, or city...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
               ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _results.isEmpty
+                      ? const Center(child: Text('No matching party found.'))
+                      : ListView.separated(
+                          itemCount: _results.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, i) {
+                            final item = _results[i];
+                            final name = widget.isSender
+                                ? (item as Consignor).name
+                                : (item as Consignee).name;
+                            final phone = widget.isSender
+                                ? ((item as Consignor).phone ?? '')
+                                : ((item as Consignee).phone ?? '');
+                            final city = widget.isSender
+                                ? ((item as Consignor).city ?? '')
+                                : ((item as Consignee).city ?? '');
+                            final gstin = widget.isSender
+                                ? ((item as Consignor).gstin ?? '')
+                                : ((item as Consignee).gstin ?? '');
+                            return ListTile(
+                              dense: true,
+                              title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                              subtitle: Text(
+                                [if (phone.isNotEmpty) phone, if (city.isNotEmpty) city].join(' • '),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onTap: () {
+                                widget.onSelected(name, phone, city, gstin, item);
+                                Navigator.pop(context);
+                              },
+                            );
+                          },
+                        ),
             ),
           ],
         ),

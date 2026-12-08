@@ -3361,6 +3361,94 @@ app.post('/api/scan-ewb', async (req, res) => {
   }
 });
 
+// Retail Quick Bill Photo OCR (Gemini Vision) — extracts Sender, Receiver, Phone, City, Articles & Invoice
+app.post('/api/scan-retail-bill', async (req, res) => {
+  try {
+    const { imageBase64, mimeType } = req.body || {};
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      return res.status(400).json({ error: 'Please provide a bill photo.' });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(500).json({ error: 'Gemini API key is missing in backend.' });
+    }
+
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-2.5-flash',
+      generationConfig: { responseMimeType: 'application/json' },
+    });
+
+    const prompt = `You are an Indian transport logistics data-entry assistant (Tamil Nadu / Sivakasi).
+Read the attached photo of a retail invoice, cash bill, parcel label, or handwritten slip (English or Tamil).
+Extract the consignment details into this exact JSON schema (use "" for missing text and 0 for missing numbers):
+{
+  "senderName": "Shop or sender name (From / Consignor)",
+  "senderPhone": "10-digit Indian mobile number of sender (digits only, or empty string)",
+  "senderCity": "Sender city/town",
+  "senderAddress": "Short sender address if printed",
+  "senderGstin": "15-char GSTIN of sender if printed, else empty string",
+  "receiverName": "Buyer or receiver name (To / Consignee)",
+  "receiverPhone": "10-digit Indian mobile number of receiver (digits only, or empty string)",
+  "receiverCity": "Destination city/town of receiver (important!)",
+  "receiverAddress": "Short receiver address if printed",
+  "receiverPincode": "6-digit pincode if printed",
+  "receiverGstin": "15-char GSTIN of receiver if printed, else empty string",
+  "invoiceNumber": "Bill / Invoice number if printed",
+  "invoiceValue": 0,
+  "articles": 1,
+  "goodsDescription": "Short goods description (e.g. Crackers, Printing, Parcels, Textile)"
+}
+Rules:
+- Strip +91 / 0 prefix from phone numbers so each phone is 10 digits if possible.
+- If multiple numbers exist for a party, pick the primary mobile number (starts with 6, 7, 8, or 9).
+- If only "To" (receiver) is written on a parcel slip, leave sender fields empty.
+- Keep names clean and uppercase/title-case without extra noise like "M/s" or "To:".
+- If articles / boxes / bundles count is mentioned, put that integer in "articles", otherwise 1.`;
+
+    const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+    const imagePart = {
+      inlineData: {
+        data: cleanBase64,
+        mimeType: mimeType || 'image/jpeg',
+      },
+    };
+
+    const result = await model.generateContent([prompt, imagePart]);
+    const rawText = result.response.text().trim();
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+
+    const cleanPhone = (val) => {
+      const digits = String(val || '').replace(/\D/g, '');
+      if (digits.length > 10) return digits.slice(-10);
+      return digits;
+    };
+
+    const data = {
+      senderName: String(parsed.senderName || '').trim(),
+      senderPhone: cleanPhone(parsed.senderPhone),
+      senderCity: String(parsed.senderCity || '').trim(),
+      senderAddress: String(parsed.senderAddress || '').trim(),
+      senderGstin: String(parsed.senderGstin || '').trim().toUpperCase(),
+      receiverName: String(parsed.receiverName || '').trim(),
+      receiverPhone: cleanPhone(parsed.receiverPhone),
+      receiverCity: String(parsed.receiverCity || '').trim(),
+      receiverAddress: String(parsed.receiverAddress || '').trim(),
+      receiverPincode: String(parsed.receiverPincode || '').replace(/\D/g, '').slice(0, 6),
+      receiverGstin: String(parsed.receiverGstin || '').trim().toUpperCase(),
+      invoiceNumber: String(parsed.invoiceNumber || '').trim(),
+      invoiceValue: Number(parsed.invoiceValue) || 0,
+      articles: Math.max(1, parseInt(parsed.articles, 10) || 1),
+      goodsDescription: String(parsed.goodsDescription || 'Retail Goods').trim() || 'Retail Goods',
+    };
+
+    res.json({ ok: true, data });
+  } catch (error) {
+    console.error('Retail Bill AI Scan Error:', error);
+    res.status(500).json({ error: error.message || 'Could not read bill photo. Please try a clearer photo.' });
+  }
+});
+
 app.post('/api/godown-ai', async (req, res) => {
   try {
     const { audioData, queryText, mimeType, stockContext } = req.body;

@@ -34,6 +34,18 @@ class AuthService {
       _role.toLowerCase() == 'admin' || _assignedBranch.toUpperCase() == 'ALL';
   static bool get isLoggedIn => _token != null && _token!.isNotEmpty;
 
+  /// True when Shankar (or a mobile-retail-only operator) signs in on Android/iOS.
+  /// On Desktop/Web PC, Shankar retains normal full operator access.
+  static bool get isMobileRetailOnly {
+    if (isAdmin) return false;
+    final bool isMobileApp = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (!isMobileApp) return false;
+    final lowerName = _userName.trim().toLowerCase();
+    return lowerName.contains('shankar') || _permissions['mobileRetailOnly'] == true;
+  }
+
   /// Module-level access helper (safe defaults for worker accounts)
   static bool hasModule(String key) {
     if (isAdmin) return true;
@@ -48,6 +60,7 @@ class AuthService {
   /// Screen-index access gate used by sidebar, mobile drawer, and Home quick-actions
   static bool canAccessScreen(int index) {
     if (isAdmin) return true;
+    if (isMobileRetailOnly) return index == 23;
     if (index == 18) return true; // Home Dashboard
     // Admin-only system & legacy archive screens
     if (index == 24 || index == 25 || index == 26 || index == 28 || index == 29) {

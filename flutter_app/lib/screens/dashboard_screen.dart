@@ -57,6 +57,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    if (AuthService.isMobileRetailOnly) {
+      _activeScreenIndex = 23; // Direct to Retail Quick Bill on mobile
+      _loadedIndices
+        ..clear()
+        ..add(23);
+    }
     _resetInactivityTimer();
     ApiService.onUnauthorized = _handleSessionExpired;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -520,6 +526,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 750;
+    final isRetailLocked = AuthService.isMobileRetailOnly;
     final allScreens = _getAllScreens();
 
     return Listener(
@@ -530,15 +537,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: const Color(0xFFF1F5F9),
-        drawer: isMobile ? _buildMobileDrawer() : null,
+        drawer: (isMobile && !isRetailLocked) ? _buildMobileDrawer() : null,
         appBar: PreferredSize(
-          preferredSize: Size.fromHeight(isMobile ? 56 : 58),
-          child: isMobile ? _buildMobileAppBar() : _buildDesktopAppBar(),
+          preferredSize: Size.fromHeight((isMobile || isRetailLocked) ? 56 : 58),
+          child: (isMobile || isRetailLocked) ? _buildMobileAppBar() : _buildDesktopAppBar(),
         ),
         body: KeyedSubtree(
           key: ValueKey('branch_epoch_$_branchReloadEpoch'),
           child: IndexedStack(
-            index: _activeScreenIndex,
+            index: isRetailLocked ? 23 : _activeScreenIndex,
             children: List.generate(allScreens.length, (i) {
               if (!_loadedIndices.contains(i)) {
                 return const SizedBox.shrink();
@@ -547,7 +554,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }),
           ),
         ),
-        bottomNavigationBar: isMobile ? _buildMobileBottomNav() : null,
+        bottomNavigationBar: (isMobile && !isRetailLocked) ? _buildMobileBottomNav() : null,
       ),
     );
   }
@@ -580,12 +587,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 8.0),
             child: Row(
               children: [
-                // Hamburger Menu Button
-                IconButton(
-                  icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
-                  tooltip: 'Open ERP Menu',
-                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                ),
+                // Hamburger Menu Button (hidden in mobile Retail-Only mode)
+                if (!AuthService.isMobileRetailOnly)
+                  IconButton(
+                    icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 24),
+                    tooltip: 'Open ERP Menu',
+                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                  )
+                else
+                  const SizedBox(width: 8),
 
                 // Mini Brand Icon
                 Container(

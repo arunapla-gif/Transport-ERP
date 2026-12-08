@@ -1543,6 +1543,32 @@ class ApiService {
     }
   }
 
+  // --- Retail Quick Bill AI Photo Scan (Gemini Vision) ---
+  static Future<Map<String, dynamic>> scanRetailBill(
+    String imageBase64, {
+    String mimeType = 'image/jpeg',
+  }) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/scan-retail-bill');
+    final response = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({
+            'imageBase64': imageBase64,
+            'mimeType': mimeType,
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    _handleUnauthorized(response.statusCode);
+    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    if (response.statusCode == 200 && decoded is Map) {
+      return Map<String, dynamic>.from(decoded['data'] ?? decoded);
+    } else {
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Could not scan bill photo (${response.statusCode})');
+    }
+  }
+
   // --- Warehouse Intelligence & Analytics ---
   static Future<Map<String, dynamic>> getWarehouseIntelligence({
     String fy = 'ALL',
