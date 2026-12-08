@@ -336,7 +336,16 @@ Future<String?> runAndroidInAppUpdate({
   }
   try {
     onProgress(0.03, 'Connecting to update server...');
-    final apkFile = File('${Directory.systemTemp.path}/ap_bell_erp_update.apk');
+    const channel = MethodChannel('com.transporterp/updater');
+    String cachePath = Directory.systemTemp.path;
+    try {
+      final nativeCache = await channel.invokeMethod<String>('getCacheDir');
+      if (nativeCache != null && nativeCache.isNotEmpty) {
+        cachePath = nativeCache;
+      }
+    } catch (_) {}
+
+    final apkFile = File('$cachePath/ap_bell_erp_update.apk');
     if (await apkFile.exists()) {
       await apkFile.delete();
     }
@@ -378,8 +387,10 @@ Future<String?> runAndroidInAppUpdate({
     }
 
     onProgress(0.96, 'Opening Android installer...');
-    const channel = MethodChannel('com.transporterp/updater');
-    await channel.invokeMethod('installApk', {'path': apkFile.path});
+    final installStatus = await channel.invokeMethod<dynamic>('installApk', {'path': apkFile.path});
+    if (installStatus == 'NEEDS_PERMISSION') {
+      return 'Please turn ON "Allow from this source" for AP.BELL ERP in the Settings screen that just opened, then tap Update again.';
+    }
     onProgress(1.0, 'Tap "Update" on the Android prompt to finish.');
     return null;
   } catch (e) {
