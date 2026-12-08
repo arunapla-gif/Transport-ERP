@@ -758,7 +758,7 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'See consignments assigned to A.P. ROADLINES & THE BELL LORRY AGENCIES before the truck reaches your godown',
+                            'See consignments assigned to A.P. LORRY AGENCIES & THE BELL LORRY AGENCIES before the truck reaches your godown',
                             style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                           ),
                         ],
@@ -1052,7 +1052,7 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
             ),
             const SizedBox(height: 8),
             const Text(
-              'Click "Sync from NIC Portal" above to fetch all E-Way Bills assigned by consignors to A.P. ROADLINES and THE BELL LORRY AGENCIES for the selected date.\n\nEach bill is automatically cross-checked against your Warehouse Inward & GC Register.',
+              'Click "Sync from NIC Portal" above to fetch all E-Way Bills assigned by consignors to A.P. LORRY AGENCIES and THE BELL LORRY AGENCIES for the selected date.\n\nEach bill is automatically cross-checked against your Warehouse Inward & GC Register.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.45),
             ),

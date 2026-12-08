@@ -167,9 +167,10 @@ class PdfService {
           (gc['branch']?.toString().toUpperCase().contains('BNG') ?? false);
 
       final companyName =
-          isAp ? 'A.P. ROADLINES' : 'THE BELL LORRY AGENCIES';
-      const companyAddress =
-          '359, THIRUTHANGAL ROAD, (OPP. TNEB), SIVAKASI - 626 123';
+          isAp ? 'A.P. LORRY AGENCIES' : 'THE BELL LORRY AGENCIES';
+      final companyAddress = isAp
+          ? '363, THIRUTHANGAL ROAD, (OPP. TNEB), SIVAKASI - 626 123'
+          : '359, THIRUTHANGAL ROAD, (OPP. TNEB), SIVAKASI - 626 123';
       final companyGstin =
           isAp ? '33AADHP9192F1Z0' : '33AGKPK2374D1ZN';
       final companyPhone = isAp ? '' : '  |  Ph: 04562-221253';
@@ -2199,8 +2200,10 @@ class PdfService {
     final isAp = firstGcNo.toUpperCase().startsWith('AP') ||
         gdmNo.toUpperCase().startsWith('AP');
 
-    final companyName = isAp ? 'A.P. ROADLINES' : 'THE BELL LORRY AGENCIES';
-    const address = '359, THIRUTHANGAL ROAD, SIVAKASI - 626123';
+    final companyName = isAp ? 'A.P. LORRY AGENCIES' : 'THE BELL LORRY AGENCIES';
+    final address = isAp
+        ? '363, THIRUTHANGAL ROAD, SIVAKASI - 626123'
+        : '359, THIRUTHANGAL ROAD, SIVAKASI - 626123';
     final phone = isAp ? '' : 'PH: 04562-221253';
     final gstin = isAp ? '33AADHP9192F1Z0' : '33AGKPK2374D1ZN';
 
