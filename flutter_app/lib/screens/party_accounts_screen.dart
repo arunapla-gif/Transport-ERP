@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import '../services/api_service.dart';
 
 class Party {
@@ -286,7 +287,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      body: SingleChildScrollView(
+      body: AutoSmoothScroll(
         padding: const EdgeInsets.all(24),
         child: Align(
           alignment: Alignment.topCenter,

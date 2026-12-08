@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 
@@ -24,7 +25,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
 
-    return SingleChildScrollView(
+    return AutoSmoothScroll(
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 14.0 : 28.0,
         vertical: isMobile ? 14.0 : 24.0,

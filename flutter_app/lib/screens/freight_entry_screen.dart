@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import '../services/api_service.dart';
 
 class FreightEntryScreen extends StatefulWidget {
@@ -228,7 +229,7 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: SingleChildScrollView(
+      body: AutoSmoothScroll(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: Center(
           child: ConstrainedBox(

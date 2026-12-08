@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import '../services/api_service.dart';
 
 class LorryAccountsScreen extends StatefulWidget {
@@ -267,7 +268,7 @@ class _LorryAccountsScreenState extends State<LorryAccountsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    return AutoSmoothScroll(
       padding: const EdgeInsets.all(24),
       child: Align(
         alignment: Alignment.topCenter,

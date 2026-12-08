@@ -192,3 +192,47 @@ class _DesktopTableScrollState extends State<DesktopTableScroll> {
   }
 }
 
+/// Drop-in replacement for [SingleChildScrollView] that automatically manages
+/// its own [ScrollController] and wraps it in [SmoothMouseScroll] + [Scrollbar]
+/// so Windows/macOS mouse-wheel scrolling feels smooth on every screen.
+class AutoSmoothScroll extends StatefulWidget {
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  const AutoSmoothScroll({
+    super.key,
+    required this.child,
+    this.padding,
+  });
+
+  @override
+  State<AutoSmoothScroll> createState() => _AutoSmoothScrollState();
+}
+
+class _AutoSmoothScrollState extends State<AutoSmoothScroll> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SmoothMouseScroll(
+      controller: _controller,
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: true,
+        interactive: true,
+        child: SingleChildScrollView(
+          controller: _controller,
+          padding: widget.padding,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+

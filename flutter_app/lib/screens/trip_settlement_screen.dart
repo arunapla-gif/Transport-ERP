@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/desktop_scroll_widgets.dart';
 import '../models/trip.dart';
 import '../models/gdm.dart';
 import '../models/gc.dart';
@@ -281,7 +282,7 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
       );
     }
 
-    return SingleChildScrollView(
+    return AutoSmoothScroll(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
