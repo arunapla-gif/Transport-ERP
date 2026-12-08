@@ -222,9 +222,10 @@ router.post('/', async (req, res) => {
         }
       });
       if (existingByGstin) {
-        if (rest.migrationType === 'EWB_LITE') {
-          // Reuse existing party and only backfill blank fields
+        if (rest.migrationType === 'EWB_LITE' || rest.migrationType === 'RETAIL_WITH_PHONE') {
+          // Reuse existing B2B/Retail party (never overwrite its migrationType) and only backfill blank fields
           const patch = {};
+          if (!existingByGstin.phone && rest.phone) patch.phone = rest.phone;
           if (!existingByGstin.address && rest.address) patch.address = rest.address;
           if (!existingByGstin.city && rest.city) patch.city = rest.city;
           if (!existingByGstin.pincode && rest.pincode) patch.pincode = rest.pincode;

@@ -22,10 +22,11 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
 
   // Direct walk-in / auto-filled controllers (no mandatory master popup)
   Consignor? _matchedSender;
+  final TextEditingController _senderGstinController = TextEditingController();
   final TextEditingController _senderPhoneController = TextEditingController();
   final TextEditingController _senderNameController = TextEditingController();
   final TextEditingController _senderCityController = TextEditingController(text: 'SIVAKASI');
-  String _senderGstin = '';
+  bool _isVerifyingSenderGst = false;
 
   Consignee? _matchedReceiver;
   final TextEditingController _receiverPhoneController = TextEditingController();
@@ -77,6 +78,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
 
   @override
   void dispose() {
+    _senderGstinController.dispose();
     _senderPhoneController.dispose();
     _senderNameController.dispose();
     _senderCityController.dispose();
@@ -112,10 +114,11 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
   void _resetForm() {
     setState(() {
       _matchedSender = null;
+      _senderGstinController.clear();
       _senderPhoneController.clear();
       _senderNameController.clear();
       _senderCityController.text = 'SIVAKASI';
-      _senderGstin = '';
+      _isVerifyingSenderGst = false;
 
       _matchedReceiver = null;
       _receiverPhoneController.clear();
@@ -190,7 +193,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
         }
         if (sPhone.isNotEmpty) _senderPhoneController.text = sPhone;
         if (sCity.isNotEmpty) _senderCityController.text = sCity.toUpperCase();
-        if (sGstin.isNotEmpty) _senderGstin = sGstin.toUpperCase();
+        if (sGstin.isNotEmpty) _senderGstinController.text = sGstin.toUpperCase();
 
         if (rName.isNotEmpty) {
           _receiverNameController.text = rName.toUpperCase();
@@ -211,11 +214,16 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
         _isScanningPhoto = false;
       });
 
-      // Silently check if extracted phone matches an existing repeat customer
-      if (_senderPhoneController.text.trim().length == 10 && _senderNameController.text.trim().isEmpty) {
+      // Auto-match Sender against Consignor Master (B2B + Retail) if 15-char GSTIN was found
+      final scannedSenderGstin = _senderGstinController.text.trim().toUpperCase();
+      if (scannedSenderGstin.length == 15) {
+        await _lookupOrVerifySenderGstin(scannedSenderGstin, fetchGovIfNotFound: false);
+      } else if (_senderPhoneController.text.trim().length == 10 &&
+          _senderNameController.text.trim().isEmpty) {
         _lookupPartyByPhone(_senderPhoneController.text.trim(), isSender: true);
       }
-      if (_receiverPhoneController.text.trim().length == 10 && _receiverNameController.text.trim().isEmpty) {
+      if (_receiverPhoneController.text.trim().length == 10 &&
+          _receiverNameController.text.trim().isEmpty) {
         _lookupPartyByPhone(_receiverPhoneController.text.trim(), isSender: false);
       }
     } catch (e) {
@@ -223,6 +231,96 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
         setState(() {
           _isScanningPhoto = false;
           _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+        });
+      }
+    }
+  }
+
+  // --- Match Sender GSTIN against Consignor Master (B2B + Retail), or Verify via Govt GST ---
+  Future<void> _lookupOrVerifySenderGstin(
+    String rawGstin, {
+    bool fetchGovIfNotFound = true,
+  }) async {
+    final gstin = rawGstin.trim().toUpperCase();
+    if (gstin.length != 15) {
+      if (fetchGovIfNotFound) {
+        setState(() => _errorMessage = 'Please enter a valid 15-character Sender GSTIN');
+      }
+      return;
+    }
+    setState(() {
+      _isVerifyingSenderGst = true;
+      if (fetchGovIfNotFound) _errorMessage = null;
+    });
+    try {
+      // 1. Check existing Consignor Master (includes both B2B & Retail consignors)
+      final existing = await ApiService.getConsignors(query: gstin, limit: 15);
+      Consignor? exactMatch;
+      for (final c in existing) {
+        if ((c.gstin ?? '').trim().toUpperCase() == gstin) {
+          exactMatch = c;
+          break;
+        }
+      }
+      if (exactMatch != null && mounted) {
+        setState(() {
+          _matchedSender = exactMatch;
+          _senderGstinController.text = gstin;
+          _senderNameController.text = exactMatch!.name;
+          if ((exactMatch.city ?? '').trim().isNotEmpty) {
+            _senderCityController.text = exactMatch.city!.trim().toUpperCase();
+          }
+          if (_senderPhoneController.text.trim().isEmpty &&
+              (exactMatch.phone ?? '').trim().isNotEmpty) {
+            _senderPhoneController.text = exactMatch.phone!.trim();
+          }
+          _isVerifyingSenderGst = false;
+        });
+        return;
+      }
+
+      // 2. Not in master yet -> optionally verify via Govt GST portal (saves separately as Retail Consignor)
+      if (fetchGovIfNotFound) {
+        final res = await ApiService.verifyGST(gstin);
+        final taxpayer = res['taxpayerInfo'] is Map
+            ? Map<String, dynamic>.from(res['taxpayerInfo'])
+            : res;
+        final addr = taxpayer['pradr'] is Map && taxpayer['pradr']['addr'] is Map
+            ? Map<String, dynamic>.from(taxpayer['pradr']['addr'])
+            : <String, dynamic>{};
+        final tradeName =
+            (taxpayer['tradeNam'] ?? taxpayer['tradeName'] ?? taxpayer['lgnm'] ?? '')
+                .toString()
+                .trim();
+        final city = (addr['loc'] ?? addr['dst'] ?? taxpayer['city'] ?? '')
+            .toString()
+            .trim();
+        if (mounted) {
+          setState(() {
+            _matchedSender = null;
+            _senderGstinController.text = gstin;
+            if (tradeName.isNotEmpty) {
+              _senderNameController.text = tradeName.toUpperCase();
+            }
+            if (city.isNotEmpty) {
+              _senderCityController.text = city.toUpperCase();
+            }
+            _isVerifyingSenderGst = false;
+          });
+        }
+      } else if (mounted) {
+        setState(() {
+          _matchedSender = null;
+          _isVerifyingSenderGst = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isVerifyingSenderGst = false;
+          if (fetchGovIfNotFound) {
+            _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+          }
         });
       }
     }
@@ -390,13 +488,14 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
       final fyStart = now.month >= 4 ? now.year : now.year - 1;
       final fyStr = '$fyStart-${fyStart + 1}';
 
-      // Resolve or create walk-in parties under RETAIL_WITH_PHONE (keeps B2B Master clean)
+      // Resolve existing B2B/Retail consignor (by GSTIN/match) or create separately under RETAIL_WITH_PHONE
+      final senderGstin = _senderGstinController.text.trim().toUpperCase();
       final senderId = await _resolveOrCreateParty(
         isSender: true,
         name: senderName,
         phone: senderPhone,
         city: senderCity,
-        gstin: _senderGstin,
+        gstin: senderGstin,
         branch: branch,
       );
       final receiverId = await _resolveOrCreateParty(
@@ -461,7 +560,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
           'name': senderName.toUpperCase(),
           'city': senderCity.toUpperCase(),
           'phone': senderPhone,
-          'gstin': _senderGstin.length == 15 ? _senderGstin : 'URP',
+          'gstin': senderGstin.length == 15 ? senderGstin : 'URP',
         },
         'consignee': {
           'name': receiverName.toUpperCase(),
@@ -553,7 +652,7 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
               _senderNameController.text = name;
               if (phone.isNotEmpty) _senderPhoneController.text = phone;
               if (city.isNotEmpty) _senderCityController.text = city.toUpperCase();
-              _senderGstin = gstin;
+              _senderGstinController.text = gstin.toUpperCase() == 'URP' ? '' : gstin.toUpperCase();
             } else {
               _matchedReceiver = party as Consignee?;
               _receiverNameController.text = name;
@@ -701,7 +800,120 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                     ),
                   ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Sender GSTIN (optional — auto-matches B2B Consignor Master or saves separately under Retail)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: _buildInput(
+                              controller: _senderGstinController,
+                              label: 'Sender GSTIN (Optional — links B2B if found)',
+                              hint: '15-char GSTIN (leave blank if URP)',
+                              icon: Icons.verified_outlined,
+                              textCapitalization: TextCapitalization.characters,
+                              onChanged: (v) {
+                                final clean = v.trim().toUpperCase();
+                                if (_matchedSender != null &&
+                                    (_matchedSender!.gstin ?? '').toUpperCase() != clean) {
+                                  setState(() => _matchedSender = null);
+                                }
+                                if (clean.length == 15) {
+                                  _lookupOrVerifySenderGstin(clean, fetchGovIfNotFound: false);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            height: 46,
+                            child: ElevatedButton(
+                              onPressed: _isVerifyingSenderGst
+                                  ? null
+                                  : () => _lookupOrVerifySenderGstin(
+                                        _senderGstinController.text,
+                                        fetchGovIfNotFound: true,
+                                      ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2563EB),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: _isVerifyingSenderGst
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      'Verify',
+                                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_matchedSender != null || _senderNameController.text.trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Builder(
+                          builder: (_) {
+                            final isMatched = _matchedSender != null;
+                            final isB2b = isMatched &&
+                                _matchedSender!.migrationType != 'RETAIL_WITH_PHONE';
+                            final bg = isB2b
+                                ? const Color(0xFFEFF6FF)
+                                : (isMatched
+                                    ? const Color(0xFFF0FDFA)
+                                    : const Color(0xFFFFFBEB));
+                            final fg = isB2b
+                                ? const Color(0xFF1D4ED8)
+                                : (isMatched
+                                    ? const Color(0xFF0F766E)
+                                    : const Color(0xFFB45309));
+                            final label = isB2b
+                                ? 'Matched Existing B2B Consignor'
+                                : (isMatched
+                                    ? 'Matched Existing Retail Consignor'
+                                    : 'New Sender — will save separately under Retail Consignors');
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isMatched ? Icons.check_circle_rounded : Icons.fiber_new_rounded,
+                                    size: 14,
+                                    color: fg,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: fg,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 10),
                       _buildInput(
                         controller: _senderPhoneController,
                         label: 'Sender Mobile (auto-fills repeat sender)',
