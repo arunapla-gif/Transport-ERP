@@ -876,7 +876,7 @@ class _LegacyRapidEntryScreenState extends State<LegacyRapidEntryScreen> {
               ),
               _buildCockpitKpi(
                 title: 'ACTIVE PREFIX',
-                value: _companyMode == 'A' ? 'AP (Arunachalam)' : 'BELL (Bell Logistics)',
+                value: _companyMode == 'A' ? 'AP (A.P. Lorry Agencies)' : 'BELL (The Bell Lorry Agencies)',
                 icon: Icons.business_rounded,
                 iconColor: const Color(0xFFFBBF24),
               ),

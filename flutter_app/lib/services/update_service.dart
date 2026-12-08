@@ -10,8 +10,8 @@ import 'macos_updater_stub.dart' if (dart.library.io) 'macos_updater_io.dart';
 
 class UpdateService {
   // Compiled into the app bundle so open Web tabs know their exact running build.
-  static const String appVersion = '1.0.86';
-  static const int appBuildNumber = 87;
+  static const String appVersion = '1.0.87';
+  static const int appBuildNumber = 88;
   static String get buildLabel => 'v$appVersion (b$appBuildNumber)';
 
   /// Checks for application updates on Web, Android, and Windows clients.

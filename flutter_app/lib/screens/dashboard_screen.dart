@@ -467,7 +467,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         content: const Text(
-          'Are you sure you want to log out of Arunachalam Transport ERP? Your active session token will be cleared.',
+          'Are you sure you want to log out of AP.BELL ERP? Your active session token will be cleared.',
         ),
         actions: [
           TextButton(
@@ -1011,7 +1011,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     text: const TextSpan(
                       children: [
                         TextSpan(
-                          text: 'ARUNACHALAM ',
+                          text: 'AP.BELL ',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w900,
@@ -1020,7 +1020,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         TextSpan(
-                          text: 'TRANSPORT',
+                          text: 'ERP',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,

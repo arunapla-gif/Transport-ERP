@@ -62,7 +62,7 @@ class TransportErpApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Arunachalam Transport ERP',
+      title: 'AP.BELL ERP',
       debugShowCheckedModeBanner: false,
       scrollBehavior: const _DesktopScrollBehavior(),
       theme: ThemeData(

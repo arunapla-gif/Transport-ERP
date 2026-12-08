@@ -647,7 +647,7 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
         : '';
 
     final text = '''
-📦 *ARUNACHALAM TRANSPORT ERP*
+📦 *AP.BELL ERP*
 *Warehouse Inward Receipt #${receiptNo.padLeft(5, '0')}*
 ----------------------------------------
 📅 *Date*: $dateStr

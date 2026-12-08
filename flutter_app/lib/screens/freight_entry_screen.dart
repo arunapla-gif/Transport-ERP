@@ -376,7 +376,7 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
             children: [
               _buildCockpitKpi(
                 title: 'ACTIVE PREFIX',
-                value: _companyMode == 'A' ? 'AP (Arunachalam)' : 'BELL (Bell Logistics)',
+                value: _companyMode == 'A' ? 'AP (A.P. Lorry Agencies)' : 'BELL (The Bell Lorry Agencies)',
                 icon: Icons.business_rounded,
                 iconColor: const Color(0xFF38BDF8),
               ),
