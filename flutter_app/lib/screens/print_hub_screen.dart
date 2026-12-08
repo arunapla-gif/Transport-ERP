@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
@@ -16,10 +16,17 @@ class PrintHubScreen extends StatefulWidget {
 }
 
 class _PrintHubScreenState extends State<PrintHubScreen> {
+  static const Color _slate50 = Color(0xFFF8FAFC);
+  static const Color _slate100 = Color(0xFFF1F5F9);
+  static const Color _slate200 = Color(0xFFE2E8F0);
+  static const Color _slate500 = Color(0xFF64748B);
+  static const Color _slate700 = Color(0xFF334155);
+  static const Color _slate900 = Color(0xFF0F172A);
+
   // Top Card Controllers
   final TextEditingController _gcInputController = TextEditingController();
   final TextEditingController _gdmInputController = TextEditingController();
-  
+
   String _gcSearchMode = 'gc'; // 'gc' or 'gdm'
   String _gcPrefix = 'AP';
   String _gdmPrefix = 'AP';
@@ -27,13 +34,14 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   // Batch Printing Section
   String _activeTab = 'GC'; // 'GC' or 'GDM'
+  String _companyFilter = 'ALL'; // 'ALL', 'AP', 'BELL'
   final TextEditingController _gcSearchController = TextEditingController();
   final TextEditingController _gdmSearchController = TextEditingController();
 
   List<dynamic> _recentGcs = [];
   List<dynamic> _recentGdms = [];
-  List<String> _selectedGcs = [];
-  List<String> _selectedGdms = [];
+  final List<String> _selectedGcs = [];
+  final List<String> _selectedGdms = [];
 
   bool _isLoading = false;
   bool _hasMoreGcs = true;
@@ -46,7 +54,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   final ScrollController _gcScrollController = ScrollController();
   final ScrollController _gdmScrollController = ScrollController();
 
-  // Modals state
+  // Print state
   bool _isPrinting = false;
   String _gcPaperMode = 'a5'; // 'a5' (default) or 'a4_half'
 
@@ -58,14 +66,20 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     _fetchGdms(1);
 
     _gcScrollController.addListener(() {
-      if (_gcScrollController.position.pixels >= _gcScrollController.position.maxScrollExtent - 200 && !_isLoading && _hasMoreGcs) {
+      if (_gcScrollController.position.pixels >=
+              _gcScrollController.position.maxScrollExtent - 200 &&
+          !_isLoading &&
+          _hasMoreGcs) {
         _gcPage++;
         _fetchGcs(_gcPage);
       }
     });
 
     _gdmScrollController.addListener(() {
-      if (_gdmScrollController.position.pixels >= _gdmScrollController.position.maxScrollExtent - 200 && !_isLoading && _hasMoreGdms) {
+      if (_gdmScrollController.position.pixels >=
+              _gdmScrollController.position.maxScrollExtent - 200 &&
+          !_isLoading &&
+          _hasMoreGdms) {
         _gdmPage++;
         _fetchGdms(_gdmPage);
       }
@@ -87,7 +101,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   void _onGcSearchChanged(String query) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
+    _debounce = Timer(const Duration(milliseconds: 450), () {
       _gcPage = 1;
       _recentGcs.clear();
       _selectedGcs.clear();
@@ -98,7 +112,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   void _onGdmSearchChanged(String query) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
+    _debounce = Timer(const Duration(milliseconds: 450), () {
       _gdmPage = 1;
       _recentGdms.clear();
       _selectedGdms.clear();
@@ -111,17 +125,20 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      final res = await ApiService.getGcsRaw(page: page, limit: 20, query: _gcSearchController.text);
+      final res = await ApiService.getGcsRaw(
+        page: page,
+        limit: 25,
+        query: _gcSearchController.text,
+      );
       if (mounted) {
         setState(() {
           if (page == 1) {
             _recentGcs = res;
           } else {
-            // Avoid duplicates
             final existingIds = _recentGcs.map((g) => g['id']).toSet();
             _recentGcs.addAll(res.where((g) => !existingIds.contains(g['id'])));
           }
-          _hasMoreGcs = res.length >= 20;
+          _hasMoreGcs = res.length >= 25;
         });
       }
     } catch (e) {
@@ -135,7 +152,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     if (!mounted) return;
     setState(() => _isLoading = true);
     try {
-      final res = await ApiService.getRecentGdms(page: page, limit: 20, query: _gdmSearchController.text);
+      final res = await ApiService.getRecentGdms(
+        page: page,
+        limit: 25,
+        query: _gdmSearchController.text,
+      );
       if (mounted) {
         setState(() {
           if (page == 1) {
@@ -144,7 +165,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
             final existingIds = _recentGdms.map((g) => g['id']).toSet();
             _recentGdms.addAll(res.where((g) => !existingIds.contains(g['id'])));
           }
-          _hasMoreGdms = res.length >= 20;
+          _hasMoreGdms = res.length >= 25;
         });
       }
     } catch (e) {
@@ -172,163 +193,271 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     } catch (_) {}
   }
 
+  List<dynamic> get _visibleGcs {
+    if (_companyFilter == 'ALL') return _recentGcs;
+    final pfx = _companyFilter == 'AP' ? 'AP-' : 'BELL-';
+    return _recentGcs
+        .where((g) => (g['gcNumber'] ?? '').toString().toUpperCase().startsWith(pfx))
+        .toList();
+  }
+
+  List<dynamic> get _visibleGdms {
+    if (_companyFilter == 'ALL') return _recentGdms;
+    final pfx = _companyFilter == 'AP' ? 'AP-' : 'BELL-';
+    return _recentGdms
+        .where((g) => (g['gdmNumber'] ?? '').toString().toUpperCase().startsWith(pfx))
+        .toList();
+  }
+
+  Future<void> _triggerQuickGcPrint() async {
+    final rawIn = _gcInputController.text.trim().toUpperCase();
+    if (rawIn.isEmpty || _isPrinting) return;
+    final gcOrGdmNo = (rawIn.startsWith('AP-') ||
+            rawIn.startsWith('BELL-') ||
+            rawIn.startsWith('RET-'))
+        ? rawIn
+        : '$_gcPrefix-$rawIn';
+
+    if (_gcSearchMode == 'gdm') {
+      setState(() => _isPrinting = true);
+      try {
+        final gdm = await ApiService.getGdmDetails(gcOrGdmNo);
+        final attachedGcs = (gdm['gcs'] as List? ?? [])
+            .map((g) => g['gcNumber']?.toString() ?? '')
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (!mounted) return;
+        setState(() => _isPrinting = false);
+        if (attachedGcs.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('No GCs attached to GDM $gcOrGdmNo')),
+          );
+          return;
+        }
+        _showGcCopiesModal(attachedGcs, initialCopies: ['LORRY COPY']);
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isPrinting = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to load GDM $gcOrGdmNo: $e')),
+          );
+        }
+      }
+    } else {
+      _showGcCopiesModal([gcOrGdmNo]);
+    }
+  }
+
+  void _triggerQuickGdmPrint() {
+    final rawIn = _gdmInputController.text.trim().toUpperCase();
+    if (rawIn.isEmpty || _isPrinting) return;
+    final gdmNo = (rawIn.startsWith('AP-') || rawIn.startsWith('BELL-'))
+        ? rawIn
+        : '$_gdmPrefix-$rawIn';
+    _showGdmFormatModal([gdmNo]);
+  }
+
   void _showGcCopiesModal(List<String> gcNumbers, {List<String>? initialCopies}) {
-    List<String> selectedCopies = List<String>.from(initialCopies ?? ['CONSIGNOR COPY', 'CONSIGNEE COPY']);
+    final List<String> selectedCopies =
+        List<String>.from(initialCopies ?? ['CONSIGNOR COPY', 'CONSIGNEE COPY']);
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (ctx) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (ctx, setModalState) {
             return AlertDialog(
+              backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Print GC Copies', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Select which copies you want to print.', style: TextStyle(fontSize: 13, color: Colors.grey)),
-                  const SizedBox(height: 16),
-                  ...['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'].map((copy) {
-                    final isSelected = selectedCopies.contains(copy);
-                    return InkWell(
-                      onTap: () {
-                        setModalState(() {
-                          if (isSelected) {
-                            selectedCopies.remove(copy);
-                          } else {
-                            selectedCopies.add(copy);
-                          }
-                        });
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: isSelected ? Colors.indigo.shade50 : Colors.transparent,
-                          border: Border.all(color: isSelected ? Colors.indigo : Colors.grey.shade300, width: 2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(isSelected ? Icons.check_box : Icons.check_box_outline_blank, color: isSelected ? Colors.indigo : Colors.grey),
-                            const SizedBox(width: 12),
-                            Text(copy, style: TextStyle(fontWeight: FontWeight.bold, color: isSelected ? Colors.indigo.shade900 : Colors.grey.shade700)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'PAPER LOADED IN PRINTER',
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.grey, letterSpacing: 0.5),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            _savePaperMode('a5');
-                            setModalState(() {});
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: _gcPaperMode == 'a5' ? Colors.indigo.shade50 : Colors.transparent,
-                              border: Border.all(
-                                color: _gcPaperMode == 'a5' ? Colors.indigo : Colors.grey.shade300,
-                                width: _gcPaperMode == 'a5' ? 2 : 1,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  'A5 Paper',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: _gcPaperMode == 'a5' ? Colors.indigo.shade900 : Colors.grey.shade700,
-                                  ),
-                                ),
-                                const Text('Pre-cut A5 sheet', style: TextStyle(fontSize: 10, color: Colors.grey)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () {
-                            _savePaperMode('a4_half');
-                            setModalState(() {});
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: _gcPaperMode == 'a4_half' ? Colors.teal.shade50 : Colors.transparent,
-                              border: Border.all(
-                                color: _gcPaperMode == 'a4_half' ? Colors.teal : Colors.grey.shade300,
-                                width: _gcPaperMode == 'a4_half' ? 2 : 1,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  'A4 (2-in-1)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: _gcPaperMode == 'a4_half' ? Colors.teal.shade900 : Colors.grey.shade700,
-                                  ),
-                                ),
-                                const Text('2 copies per A4 sheet', style: TextStyle(fontSize: 10, color: Colors.grey)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              title: Text(
+                gcNumbers.length == 1
+                    ? 'Print ${gcNumbers.first}'
+                    : 'Print ${gcNumbers.length} GCs',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5),
               ),
-              actionsAlignment: MainAxisAlignment.center,
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Select copies to include in this print job.',
+                      style: TextStyle(fontSize: 12.5, color: _slate500),
+                    ),
+                    const SizedBox(height: 14),
+                    ...['CONSIGNOR COPY', 'CONSIGNEE COPY', 'LORRY COPY'].map((copy) {
+                      final isSelected = selectedCopies.contains(copy);
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          setModalState(() {
+                            if (isSelected) {
+                              selectedCopies.remove(copy);
+                            } else {
+                              selectedCopies.add(copy);
+                            }
+                          });
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 7),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: isSelected ? const Color(0xFFEEF2FF) : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected ? const Color(0xFF4F46E5) : _slate200,
+                              width: isSelected ? 1.6 : 1,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isSelected ? Icons.check_box : Icons.check_box_outline_blank,
+                                size: 19,
+                                color: isSelected ? const Color(0xFF4F46E5) : _slate500,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                copy,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: isSelected ? const Color(0xFF312E81) : _slate700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'PAPER LOADED IN PRINTER',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: _slate500,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () {
+                              _savePaperMode('a5');
+                              setModalState(() {});
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: _gcPaperMode == 'a5' ? const Color(0xFFEEF2FF) : Colors.transparent,
+                                border: Border.all(
+                                  color: _gcPaperMode == 'a5' ? const Color(0xFF4F46E5) : _slate200,
+                                  width: _gcPaperMode == 'a5' ? 1.6 : 1,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'A5 Paper',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: _gcPaperMode == 'a5' ? const Color(0xFF312E81) : _slate700,
+                                    ),
+                                  ),
+                                  const Text('Pre-cut A5 sheet', style: TextStyle(fontSize: 10, color: _slate500)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () {
+                              _savePaperMode('a4_half');
+                              setModalState(() {});
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: _gcPaperMode == 'a4_half' ? const Color(0xFFECFDF5) : Colors.transparent,
+                                border: Border.all(
+                                  color: _gcPaperMode == 'a4_half' ? const Color(0xFF059669) : _slate200,
+                                  width: _gcPaperMode == 'a4_half' ? 1.6 : 1,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'A4 (2-in-1)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: _gcPaperMode == 'a4_half' ? const Color(0xFF065F46) : _slate700,
+                                    ),
+                                  ),
+                                  const Text('2 copies per A4 sheet', style: TextStyle(fontSize: 10, color: _slate500)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actionsAlignment: MainAxisAlignment.end,
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel', style: TextStyle(color: _slate500, fontWeight: FontWeight.w700)),
                 ),
                 ElevatedButton.icon(
-                  onPressed: selectedCopies.isEmpty ? null : () async {
-                    Navigator.pop(context);
-                    await _printGcs(gcNumbers, selectedCopies, directPrint: false);
-                  },
-                  icon: const Icon(Icons.picture_as_pdf, size: 16),
+                  onPressed: selectedCopies.isEmpty
+                      ? null
+                      : () async {
+                          Navigator.pop(ctx);
+                          await _printGcs(gcNumbers, selectedCopies, directPrint: false);
+                        },
+                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
                   label: const Text('Preview / PDF'),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                  ),
                 ),
                 if (PrintHelper.isDesktop)
                   ElevatedButton.icon(
-                    onPressed: selectedCopies.isEmpty ? null : () async {
-                      Navigator.pop(context);
-                      await _printGcs(gcNumbers, selectedCopies, directPrint: true);
-                    },
+                    onPressed: selectedCopies.isEmpty
+                        ? null
+                        : () async {
+                            Navigator.pop(ctx);
+                            await _printGcs(gcNumbers, selectedCopies, directPrint: true);
+                          },
                     icon: const Icon(Icons.bolt_rounded, size: 16),
                     label: const Text('Direct Print'),
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF059669),
+                      foregroundColor: Colors.white,
+                    ),
                   ),
               ],
             );
           },
         );
-      }
+      },
     );
   }
 
@@ -348,7 +477,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     );
   }
 
-  Future<void> _printGcs(List<String> gcNumbers, List<String> copies, {required bool directPrint}) async {
+  Future<void> _printGcs(
+    List<String> gcNumbers,
+    List<String> copies, {
+    required bool directPrint,
+  }) async {
     setState(() => _isPrinting = true);
     try {
       if (gcNumbers.isEmpty) return;
@@ -356,17 +489,28 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final gcFutures = gcNumbers.map((id) => ApiService.fetchGcRaw(id));
       final gcs = await Future.wait(gcFutures);
 
-      final pdfBytes = await PdfService.generateGcPdf(gcs, copies, paperMode: _gcPaperMode);
+      final pdfBytes = await PdfService.generateGcPdf(
+        gcs,
+        copies,
+        paperMode: _gcPaperMode,
+      );
       final targetFormat = _gcPaperMode == 'a4_half'
           ? PdfPageFormat.a4
           : PdfPageFormat.a5.landscape;
       final fileName = gcNumbers.length == 1
           ? '${gcNumbers.first}.pdf'
           : 'Batch_${gcNumbers.length}_GCs.pdf';
-      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, format: targetFormat, fileName: fileName);
+      await _dispatchPdfBytes(
+        pdfBytes,
+        directPrint: directPrint,
+        format: targetFormat,
+        fileName: fileName,
+      );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error printing GC: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error printing GC: $e'), backgroundColor: Colors.red.shade700),
+        );
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);
@@ -376,80 +520,112 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   void _showGdmFormatModal(List<String> gdmNumbers) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (ctx) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
+          builder: (ctx, setModalState) {
             return AlertDialog(
+              backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Select Print Format', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Choose the format for your Delivery Memo.', style: TextStyle(fontSize: 13, color: Colors.grey)),
-                  const SizedBox(height: 16),
-                  ...[
-                    {'id': 'gdm', 'label': 'Standard GDM'},
-                    {'id': 'cewb', 'label': 'CEWB Format'},
-                    {'id': 'gdm-combined', 'label': 'Combined (Both)'}
-                  ].map((format) {
-                    final isSelected = _gdmPrintType == format['id'];
-                    return InkWell(
-                      onTap: () {
-                        setModalState(() {
-                          _gdmPrintType = format['id']!;
-                        });
-                        setState(() {});
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: isSelected ? Colors.teal.shade50 : Colors.transparent,
-                          border: Border.all(color: isSelected ? Colors.teal : Colors.grey.shade300, width: 2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(isSelected ? Icons.radio_button_checked : Icons.radio_button_off, color: isSelected ? Colors.teal : Colors.grey),
-                            const SizedBox(width: 12),
-                            Text(format['label']!, style: TextStyle(fontWeight: FontWeight.bold, color: isSelected ? Colors.teal.shade900 : Colors.grey.shade700)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                ],
+              title: Text(
+                gdmNumbers.length == 1
+                    ? 'Print GDM ${gdmNumbers.first}'
+                    : 'Print ${gdmNumbers.length} GDMs',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5),
               ),
-              actionsAlignment: MainAxisAlignment.center,
+              content: SizedBox(
+                width: 340,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Choose the format for your Delivery Memo.',
+                      style: TextStyle(fontSize: 12.5, color: _slate500),
+                    ),
+                    const SizedBox(height: 14),
+                    ...[
+                      {'id': 'gdm', 'label': 'Standard GDM'},
+                      {'id': 'cewb', 'label': 'CEWB Format'},
+                      {'id': 'gdm-combined', 'label': 'Combined (GDM + CEWB)'},
+                    ].map((format) {
+                      final isSelected = _gdmPrintType == format['id'];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          setModalState(() => _gdmPrintType = format['id']!);
+                          setState(() {});
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 7),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: isSelected ? const Color(0xFFECFDF5) : Colors.transparent,
+                            border: Border.all(
+                              color: isSelected ? const Color(0xFF059669) : _slate200,
+                              width: isSelected ? 1.6 : 1,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
+                                size: 19,
+                                color: isSelected ? const Color(0xFF059669) : _slate500,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                format['label']!,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: isSelected ? const Color(0xFF065F46) : _slate700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              actionsAlignment: MainAxisAlignment.end,
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel', style: TextStyle(color: _slate500, fontWeight: FontWeight.w700)),
                 ),
                 ElevatedButton.icon(
                   onPressed: () async {
-                    Navigator.pop(context);
+                    Navigator.pop(ctx);
                     await _printGdms(gdmNumbers, directPrint: false);
                   },
-                  icon: const Icon(Icons.picture_as_pdf, size: 16),
+                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
                   label: const Text('Preview / PDF'),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.teal, foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white,
+                  ),
                 ),
                 if (PrintHelper.isDesktop)
                   ElevatedButton.icon(
                     onPressed: () async {
-                      Navigator.pop(context);
+                      Navigator.pop(ctx);
                       await _printGdms(gdmNumbers, directPrint: true);
                     },
                     icon: const Icon(Icons.bolt_rounded, size: 16),
                     label: const Text('Direct Print'),
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF059669),
+                      foregroundColor: Colors.white,
+                    ),
                   ),
               ],
             );
           },
         );
-      }
+      },
     );
   }
 
@@ -457,7 +633,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     setState(() => _isPrinting = true);
     try {
       if (gdmNumbers.isEmpty) return;
-      final gdmFutures = gdmNumbers.map((num) => ApiService.getGdmDetails(num));
+      final gdmFutures = gdmNumbers.map((gdmNo) => ApiService.getGdmDetails(gdmNo));
       final gdms = await Future.wait(gdmFutures);
       final pdfBytes = await PdfService.generateGdmsPdf(gdms, format: _gdmPrintType);
       final fileName = gdmNumbers.length == 1
@@ -466,119 +642,175 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, fileName: fileName);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error printing GDM: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error printing GDM: $e'), backgroundColor: Colors.red.shade700),
+        );
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);
     }
   }
 
-  Widget _buildTopCard({
+  Widget _buildQuickPrintCard({
     required IconData icon,
     required Color color,
     required List<Color> gradient,
     required String title,
     required String subtitle,
     required String prefix,
-    required Function(String) onPrefixChange,
+    required ValueChanged<String> onPrefixChange,
     required TextEditingController controller,
+    required String hintText,
     required VoidCallback onPrint,
-    required bool disabled,
-    Widget? extraOptions,
+    Widget? headerTrailing,
   }) {
-    return Expanded(
-      child: _HoverCard(
-        accentColor: color,
-        builder: (context, isHovered) {
-          return Column(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _slate200),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Compact Header Row
+          Row(
             children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.all(14),
+              Container(
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: gradient,
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: isHovered ? 0.45 : 0.28),
-                      blurRadius: isHovered ? 14 : 10,
-                      offset: const Offset(0, 4),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: Colors.white),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.2,
+                        color: _slate900,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 11.5, color: _slate500, fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
-                child: Icon(icon, size: 30, color: Colors.white),
               ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.3,
-                  color: Color(0xFF0F172A),
+              if (headerTrailing != null) headerTrailing,
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Input + Enter-to-Print Row
+          Row(
+            children: [
+              Container(
+                height: 40,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: _slate100,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: _slate200),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildPrefixBtn('AP', prefix == 'AP', color, () => onPrefixChange('AP')),
+                    _buildPrefixBtn('BELL', prefix == 'BELL', color, () => onPrefixChange('BELL')),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: TextField(
+                    controller: controller,
+                    textAlignVertical: TextAlignVertical.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'monospace',
+                    ),
+                    onSubmitted: (_) => onPrint(),
+                    decoration: InputDecoration(
+                      isDense: false,
+                      constraints: const BoxConstraints.tightFor(height: 40),
+                      hintText: hintText,
+                      hintStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontFamily: '',
+                        fontWeight: FontWeight.w500,
+                        color: _slate500,
+                      ),
+                      filled: true,
+                      fillColor: _slate50,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: const BorderSide(color: _slate200),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: const BorderSide(color: _slate200),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: BorderSide(color: color, width: 1.6),
+                      ),
+                    ),
+                  ),
                 ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 24),
-              
-              if (extraOptions != null) ...[
-                extraOptions,
-                const SizedBox(height: 16),
-              ],
-
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        _buildPrefixBtn('AP', prefix == 'AP', color, () => onPrefixChange('AP')),
-                        _buildPrefixBtn('BELL', prefix == 'BELL', color, () => onPrefixChange('BELL')),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _HoverInput(
-                      controller: controller,
-                      activeColor: color,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(width: 8),
               SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: _HoverButton(
-                  onPressed: disabled ? null : onPrint,
-                  color: color,
-                  label: 'Choose Format & Print',
-                  icon: Icons.print,
+                height: 40,
+                child: ElevatedButton.icon(
+                  onPressed: _isPrinting ? null : onPrint,
+                  icon: _isPrinting
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.print_rounded, size: 17),
+                  label: Text(
+                    _isPrinting ? 'Loading...' : 'Print',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    elevation: 0,
+                  ),
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -586,545 +818,805 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
   Widget _buildPrefixBtn(String text, bool isSelected, Color activeColor, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: isSelected ? [const BoxShadow(color: Colors.black12, blurRadius: 4)] : [],
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: isSelected
+              ? [BoxShadow(color: _slate900.withValues(alpha: 0.08), blurRadius: 3)]
+              : null,
         ),
-        child: Text(text, style: TextStyle(fontWeight: FontWeight.w900, color: isSelected ? activeColor : Colors.grey.shade500)),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w900,
+            color: isSelected ? activeColor : _slate500,
+          ),
+        ),
       ),
     );
   }
 
+  Widget _buildMiniModeChip(String label, bool active, Color color, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: active
+              ? [BoxShadow(color: _slate900.withValues(alpha: 0.08), blurRadius: 3)]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: active ? color : _slate500,
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _totalPkgsForRawGc(Map<dynamic, dynamic> gc) {
+    final goods = gc['goods'] as List?;
+    if (goods == null || goods.isEmpty) {
+      return int.tryParse((gc['totalArticles'] ?? '0').toString()) ?? 0;
+    }
+    int sum = 0;
+    for (final item in goods) {
+      if (item is Map) {
+        sum += int.tryParse((item['articleCount'] ?? item['articles'] ?? '0').toString()) ?? 0;
+      }
+    }
+    return sum;
+  }
+
   Widget _buildBatchSection() {
+    final isGc = _activeTab == 'GC';
+    final accent = isGc ? const Color(0xFF4F46E5) : const Color(0xFF0F766E);
+    final visibleList = isGc ? _visibleGcs : _visibleGdms;
+    final selectedCount = isGc ? _selectedGcs.length : _selectedGdms.length;
+    final allVisibleChecked = visibleList.isNotEmpty &&
+        visibleList.every((row) {
+          final key = (isGc ? row['gcNumber'] : row['gdmNumber'])?.toString() ?? '';
+          return isGc ? _selectedGcs.contains(key) : _selectedGdms.contains(key);
+        });
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _slate200),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          // Tabs
+          // Unified Tab + Filter + Search + Print Selected Toolbar
           Container(
-            padding: const EdgeInsets.only(top: 8, left: 16, right: 16),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: _slate50,
+              border: Border(bottom: BorderSide(color: _slate200)),
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
               children: [
-                _buildTabBtn('All GCs', _activeTab == 'GC', Colors.indigo, () => setState(() => _activeTab = 'GC')),
-                const SizedBox(width: 8),
-                _buildTabBtn('All GDMs', _activeTab == 'GDM', Colors.teal, () => setState(() => _activeTab = 'GDM')),
-              ],
-            ),
-          ),
-          
-          // Toolbar
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                // Left: GC/GDM Tabs + ALL/AP/BELL Company Pills
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: _slate100,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: _slate200),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(_activeTab == 'GC' ? Icons.check_box : Icons.check_box, color: _activeTab == 'GC' ? Colors.indigo : Colors.teal),
-                          const SizedBox(width: 8),
-                          Text('Batch Print ${_activeTab}s', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                          _buildMiniModeChip(
+                            'All GCs (${_recentGcs.length})',
+                            isGc,
+                            const Color(0xFF4F46E5),
+                            () => setState(() => _activeTab = 'GC'),
+                          ),
+                          _buildMiniModeChip(
+                            'All GDMs (${_recentGdms.length})',
+                            !isGc,
+                            const Color(0xFF0F766E),
+                            () => setState(() => _activeTab = 'GDM'),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text('Select multiple documents to print them all in one go.', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  width: 250,
-                  child: TextField(
-                    controller: _activeTab == 'GC' ? _gcSearchController : _gdmSearchController,
-                    onChanged: _activeTab == 'GC' ? _onGcSearchChanged : _onGdmSearchChanged,
-                    decoration: InputDecoration(
-                      hintText: 'Search...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      filled: true,
-                      fillColor: Colors.grey.shade50,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade200)),
                     ),
-                  ),
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: _slate100,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: _slate200),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: ['ALL', 'AP', 'BELL'].map((c) {
+                          final active = _companyFilter == c;
+                          return _buildMiniModeChip(
+                            c,
+                            active,
+                            const Color(0xFF1D4ED8),
+                            () => setState(() => _companyFilter = c),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 16),
-                ElevatedButton.icon(
-                  onPressed: _activeTab == 'GC' 
-                    ? (_selectedGcs.isEmpty ? null : () => _showGcCopiesModal(_selectedGcs))
-                    : (_selectedGdms.isEmpty ? null : () => _showGdmFormatModal(_selectedGdms)),
-                  icon: const Icon(Icons.print, size: 16),
-                  label: Text('Print Selected (${_activeTab == 'GC' ? _selectedGcs.length : _selectedGdms.length})'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _activeTab == 'GC' ? Colors.indigo : Colors.teal,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
+
+                // Right: Search + Print Selected Button
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 240,
+                      height: 36,
+                      child: TextField(
+                        controller: isGc ? _gcSearchController : _gdmSearchController,
+                        onChanged: isGc ? _onGcSearchChanged : _onGdmSearchChanged,
+                        textAlignVertical: TextAlignVertical.center,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        decoration: InputDecoration(
+                          isDense: false,
+                          constraints: const BoxConstraints.tightFor(height: 36),
+                          hintText: isGc ? 'Search GC #, Party...' : 'Search GDM #, Vehicle...',
+                          hintStyle: const TextStyle(fontSize: 12, color: _slate500),
+                          prefixIcon: const Icon(Icons.search_rounded, size: 16, color: _slate500),
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: _slate200),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: _slate200),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 36,
+                      child: ElevatedButton.icon(
+                        onPressed: selectedCount == 0 || _isPrinting
+                            ? null
+                            : () {
+                                if (isGc) {
+                                  _showGcCopiesModal(_selectedGcs);
+                                } else {
+                                  _showGdmFormatModal(_selectedGdms);
+                                }
+                              },
+                        icon: const Icon(Icons.print_rounded, size: 15),
+                        label: Text(
+                          'Print Selected ($selectedCount)',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
 
-          // Select All Header
+          // Sticky Column Header Strip
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            color: Colors.grey.shade50,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            color: _slate100,
             child: Row(
               children: [
-                Checkbox(
-                  value: _activeTab == 'GC'
-                      ? (_recentGcs.isNotEmpty && _selectedGcs.length == _recentGcs.length)
-                      : (_recentGdms.isNotEmpty && _selectedGdms.length == _recentGdms.length),
-                  activeColor: _activeTab == 'GC' ? Colors.indigo : Colors.teal,
-                  onChanged: (val) {
-                    setState(() {
-                      if (_activeTab == 'GC') {
-                        _selectedGcs = val == true
-                            ? _recentGcs.map((g) => g['gcNumber']?.toString() ?? '').where((s) => s.isNotEmpty).toList()
-                            : [];
-                      } else {
-                        _selectedGdms = val == true
-                            ? _recentGdms.map((g) => g['gdmNumber']?.toString() ?? '').where((s) => s.isNotEmpty).toList()
-                            : [];
-                      }
-                    });
-                  },
+                SizedBox(
+                  width: 28,
+                  height: 24,
+                  child: Checkbox(
+                    value: allVisibleChecked,
+                    activeColor: accent,
+                    onChanged: (val) {
+                      setState(() {
+                        if (isGc) {
+                          if (val == true) {
+                            for (final g in visibleList) {
+                              final numStr = (g['gcNumber'] ?? '').toString();
+                              if (numStr.isNotEmpty && !_selectedGcs.contains(numStr)) {
+                                _selectedGcs.add(numStr);
+                              }
+                            }
+                          } else {
+                            for (final g in visibleList) {
+                              _selectedGcs.remove((g['gcNumber'] ?? '').toString());
+                            }
+                          }
+                        } else {
+                          if (val == true) {
+                            for (final g in visibleList) {
+                              final numStr = (g['gdmNumber'] ?? '').toString();
+                              if (numStr.isNotEmpty && !_selectedGdms.contains(numStr)) {
+                                _selectedGdms.add(numStr);
+                              }
+                            }
+                          } else {
+                            for (final g in visibleList) {
+                              _selectedGdms.remove((g['gdmNumber'] ?? '').toString());
+                            }
+                          }
+                        }
+                      });
+                    },
+                  ),
                 ),
-                Text(
-                  'Select All Loaded ${_activeTab}s',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
-                ),
+                const SizedBox(width: 8),
+                if (isGc) ...[
+                  const SizedBox(width: 96, child: Text('GC NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 86, child: Text('DATE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const Expanded(flex: 4, child: Text('CONSIGNOR → CONSIGNEE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 110, child: Text('TO CITY', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 52, child: Text('PKGS', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 86, child: Text('FREIGHT', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 54, child: Text('PRINT', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                ] else ...[
+                  const SizedBox(width: 110, child: Text('GDM NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 90, child: Text('DATE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const Expanded(flex: 2, child: Text('VEHICLE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const Expanded(flex: 3, child: Text('DESTINATION / TO NAME', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 68, child: Text('GCs', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                  const SizedBox(width: 54, child: Text('PRINT', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                ],
               ],
             ),
           ),
-          Divider(height: 1, color: Colors.grey.shade200),
+          const Divider(height: 1, color: _slate200),
+
+          // Scrollable Table Rows
           SizedBox(
-            height: 400,
-            child: _activeTab == 'GC' ? _buildGcTable() : _buildGdmTable(),
+            height: 430,
+            child: isGc ? _buildGcTable(visibleList) : _buildGdmTable(visibleList),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTabBtn(String title, bool isSelected, Color activeColor, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? Colors.white : Colors.transparent,
-          border: Border(
-            bottom: BorderSide(color: isSelected ? activeColor : Colors.transparent, width: 3),
-          ),
-        ),
-        child: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: isSelected ? activeColor : Colors.grey.shade600)),
-      ),
-    );
-  }
-
-  Widget _buildGcTable() {
+  Widget _buildGcTable(List<dynamic> list) {
+    if (list.isEmpty && !_isLoading) {
+      return const Center(
+        child: Text('No GCs match this filter.', style: TextStyle(color: _slate500, fontSize: 13)),
+      );
+    }
     return SmoothMouseScroll(
       controller: _gcScrollController,
       child: ListView.separated(
         controller: _gcScrollController,
-      padding: EdgeInsets.zero,
-      itemCount: _recentGcs.length + (_hasMoreGcs ? 1 : 0),
-      separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade100),
-      itemBuilder: (context, index) {
-        if (index == _recentGcs.length) {
-          return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-        }
-        final gc = _recentGcs[index];
-        final number = gc['gcNumber']?.toString() ?? '';
-        final isSelected = _selectedGcs.contains(number);
-        return ListTile(
-          tileColor: isSelected ? Colors.indigo.shade50.withValues(alpha: 0.5) : Colors.white,
-          leading: Checkbox(
-            value: isSelected,
-            activeColor: Colors.indigo,
-            onChanged: (val) {
-              setState(() {
-                if (val == true) _selectedGcs.add(number);
-                else _selectedGcs.remove(number);
-              });
-            },
-          ),
-          title: Text(number, style: const TextStyle(fontWeight: FontWeight.w900)),
-          subtitle: Text('${gc['date']?.toString().split('T').first ?? ''} | ${gc['consignor']?['name'] ?? gc['consignorName'] ?? '-'}'),
-          trailing: Text('₹${gc['freightTotal'] ?? '0.00'}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
-          onTap: () {
-            setState(() {
-              if (isSelected) _selectedGcs.remove(number);
-              else _selectedGcs.add(number);
-            });
-          },
-        );
-      },
-    ),
+        padding: EdgeInsets.zero,
+        itemCount: list.length + (_hasMoreGcs && _companyFilter == 'ALL' ? 1 : 0),
+        separatorBuilder: (_, __) => const Divider(height: 1, color: _slate100),
+        itemBuilder: (context, index) {
+          if (index == list.length) {
+            return const Padding(
+              padding: EdgeInsets.all(14),
+              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+            );
+          }
+          final gc = list[index] as Map;
+          final number = gc['gcNumber']?.toString() ?? '';
+          final dateStr = gc['date']?.toString().split('T').first ?? '';
+          final cnor = (gc['consignor']?['name'] ?? gc['consignorName'] ?? '-').toString();
+          final cnee = (gc['consignee']?['name'] ?? gc['consigneeName'] ?? '-').toString();
+          final city = (gc['consignee']?['city'] ?? gc['destination'] ?? '-').toString();
+          final pkgs = _totalPkgsForRawGc(gc);
+          final freightVal = double.tryParse((gc['freightTotal'] ?? '0').toString()) ?? 0;
+          final isSelected = _selectedGcs.contains(number);
+
+          return Material(
+            color: isSelected
+                ? const Color(0xFFEEF2FF)
+                : (index.isOdd ? const Color(0xFFFAFBFC) : Colors.white),
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  if (isSelected) {
+                    _selectedGcs.remove(number);
+                  } else {
+                    _selectedGcs.add(number);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      height: 24,
+                      child: Checkbox(
+                        value: isSelected,
+                        activeColor: const Color(0xFF4F46E5),
+                        onChanged: (val) {
+                          setState(() {
+                            if (val == true) {
+                              _selectedGcs.add(number);
+                            } else {
+                              _selectedGcs.remove(number);
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        number,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: Color(0xFF3730A3),
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 86,
+                      child: Text(dateStr, style: const TextStyle(fontSize: 11.5, color: _slate500)),
+                    ),
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            cnor,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _slate900),
+                          ),
+                          Text(
+                            '→ $cnee',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: _slate500),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 110,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _slate100,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            city,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _slate700),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        '$pkgs',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _slate900,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 86,
+                      child: Text(
+                        '₹${freightVal.toStringAsFixed(0)}',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF059669),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 54,
+                      child: Center(
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Print $number',
+                          icon: const Icon(Icons.print_rounded, size: 17, color: Color(0xFF4F46E5)),
+                          onPressed: _isPrinting ? null : () => _showGcCopiesModal([number]),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildGdmTable() {
+  Widget _buildGdmTable(List<dynamic> list) {
+    if (list.isEmpty && !_isLoading) {
+      return const Center(
+        child: Text('No GDMs match this filter.', style: TextStyle(color: _slate500, fontSize: 13)),
+      );
+    }
     return SmoothMouseScroll(
       controller: _gdmScrollController,
       child: ListView.separated(
         controller: _gdmScrollController,
-      padding: EdgeInsets.zero,
-      itemCount: _recentGdms.length + (_hasMoreGdms ? 1 : 0),
-      separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade100),
-      itemBuilder: (context, index) {
-        if (index == _recentGdms.length) {
-          return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-        }
-        final gdm = _recentGdms[index];
-        final number = gdm['gdmNumber']?.toString() ?? '';
-        final isSelected = _selectedGdms.contains(number);
-        return ListTile(
-          tileColor: isSelected ? Colors.teal.shade50.withValues(alpha: 0.5) : Colors.white,
-          leading: Checkbox(
-            value: isSelected,
-            activeColor: Colors.teal,
-            onChanged: (val) {
-              setState(() {
-                if (val == true) _selectedGdms.add(number);
-                else _selectedGdms.remove(number);
-              });
-            },
-          ),
-          title: Text(number, style: const TextStyle(fontWeight: FontWeight.w900)),
-          subtitle: Text('${gdm['date']?.toString().split('T').first ?? ''} | ${gdm['vehicle']?['vehicleNumber'] ?? '-'}'),
-          trailing: Text('${gdm['gcs']?.length ?? 0} GCs', style: const TextStyle(fontWeight: FontWeight.bold)),
-          onTap: () {
-            setState(() {
-              if (isSelected) _selectedGdms.remove(number);
-              else _selectedGdms.add(number);
-            });
-          },
-        );
-      },
-    ),
+        padding: EdgeInsets.zero,
+        itemCount: list.length + (_hasMoreGdms && _companyFilter == 'ALL' ? 1 : 0),
+        separatorBuilder: (_, __) => const Divider(height: 1, color: _slate100),
+        itemBuilder: (context, index) {
+          if (index == list.length) {
+            return const Padding(
+              padding: EdgeInsets.all(14),
+              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+            );
+          }
+          final gdm = list[index] as Map;
+          final number = gdm['gdmNumber']?.toString() ?? '';
+          final dateStr = gdm['date']?.toString().split('T').first ?? '';
+          final vehicle = (gdm['vehicle']?['vehicleNumber'] ?? '-').toString();
+          final dest = (gdm['deliveryAt'] ?? gdm['toName'] ?? gdm['destination'] ?? '-').toString();
+          final gcCount = (gdm['gcs'] as List?)?.length ?? 0;
+          final isSelected = _selectedGdms.contains(number);
+
+          return Material(
+            color: isSelected
+                ? const Color(0xFFECFDF5)
+                : (index.isOdd ? const Color(0xFFFAFBFC) : Colors.white),
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  if (isSelected) {
+                    _selectedGdms.remove(number);
+                  } else {
+                    _selectedGdms.add(number);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      height: 24,
+                      child: Checkbox(
+                        value: isSelected,
+                        activeColor: const Color(0xFF0F766E),
+                        onChanged: (val) {
+                          setState(() {
+                            if (val == true) {
+                              _selectedGdms.add(number);
+                            } else {
+                              _selectedGdms.remove(number);
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 110,
+                      child: Text(
+                        number,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: Color(0xFF0F766E),
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 90,
+                      child: Text(dateStr, style: const TextStyle(fontSize: 11.5, color: _slate500)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        vehicle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _slate900),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: Text(
+                        dest,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: _slate700),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 68,
+                      child: Text(
+                        '$gcCount GCs',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _slate900,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 54,
+                      child: Center(
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Print GDM $number',
+                          icon: const Icon(Icons.print_rounded, size: 17, color: Color(0xFF0F766E)),
+                          onPressed: _isPrinting ? null : () => _showGdmFormatModal([number]),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final gcCard = _buildQuickPrintCard(
+      icon: Icons.receipt_long_rounded,
+      color: const Color(0xFFD97706),
+      gradient: const [Color(0xFFD97706), Color(0xFFF59E0B)],
+      title: 'Lorry Receipt (GC)',
+      subtitle: _gcSearchMode == 'gc'
+          ? 'Type GC No & press Enter'
+          : 'Type GDM No to print all attached GCs',
+      prefix: _gcPrefix,
+      onPrefixChange: (p) => setState(() => _gcPrefix = p),
+      controller: _gcInputController,
+      hintText: _gcSearchMode == 'gc' ? 'e.g. 5012 (Enter)' : 'GDM No (Enter)',
+      onPrint: _triggerQuickGcPrint,
+      headerTrailing: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: _slate100,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _slate200),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildMiniModeChip(
+              'By GC',
+              _gcSearchMode == 'gc',
+              const Color(0xFFD97706),
+              () => setState(() => _gcSearchMode = 'gc'),
+            ),
+            _buildMiniModeChip(
+              'By GDM',
+              _gcSearchMode == 'gdm',
+              const Color(0xFFD97706),
+              () => setState(() => _gcSearchMode = 'gdm'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final gdmCard = _buildQuickPrintCard(
+      icon: Icons.local_shipping_rounded,
+      color: const Color(0xFF059669),
+      gradient: const [Color(0xFF059669), Color(0xFF10B981)],
+      title: 'Delivery Memo (GDM)',
+      subtitle: 'Type GDM No & press Enter (A4)',
+      prefix: _gdmPrefix,
+      onPrefixChange: (p) => setState(() => _gdmPrefix = p),
+      controller: _gdmInputController,
+      hintText: 'e.g. 1005 (Enter)',
+      onPrint: _triggerQuickGdmPrint,
+      headerTrailing: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: _slate100,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _slate200),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildMiniModeChip('GDM', _gdmPrintType == 'gdm', const Color(0xFF059669), () => setState(() => _gdmPrintType = 'gdm')),
+            _buildMiniModeChip('CEWB', _gdmPrintType == 'cewb', const Color(0xFF059669), () => setState(() => _gdmPrintType = 'cewb')),
+            _buildMiniModeChip('Both', _gdmPrintType == 'gdm-combined', const Color(0xFF059669), () => setState(() => _gdmPrintType = 'gdm-combined')),
+          ],
+        ),
+      ),
+    );
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: _slate50,
       body: SmoothMouseScroll(
         controller: _pageScrollController,
         child: SingleChildScrollView(
           controller: _pageScrollController,
-          padding: const EdgeInsets.all(32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1200),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(colors: [Color(0xFF5B21B6), Color(0xFF8B5CF6)]),
-                        borderRadius: BorderRadius.circular(12)
-                      ),
-                      child: const Icon(Icons.print, color: Colors.white, size: 28),
-                    ),
-                    const SizedBox(width: 16),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Print Hub', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-                        const Text('Quickly print Lorry Receipts and Delivery Memos', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // Top Cards
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildTopCard(
-                      icon: Icons.note_add_rounded,
-                      color: const Color(0xFFF59E0B), // Amber-500
-                      gradient: const [Color(0xFFD97706), Color(0xFFF59E0B)], // Amber-600 to Amber-500
-                      title: 'Lorry Receipt (GC)',
-                      subtitle: 'Print A5 Lorry Receipts.',
-                      prefix: _gcPrefix,
-                      onPrefixChange: (p) => setState(() => _gcPrefix = p),
-                      controller: _gcInputController,
-                      disabled: _isPrinting,
-                      onPrint: () async {
-                        final rawIn = _gcInputController.text.trim().toUpperCase();
-                        if (rawIn.isEmpty) return;
-                        final num = (rawIn.startsWith('AP-') || rawIn.startsWith('BELL-') || rawIn.startsWith('RET-'))
-                            ? rawIn
-                            : '$_gcPrefix-$rawIn';
-                        if (_gcSearchMode == 'gdm') {
-                          try {
-                            final gdm = await ApiService.getGdmDetails(num);
-                            final attachedGcs = (gdm['gcs'] as List? ?? [])
-                                .map((g) => g['gcNumber']?.toString() ?? '')
-                                .where((s) => s.isNotEmpty)
-                                .toList();
-                            if (attachedGcs.isEmpty) {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('No GCs attached to GDM $num')),
-                                );
-                              }
-                              return;
-                            }
-                            if (mounted) {
-                              _showGcCopiesModal(attachedGcs, initialCopies: ['LORRY COPY']);
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Failed to load GDM $num: $e')),
-                              );
-                            }
-                          }
-                        } else {
-                          _showGcCopiesModal([num]);
-                        }
-                      },
-                      extraOptions: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1220),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Compact Top Header + Paper Mode Pill
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Radio<String>(value: 'gc', groupValue: _gcSearchMode, activeColor: const Color(0xFFF59E0B), onChanged: (v) => setState(() => _gcSearchMode = v!)),
-                          const Text('By GC Number', style: TextStyle(fontWeight: FontWeight.bold)),
-                          const SizedBox(width: 16),
-                          Radio<String>(value: 'gdm', groupValue: _gcSearchMode, activeColor: const Color(0xFFF59E0B), onChanged: (v) => setState(() => _gcSearchMode = v!)),
-                          const Text('Bulk by GDM', style: TextStyle(fontWeight: FontWeight.bold)),
+                          Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(colors: [Color(0xFF5B21B6), Color(0xFF7C3AED)]),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.print_rounded, color: Colors.white, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Print Hub',
+                                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: _slate900, letterSpacing: -0.3),
+                              ),
+                              Text(
+                                'Quick-print or batch-print Lorry Receipts & Delivery Memos',
+                                style: TextStyle(fontSize: 12, color: _slate500, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 24),
-                    _buildTopCard(
-                      icon: Icons.local_shipping_rounded,
-                      color: const Color(0xFF10B981), // Emerald-500
-                      gradient: const [Color(0xFF059669), Color(0xFF10B981)], // Emerald-600 to Emerald-500
-                      title: 'Delivery Memo (GDM)',
-                      subtitle: 'Print an A4 size Goods Despatch Memo.',
-                      prefix: _gdmPrefix,
-                      onPrefixChange: (p) => setState(() => _gdmPrefix = p),
-                      controller: _gdmInputController,
-                      disabled: _isPrinting,
-                      onPrint: () {
-                        final rawIn = _gdmInputController.text.trim().toUpperCase();
-                        if (rawIn.isEmpty) return;
-                        final num = (rawIn.startsWith('AP-') || rawIn.startsWith('BELL-'))
-                            ? rawIn
-                            : '$_gdmPrefix-$rawIn';
-                        _showGdmFormatModal([num]);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // Batch Printing
-                _buildBatchSection(),
-                const SizedBox(height: 32),
-
-                // Hardware Print Agent
-                Container(
-                  padding: const EdgeInsets.all(32),
-                  decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(16)),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isPrinting) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEEF2FF),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFC7D2FE)),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4F46E5))),
+                                  SizedBox(width: 7),
+                                  Text('Preparing PDF...', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF4338CA))),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          const Text('GC Paper:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _slate500)),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: _slate100,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: _slate200),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.print, color: Colors.amber.shade400, size: 28),
-                                const SizedBox(width: 12),
-                                const Text('Hardware Print Agent', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                                _buildMiniModeChip(
+                                  'A5 Landscape',
+                                  _gcPaperMode == 'a5',
+                                  const Color(0xFF4F46E5),
+                                  () => _savePaperMode('a5'),
+                                ),
+                                _buildMiniModeChip(
+                                  'A4 (2-in-1)',
+                                  _gcPaperMode == 'a4_half',
+                                  const Color(0xFF059669),
+                                  () => _savePaperMode('a4_half'),
+                                ),
                               ],
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'To use the "Silent Hardware Print" feature without browser popups, you must run this tiny background app on your computer. Download the agent below and leave it running in the background.',
-                              style: TextStyle(color: Colors.grey.shade400, fontWeight: FontWeight.w500),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 32),
-                      ElevatedButton.icon(
-                        onPressed: null,
-                        icon: const Icon(Icons.schedule_rounded, size: 18),
-                        label: const Text('Agent Coming Soon'),
-                        style: ElevatedButton.styleFrom(
-                          disabledBackgroundColor: Colors.white.withValues(alpha: 0.12),
-                          disabledForegroundColor: Colors.amber.shade200,
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                        ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        ),
-      ),
-    );
-  }
-}
+                  const SizedBox(height: 14),
 
-class _HoverCard extends StatefulWidget {
-  final Widget Function(BuildContext context, bool isHovered) builder;
-  final Color accentColor;
-  const _HoverCard({required this.builder, required this.accentColor});
-  @override
-  State<_HoverCard> createState() => _HoverCardState();
-}
-class _HoverCardState extends State<_HoverCard> {
-  bool _isHovered = false;
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        transform: _isHovered
-            ? Matrix4.translationValues(0, -6, 0)
-            : Matrix4.identity(),
-        padding: const EdgeInsets.all(26),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: _isHovered
-                ? widget.accentColor.withValues(alpha: 0.5)
-                : const Color(0xFFE2E8F0),
-            width: _isHovered ? 1.6 : 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: _isHovered
-                  ? widget.accentColor.withValues(alpha: 0.16)
-                  : const Color(0xFF0F172A).withValues(alpha: 0.04),
-              blurRadius: _isHovered ? 24 : 16,
-              offset: _isHovered ? const Offset(0, 10) : const Offset(0, 4),
-            ),
-            if (_isHovered)
-              BoxShadow(
-                color: widget.accentColor.withValues(alpha: 0.08),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
+                  // Equal-Height Responsive Quick Print Cards
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 780) {
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: gcCard),
+                              const SizedBox(width: 14),
+                              Expanded(child: gdmCard),
+                            ],
+                          ),
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          gcCard,
+                          const SizedBox(height: 12),
+                          gdmCard,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Compact Batch Printing Ledger Table
+                  _buildBatchSection(),
+                ],
               ),
-          ],
-        ),
-        child: widget.builder(context, _isHovered),
-      ),
-    );
-  }
-}
-
-class _HoverInput extends StatefulWidget {
-  final TextEditingController controller;
-  final Color activeColor;
-  const _HoverInput({required this.controller, required this.activeColor});
-  @override
-  State<_HoverInput> createState() => _HoverInputState();
-}
-class _HoverInputState extends State<_HoverInput> {
-  bool _isFocused = false;
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      onFocusChange: (focused) => setState(() => _isFocused = focused),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            if (_isFocused)
-              BoxShadow(color: widget.activeColor.withOpacity(0.2), blurRadius: 0, spreadRadius: 3),
-          ],
-        ),
-        child: TextField(
-          controller: widget.controller,
-          decoration: InputDecoration(
-            hintText: "1001",
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: widget.activeColor, width: 1)),
-          ),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
-  }
-}
-
-class _HoverButton extends StatefulWidget {
-  final VoidCallback? onPressed;
-  final Color color;
-  final String label;
-  final IconData icon;
-  const _HoverButton({required this.onPressed, required this.color, required this.label, required this.icon});
-  @override
-  State<_HoverButton> createState() => _HoverButtonState();
-}
-class _HoverButtonState extends State<_HoverButton> {
-  bool _isHovered = false;
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            if (_isHovered && widget.onPressed != null)
-              BoxShadow(color: widget.color.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 4))
-            else if (widget.onPressed != null)
-              BoxShadow(color: widget.color.withOpacity(0.15), blurRadius: 4, offset: const Offset(0, 2)),
-          ],
-        ),
-        child: ElevatedButton.icon(
-          onPressed: widget.onPressed,
-          icon: Icon(widget.icon, size: 20),
-          label: Text(widget.label),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: widget.color,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            elevation: 0,
-            textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+            ),
           ),
         ),
       ),

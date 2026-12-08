@@ -62,10 +62,10 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   res.json({
     status: 'ok',
     web: {
-      version: "1.0.81",
-      buildNumber: 82,
+      version: "1.0.82",
+      buildNumber: 83,
       forceUpdate: false,
-      releaseNotes: "• Print Hub Polish: Default Consignor + Consignee copies (ready for A4 2-in-1), Desktop-only Direct Print button, smart PDF filenames (AP-5012.pdf / Batch_N_GCs.pdf), AP default prefix, and Smooth Mouse Scroll"
+      releaseNotes: "• Print Hub Redesign: Compact equal-height quick-print cards (Enter-to-print), top-bar A5/A4 paper toggle, Batch Print ledger tables with ALL/AP/BELL filters & 1-click row Print, PDF progress spinner, and removed obsolete Print Agent banner"
     },
     android: {
       version: "1.0.8",
