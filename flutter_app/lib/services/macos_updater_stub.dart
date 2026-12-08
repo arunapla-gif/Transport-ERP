@@ -17,3 +17,10 @@ Future<String?> runWindowsInAppUpdate({
   return 'In-app Windows self-update is only available on Windows desktop.';
 }
 
+Future<String?> runAndroidInAppUpdate({
+  required String apkUrl,
+  required void Function(double progress, String status) onProgress,
+}) async {
+  return 'In-app Android APK update is only available on Android.';
+}
+

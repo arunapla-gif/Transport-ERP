@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 /// Downloads [zipUrl] (TransportERP-macOS.zip), extracts it via macOS `ditto`,
@@ -321,6 +322,68 @@ rmdir /s /q "${tmpDir.path}"
       if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
     } catch (_) {}
     return 'Update failed: $e';
+  }
+}
+
+/// Downloads [apkUrl] directly into Android's app cache directory with live
+/// progress and launches Android's native Package Installer sheet via FileProvider.
+Future<String?> runAndroidInAppUpdate({
+  required String apkUrl,
+  required void Function(double progress, String status) onProgress,
+}) async {
+  if (!Platform.isAndroid) {
+    return 'Not running on Android.';
+  }
+  try {
+    onProgress(0.03, 'Connecting to update server...');
+    final apkFile = File('${Directory.systemTemp.path}/ap_bell_erp_update.apk');
+    if (await apkFile.exists()) {
+      await apkFile.delete();
+    }
+
+    final client = http.Client();
+    try {
+      final req = http.Request('GET', Uri.parse(apkUrl));
+      final resp = await client.send(req).timeout(const Duration(seconds: 30));
+      if (resp.statusCode != 200) {
+        return 'Download failed (HTTP ${resp.statusCode}).';
+      }
+      final totalBytes = resp.contentLength ?? 0;
+      int received = 0;
+      final sink = apkFile.openWrite();
+      await for (final chunk in resp.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (totalBytes > 0) {
+          final pct = (received / totalBytes).clamp(0.0, 1.0);
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          final mbTot = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(
+            0.05 + pct * 0.88,
+            'Downloading update... ${(pct * 100).toStringAsFixed(0)}% ($mbDone / $mbTot MB)',
+          );
+        } else {
+          final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(0.50, 'Downloading update... $mbDone MB');
+        }
+      }
+      await sink.flush();
+      await sink.close();
+    } finally {
+      client.close();
+    }
+
+    if (!await apkFile.exists() || await apkFile.length() < 1000000) {
+      return 'Downloaded APK was incomplete. Please try again.';
+    }
+
+    onProgress(0.96, 'Opening Android installer...');
+    const channel = MethodChannel('com.transporterp/updater');
+    await channel.invokeMethod('installApk', {'path': apkFile.path});
+    onProgress(1.0, 'Tap "Update" on the Android prompt to finish.');
+    return null;
+  } catch (e) {
+    return 'Android update error: $e';
   }
 }
 
