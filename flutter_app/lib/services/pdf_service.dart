@@ -264,7 +264,13 @@ class PdfService {
         final normalizedCopy = rawCopyType.trim().toUpperCase();
         final isLorryCopy =
             normalizedCopy == 'LORRY COPY' || normalizedCopy == 'DRIVER';
-        final bool showFreightFigures = isLorryCopy || !isFreightFixed;
+        final bool hasFreightEntered = totalFreight > 0 ||
+            statChg > 0 ||
+            unloadChg > 0 ||
+            advance > 0 ||
+            balance > 0;
+        final bool showFreightFigures =
+            hasFreightEntered && (isLorryCopy || !isFreightFixed);
         final isConsigneeCopy =
             normalizedCopy == 'CONSIGNEE' || normalizedCopy == 'CONSIGNEE COPY';
         final displayCopyLabel = isLorryCopy
