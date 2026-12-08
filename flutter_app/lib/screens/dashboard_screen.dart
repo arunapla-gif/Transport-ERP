@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -947,9 +948,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // --- Desktop Single-Tier App Bar (58px) ---
   Widget _buildDesktopAppBar() {
+    final bool isMacDesktop = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
     return Container(
       height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.only(left: isMacDesktop ? 78 : 16, right: 16),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [
