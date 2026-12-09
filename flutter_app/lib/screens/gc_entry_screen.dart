@@ -518,13 +518,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         final ewbComp = detectedCompany == 'A' ? 'AP' : 'BELL';
         final gcComp = _companyMode == 'A' ? 'AP' : 'BELL';
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Warning: This EWB belongs to $ewbComp (GC is $gcComp). Click "Reassign to $gcComp" before saving.'),
-              backgroundColor: Colors.orange.shade800,
-              duration: const Duration(seconds: 5),
-            ),
-          );
+          _showEwbCompanyMismatchDialog(ewbCompany: ewbComp, targetCompany: gcComp);
         }
       }
       
@@ -633,6 +627,72 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to fetch EWB: $e'), backgroundColor: Colors.red));
       }
     }
+  }
+
+  void _showEwbCompanyMismatchDialog({
+    required String ewbCompany,
+    required String targetCompany,
+  }) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 22),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'E-Way Bill Company Mismatch',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This E-Way Bill belongs to $ewbCompany, not $targetCompany. Click Reassign to $targetCompany first or stay on $ewbCompany.',
+              style: const TextStyle(fontSize: 13.5, height: 1.45, color: Color(0xFF1E293B)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Text(
+                'Reassign to $targetCompany updates the transporter officially on the NIC portal so CEWB verification succeeds.',
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Stay on $ewbCompany', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+            label: Text('Reassign to $targetCompany', style: const TextStyle(fontWeight: FontWeight.w800)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _handleReassignTransporter();
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _handleReassignTransporter() async {
@@ -833,14 +893,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           if (ewbMode != _companyMode) {
             final ewbLabel = ewbMode == 'A' ? 'AP' : 'BELL';
             final gcLabel = _companyMode == 'A' ? 'AP' : 'BELL';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('BLOCKED: This E-Way Bill belongs to $ewbLabel, not $gcLabel. Click "Reassign to $gcLabel" first!'),
-                backgroundColor: Colors.red.shade700,
-                duration: const Duration(seconds: 5),
-              ),
-            );
             setState(() => _isSubmitting = false);
+            _showEwbCompanyMismatchDialog(ewbCompany: ewbLabel, targetCompany: gcLabel);
             return;
           }
         }
@@ -2176,13 +2230,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               onTap: () {
                                 if (_companyMode == 'A') return;
                                 if (_fetchedEwbDetails != null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: const Text('Locked to BELL by fetched E-Way Bill. Click "Reassign to AP" to change company on NIC.'),
-                                      backgroundColor: Colors.orange.shade800,
-                                      duration: const Duration(seconds: 4),
-                                    ),
-                                  );
+                                  _showEwbCompanyMismatchDialog(ewbCompany: 'BELL', targetCompany: 'AP');
                                   return;
                                 }
                                 setState(() {
@@ -2223,13 +2271,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               onTap: () {
                                 if (_companyMode == 'B') return;
                                 if (_fetchedEwbDetails != null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: const Text('Locked to AP by fetched E-Way Bill. Click "Reassign to BELL" to change company on NIC.'),
-                                      backgroundColor: Colors.orange.shade800,
-                                      duration: const Duration(seconds: 4),
-                                    ),
-                                  );
+                                  _showEwbCompanyMismatchDialog(ewbCompany: 'AP', targetCompany: 'BELL');
                                   return;
                                 }
                                 setState(() {
