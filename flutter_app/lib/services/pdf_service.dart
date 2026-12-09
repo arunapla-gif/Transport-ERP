@@ -2375,7 +2375,7 @@ class PdfService {
             align: pw.TextAlign.center,
           ),
           _gdmCell(
-            totalFreight.toStringAsFixed(2),
+            totalFreight > 0 ? totalFreight.toStringAsFixed(2) : '-',
             totalStyle,
             align: pw.TextAlign.right,
           ),

@@ -49,6 +49,10 @@ class ApiService {
 
   static String baseUrl = _defaultLocalUrl;
 
+  /// Fired whenever a GC's freight is saved/updated so mounted screens (e.g. GDM Entry)
+  /// automatically refresh their linked GC freight amounts without manual reloads.
+  static final ValueNotifier<int> freightChangeSignal = ValueNotifier<int>(0);
+
   /// Initialize Base URL based on platform or stored user preference
   static Future<void> initBaseUrl() async {
     try {
@@ -406,6 +410,7 @@ class ApiService {
     final decoded = jsonDecode(response.body);
 
     if (response.statusCode == 200 || response.statusCode == 201) {
+      freightChangeSignal.value++;
       return Gc.fromJson(Map<String, dynamic>.from(decoded));
     } else {
       throw Exception(decoded['error'] ?? 'Failed to create GC');
@@ -419,6 +424,7 @@ class ApiService {
     final decoded = jsonDecode(response.body);
 
     if (response.statusCode == 200 || response.statusCode == 201) {
+      freightChangeSignal.value++;
       return Gc.fromJson(Map<String, dynamic>.from(decoded));
     } else {
       throw Exception(decoded['error'] ?? 'Failed to update GC');
@@ -933,6 +939,7 @@ class ApiService {
     final response = await _client.put(uri, headers: _headers, body: jsonEncode(payload));
     final decoded = jsonDecode(response.body);
     if (response.statusCode == 200) {
+      freightChangeSignal.value++;
       return decoded is Map<String, dynamic> ? decoded : {};
     } else {
       throw Exception(decoded['error'] ?? 'Failed to update GC freight');

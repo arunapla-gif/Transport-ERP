@@ -106,6 +106,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   // Recent GDMs Drawer
   List<dynamic> _recentGdms = [];
   bool _isLoadingHistory = false;
+  bool _isRefreshingFreights = false;
   String _historyQuery = '';
 
   String get _defaultFromLocation =>
@@ -115,11 +116,60 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   void initState() {
     super.initState();
     _fromLocationController = TextEditingController(text: _defaultFromLocation);
+    ApiService.freightChangeSignal.addListener(_onExternalFreightChanged);
     _loadInitialData();
+  }
+
+  void _onExternalFreightChanged() {
+    if (_linkedGcs.isNotEmpty) {
+      _refreshLinkedGcsFreight();
+    }
+  }
+
+  Future<void> _refreshLinkedGcsFreight({bool showToast = false}) async {
+    if (_linkedGcs.isEmpty || _isRefreshingFreights) return;
+    setState(() => _isRefreshingFreights = true);
+    try {
+      final snapshot = List<_GdmGcRow>.from(_linkedGcs);
+      final results = await Future.wait(
+        snapshot.map((row) async {
+          try {
+            final freshRaw = await ApiService.getGcDetails(row.gc.gcNumber);
+            final freshGc = Gc.fromJson(freshRaw);
+            return _GdmGcRow(
+              gc: freshGc,
+              raw: freshRaw,
+              ewbStatus: row.ewbStatus,
+              ewbValidUpto: row.ewbValidUpto,
+            );
+          } catch (_) {
+            return row;
+          }
+        }),
+      );
+      if (!mounted) return;
+      setState(() {
+        _linkedGcs
+          ..clear()
+          ..addAll(results);
+        _isRefreshingFreights = false;
+      });
+      if (showToast && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Refreshed latest GC freights.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isRefreshingFreights = false);
+    }
   }
 
   @override
   void dispose() {
+    ApiService.freightChangeSignal.removeListener(_onExternalFreightChanged);
     _fromLocationController.dispose();
     _toNameController.dispose();
     _deliveryAtController.dispose();
@@ -2917,6 +2967,32 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                       ),
                     ),
                   ),
+                  if (_linkedGcs.isNotEmpty)
+                    SizedBox(
+                      height: 38,
+                      child: OutlinedButton.icon(
+                        onPressed: _isRefreshingFreights
+                            ? null
+                            : () => _refreshLinkedGcsFreight(showToast: true),
+                        icon: _isRefreshingFreights
+                            ? const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 15, color: _indigo700),
+                        label: const Text(
+                          'Refresh Freight',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _indigo700),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: _indigo50,
+                          side: const BorderSide(color: _indigo100),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
                 ],
               ),
 
@@ -3235,15 +3311,32 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                             ),
                           ),
                           DataCell(
-                            Text(
-                              '₹${gc.freightTotal.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
-                                color: _slate900,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
+                            gc.freightTotal > 0
+                                ? Text(
+                                    '₹${gc.freightTotal.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                      color: _slate900,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  )
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: const Color(0xFFFDE68A)),
+                                    ),
+                                    child: const Text(
+                                      'Not Entered',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10.5,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ),
                           ),
                           DataCell(
                             IconButton(
