@@ -88,11 +88,11 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.91",
-      buildNumber: 92,
+      version: "1.0.98",
+      buildNumber: 99,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Fixed 1-tap in-app Android APK installer (cacheDir FileProvider + permission prompt) + Bell Retail Sender GSTIN verify"
+      releaseNotes: "• Retail Quick Bill mobile polish: auto-scroll, Recent Bills reprint/WhatsApp, tap-to-zoom bill photo, quick freight chips, keyboard Next flow & double-tap protection"
     },
     windows: {
       version: winManifest.version,
