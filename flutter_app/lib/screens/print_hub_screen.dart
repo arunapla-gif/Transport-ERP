@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
@@ -56,12 +55,10 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   // Print state
   bool _isPrinting = false;
-  String _gcPaperMode = 'a5'; // 'a5' (default) or 'a4_half'
 
   @override
   void initState() {
     super.initState();
-    _loadPaperMode();
     _fetchGcs(1);
     _fetchGdms(1);
 
@@ -173,24 +170,6 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  Future<void> _loadPaperMode() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString('gc_print_paper_mode');
-      if (mounted && (saved == 'a5' || saved == 'a4_half')) {
-        setState(() => _gcPaperMode = saved!);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _savePaperMode(String mode) async {
-    setState(() => _gcPaperMode = mode);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('gc_print_paper_mode', mode);
-    } catch (_) {}
   }
 
   List<dynamic> get _visibleGcs {
@@ -334,86 +313,13 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                     const Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        'PAPER LOADED IN PRINTER',
+                        'Paper: A5 Landscape (Preview before Print)',
                         style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                           color: _slate500,
-                          letterSpacing: 0.5,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              _savePaperMode('a5');
-                              setModalState(() {});
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: _gcPaperMode == 'a5' ? const Color(0xFFEEF2FF) : Colors.transparent,
-                                border: Border.all(
-                                  color: _gcPaperMode == 'a5' ? const Color(0xFF4F46E5) : _slate200,
-                                  width: _gcPaperMode == 'a5' ? 1.6 : 1,
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'A5 Paper',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: _gcPaperMode == 'a5' ? const Color(0xFF312E81) : _slate700,
-                                    ),
-                                  ),
-                                  const Text('Pre-cut A5 sheet', style: TextStyle(fontSize: 10, color: _slate500)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: InkWell(
-                            onTap: () {
-                              _savePaperMode('a4_half');
-                              setModalState(() {});
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                              decoration: BoxDecoration(
-                                color: _gcPaperMode == 'a4_half' ? const Color(0xFFECFDF5) : Colors.transparent,
-                                border: Border.all(
-                                  color: _gcPaperMode == 'a4_half' ? const Color(0xFF059669) : _slate200,
-                                  width: _gcPaperMode == 'a4_half' ? 1.6 : 1,
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'A4 (2-in-1)',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: _gcPaperMode == 'a4_half' ? const Color(0xFF065F46) : _slate700,
-                                    ),
-                                  ),
-                                  const Text('2 copies per A4 sheet', style: TextStyle(fontSize: 10, color: _slate500)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
@@ -429,30 +335,15 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                       ? null
                       : () async {
                           Navigator.pop(ctx);
-                          await _printGcs(gcNumbers, selectedCopies, directPrint: false);
+                          await _printGcs(gcNumbers, selectedCopies);
                         },
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                  label: const Text('Preview / PDF'),
+                  icon: const Icon(Icons.print_rounded, size: 16),
+                  label: const Text('Preview & Print'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF4F46E5),
                     foregroundColor: Colors.white,
                   ),
                 ),
-                if (PrintHelper.isDesktop)
-                  ElevatedButton.icon(
-                    onPressed: selectedCopies.isEmpty
-                        ? null
-                        : () async {
-                            Navigator.pop(ctx);
-                            await _printGcs(gcNumbers, selectedCopies, directPrint: true);
-                          },
-                    icon: const Icon(Icons.bolt_rounded, size: 16),
-                    label: const Text('Direct Print'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF059669),
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
               ],
             );
           },
@@ -463,7 +354,6 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
 
   Future<void> _dispatchPdfBytes(
     Uint8List pdfBytes, {
-    required bool directPrint,
     PdfPageFormat format = PdfPageFormat.a4,
     String fileName = 'TransportERP_Print.pdf',
   }) async {
@@ -473,15 +363,13 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       pdfBytes: pdfBytes,
       fileName: fileName,
       format: format,
-      directPrint: directPrint,
     );
   }
 
   Future<void> _printGcs(
     List<String> gcNumbers,
-    List<String> copies, {
-    required bool directPrint,
-  }) async {
+    List<String> copies,
+  ) async {
     setState(() => _isPrinting = true);
     try {
       if (gcNumbers.isEmpty) return;
@@ -492,18 +380,14 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final pdfBytes = await PdfService.generateGcPdf(
         gcs,
         copies,
-        paperMode: _gcPaperMode,
+        paperMode: 'a5',
       );
-      final targetFormat = _gcPaperMode == 'a4_half'
-          ? PdfPageFormat.a4
-          : PdfPageFormat.a5.landscape;
       final fileName = gcNumbers.length == 1
           ? '${gcNumbers.first}.pdf'
           : 'Batch_${gcNumbers.length}_GCs.pdf';
       await _dispatchPdfBytes(
         pdfBytes,
-        directPrint: directPrint,
-        format: targetFormat,
+        format: PdfPageFormat.a5.landscape,
         fileName: fileName,
       );
     } catch (e) {
@@ -599,28 +483,15 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                 ElevatedButton.icon(
                   onPressed: () async {
                     Navigator.pop(ctx);
-                    await _printGdms(gdmNumbers, directPrint: false);
+                    await _printGdms(gdmNumbers);
                   },
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                  label: const Text('Preview / PDF'),
+                  icon: const Icon(Icons.print_rounded, size: 16),
+                  label: const Text('Preview & Print'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0F766E),
                     foregroundColor: Colors.white,
                   ),
                 ),
-                if (PrintHelper.isDesktop)
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      await _printGdms(gdmNumbers, directPrint: true);
-                    },
-                    icon: const Icon(Icons.bolt_rounded, size: 16),
-                    label: const Text('Direct Print'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF059669),
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
               ],
             );
           },
@@ -629,7 +500,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
     );
   }
 
-  Future<void> _printGdms(List<String> gdmNumbers, {required bool directPrint}) async {
+  Future<void> _printGdms(List<String> gdmNumbers) async {
     setState(() => _isPrinting = true);
     try {
       if (gdmNumbers.isEmpty) return;
@@ -639,7 +510,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       final fileName = gdmNumbers.length == 1
           ? 'GDM_${gdmNumbers.first}_$_gdmPrintType.pdf'
           : 'Batch_${gdmNumbers.length}_GDMs_$_gdmPrintType.pdf';
-      await _dispatchPdfBytes(pdfBytes, directPrint: directPrint, fileName: fileName);
+      await _dispatchPdfBytes(pdfBytes, format: PdfPageFormat.a4, fileName: fileName);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1554,31 +1425,20 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                             ),
                             const SizedBox(width: 10),
                           ],
-                          const Text('GC Paper:', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _slate500)),
-                          const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.all(3),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
                               color: _slate100,
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(color: _slate200),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildMiniModeChip(
-                                  'A5 Landscape',
-                                  _gcPaperMode == 'a5',
-                                  const Color(0xFF4F46E5),
-                                  () => _savePaperMode('a5'),
-                                ),
-                                _buildMiniModeChip(
-                                  'A4 (2-in-1)',
-                                  _gcPaperMode == 'a4_half',
-                                  const Color(0xFF059669),
-                                  () => _savePaperMode('a4_half'),
-                                ),
-                              ],
+                            child: const Text(
+                              'GC: A5 Landscape  •  GDM: A4',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _slate700,
+                              ),
                             ),
                           ),
                         ],

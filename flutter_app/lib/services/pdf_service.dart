@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -157,8 +156,6 @@ class PdfService {
     const smallStyle = pw.TextStyle(fontSize: 8.3, color: black);
     const tinyStyle = pw.TextStyle(fontSize: 7.6, color: muted);
 
-    final List<pw.Widget Function()> a4HalfQueue = [];
-
     for (final gc in gcs) {
       final gcNo = (gc['gcNumber'] ?? '').toString().trim();
       final isAp = gcNo.toUpperCase().startsWith('AP');
@@ -304,9 +301,14 @@ class PdfService {
           ),
         ];
 
-        final int rowCount = goodsList.length > 5 ? goodsList.length : 5;
-        final double goodsRowPad = rowCount > 5 ? 3.5 : 5.2;
-        final double emptyRowPad = rowCount > 5 ? 4.2 : 6.0;
+        final bool hasLongParty = cnorName.length > 28 ||
+            cneeName.length > 28 ||
+            cnorAddr.length > 45 ||
+            cneeAddr.length > 45;
+        final int minRows = hasLongParty ? 3 : 4;
+        final int rowCount = goodsList.length > minRows ? goodsList.length : minRows;
+        final double goodsRowPad = rowCount > 4 ? 3.4 : 4.6;
+        final double emptyRowPad = rowCount > 4 ? 3.8 : 5.0;
         for (int i = 0; i < rowCount; i++) {
           if (i < goodsList.length) {
             final g = goodsList[i];
@@ -411,8 +413,6 @@ class PdfService {
             ],
           ),
         );
-
-        final isA4Half = paperMode == 'a4_half';
 
         pw.Widget buildGcCard() => pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -2033,95 +2033,33 @@ class PdfService {
           );
         }
 
-        // Unified GC layout across Consignor, Consignee & Lorry copies
-        // (freight figures remain masked as 'FIXED' on Consignor/Consignee and full on Lorry Copy)
+        // Always render GC in A5 Landscape (210mm x 148mm) with scaleDown safety net:
+        // - Normal GCs fit at 100% native size.
+        // - Extra-tall GCs (long addresses, 6+ goods items) scale down smoothly
+        //   instead of ever letting pw.Column drop the outer frame.
         final pw.Widget Function() activeCardBuilder = buildGcCard;
+        const double innerW = 595.28 - 36.0; // PdfPageFormat.a5.landscape.width - (18 + 18)
+        const double innerH = 419.53 - 24.0; // PdfPageFormat.a5.landscape.height - (12 + 12)
 
-        if (isA4Half) {
-          a4HalfQueue.add(activeCardBuilder);
-        } else if (paperMode == 'a5_rotated') {
-          // Legacy rotated A5 option kept for backwards compatibility
-          const double innerLandscapeW = 595.28 - 36.0;
-          const double innerLandscapeH = 419.53 - 24.0;
-          pdf.addPage(
-            pw.Page(
-              pageFormat: PdfPageFormat.a5,
-              margin: const pw.EdgeInsets.fromLTRB(12, 18, 12, 18),
-              build: (pw.Context context) {
-                return pw.Center(
-                  child: pw.Transform.rotateBox(
-                    angle: math.pi / 2,
-                    child: pw.SizedBox(
-                      width: innerLandscapeW,
-                      height: innerLandscapeH,
-                      child: activeCardBuilder(),
-                    ),
-                  ),
-                );
-              },
+        pdf.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat.a5.landscape,
+            margin: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
+            build: (pw.Context context) => pw.SizedBox(
+              width: innerW,
+              height: innerH,
+              child: pw.FittedBox(
+                fit: pw.BoxFit.scaleDown,
+                alignment: pw.Alignment.topCenter,
+                child: pw.SizedBox(
+                  width: innerW,
+                  child: activeCardBuilder(),
+                ),
+              ),
             ),
-          );
-        } else {
-          pdf.addPage(
-            pw.Page(
-              pageFormat: PdfPageFormat.a5.landscape,
-              margin: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
-              build: (pw.Context context) => activeCardBuilder(),
-            ),
-          );
-        }
+          ),
+        );
       }
-    }
-
-    // Flush A4 2-in-1 queue: pair copies 2-per-A4 sheet (Consignor top + dotted cut line + Consignee bottom)
-    for (int i = 0; i < a4HalfQueue.length; i += 2) {
-      final topCard = a4HalfQueue[i];
-      final bottomCard = (i + 1 < a4HalfQueue.length) ? a4HalfQueue[i + 1] : null;
-      pdf.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat.a4,
-          margin: pw.EdgeInsets.zero,
-          build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-              children: [
-                pw.Expanded(
-                  child: pw.Container(
-                    padding: const pw.EdgeInsets.fromLTRB(20, 14, 20, 8),
-                    alignment: pw.Alignment.topCenter,
-                    child: topCard(),
-                  ),
-                ),
-                // Crisp minimal-ink dotted tear/cut line between top & bottom copies
-                pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 2),
-                  child: pw.Row(
-                    children: List.generate(
-                      64,
-                      (_) => pw.Expanded(
-                        child: pw.Container(
-                          height: 0.6,
-                          margin: const pw.EdgeInsets.symmetric(horizontal: 1.5),
-                          color: PdfColors.grey600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                pw.Expanded(
-                  child: bottomCard != null
-                      ? pw.Container(
-                          padding: const pw.EdgeInsets.fromLTRB(20, 8, 20, 14),
-                          alignment: pw.Alignment.topCenter,
-                          child: bottomCard(),
-                        )
-                      : pw.SizedBox(),
-                ),
-              ],
-            );
-          },
-        ),
-      );
     }
 
     return pdf.save();

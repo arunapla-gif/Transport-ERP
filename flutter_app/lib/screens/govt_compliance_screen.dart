@@ -428,25 +428,10 @@ class _GovtComplianceScreenState extends State<GovtComplianceScreen> {
         content: Text('Generated & attached cleanly per GSTIN:\n\n$summary'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-          if (PrintHelper.isDesktop)
-            OutlinedButton.icon(
-              icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
-              label: const Text('Direct Print'),
-              onPressed: () async {
-                final bytes = await PdfService.generateGdmsPdf(printableGdms, format: 'cewb');
-                if (!ctx.mounted) return;
-                await PrintHelper.printPdf(
-                  ctx,
-                  pdfBytes: bytes,
-                  fileName: 'Master_CEWB.pdf',
-                  directPrint: true,
-                );
-              },
-            ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white),
             icon: const Icon(Icons.print_rounded, size: 16),
-            label: const Text('Print CEWB PDF'),
+            label: const Text('Preview & Print CEWB'),
             onPressed: () async {
               final bytes = await PdfService.generateGdmsPdf(printableGdms, format: 'cewb');
               if (!ctx.mounted) return;

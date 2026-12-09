@@ -747,24 +747,15 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
           'GDM Number: $gdmNo\nVehicle: ${_selectedVehicle?.vehicleNumber ?? '-'}\nConsignments: ${_linkedGcs.length} GCs',
         ),
         actions: [
-          if (!kIsWeb &&
-              (defaultTargetPlatform == TargetPlatform.macOS ||
-                  defaultTargetPlatform == TargetPlatform.windows ||
-                  defaultTargetPlatform == TargetPlatform.linux))
-            OutlinedButton.icon(
-              icon: const Icon(Icons.bolt_rounded, size: 16, color: _emerald600),
-              label: const Text('Direct Print'),
-              onPressed: () => _printGdmPdf(gdmData, format: 'gdm', directPrint: true),
-            ),
           OutlinedButton.icon(
             icon: const Icon(Icons.print_rounded, size: 16),
-            label: const Text('Print GDM'),
+            label: const Text('Preview & Print GDM'),
             onPressed: () => _printGdmPdf(gdmData, format: 'gdm'),
           ),
           if ((gdmData['cewbNumber']?.toString() ?? '').isNotEmpty)
             OutlinedButton.icon(
               icon: const Icon(Icons.assignment_rounded, size: 16),
-              label: const Text('Print CEWB'),
+              label: const Text('Preview & Print CEWB'),
               onPressed: () => _printGdmPdf(gdmData, format: 'cewb'),
             ),
           ElevatedButton(

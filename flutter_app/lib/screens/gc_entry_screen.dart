@@ -984,183 +984,88 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
   }
 
-  String _defaultPaperMode() => 'a5';
-
-  PdfPageFormat _formatForPaperMode(String mode) {
-    if (mode == 'a4_half') return PdfPageFormat.a4;
-    return PdfPageFormat.a5.landscape;
-  }
-
   void _showSuccessDialog(Gc createdGc, {bool isUpdated = false}) {
-    String selectedPaperMode = _defaultPaperMode();
-    String? savedPrinterName;
-    bool loadedPrefs = false;
-
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDlgState) {
-            if (!loadedPrefs) {
-              loadedPrefs = true;
-              SharedPreferences.getInstance().then((prefs) {
-                final saved = prefs.getString('gc_print_paper_mode');
-                if (saved == 'a5' || saved == 'a4_half') {
-                  if (context.mounted) setDlgState(() => selectedPaperMode = saved!);
-                }
-              });
-              PrintHelper.getSavedPrinterName().then((pName) {
-                if (context.mounted && pName != null) {
-                  setDlgState(() => savedPrinterName = pName);
-                }
-              });
-            }
-
-            Future<void> setMode(String mode) async {
-              setDlgState(() => selectedPaperMode = mode);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setString('gc_print_paper_mode', mode);
-            }
-
-            Future<void> triggerPrint({required bool direct}) async {
-              try {
-                final gcMap = createdGc.rawJson ??
-                    {
-                      'gcNumber': createdGc.gcNumber,
-                      'date': createdGc.date,
-                      'consignorName': createdGc.consignorName,
-                      'consigneeName': createdGc.consigneeName,
-                      'freightTotal': createdGc.freightTotal,
-                      'advancePaid': createdGc.advancePaid,
-                      'balanceFreight': createdGc.balanceFreight,
-                      'freightType': createdGc.paymentType,
-                      'freightFixed': _freightFixed,
-                      'privateMark': createdGc.privateMark,
-                      'goods': createdGc.goods
-                          .map((g) => {
-                                'articleCount': g.articleCount,
-                                'units': g.units,
-                                'description': g.description,
-                                'weight': g.weight,
-                              })
-                          .toList(),
-                    };
-                final pdfBytes = await PdfService.generateGcPdf(
-                  [gcMap],
-                  ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
-                  paperMode: selectedPaperMode,
-                );
-                if (!context.mounted) return;
-                await PrintHelper.printPdf(
-                  context,
-                  pdfBytes: pdfBytes,
-                  fileName: '${createdGc.gcNumber}.pdf',
-                  format: _formatForPaperMode(selectedPaperMode),
-                  directPrint: direct,
-                );
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
-                  );
-                }
-              }
-            }
-
-            Widget modeChip(String mode, String label) {
-              final active = selectedPaperMode == mode;
-              return ChoiceChip(
-                label: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: active ? Colors.white : const Color(0xFF334155))),
-                selected: active,
-                selectedColor: const Color(0xFF4F46E5),
-                backgroundColor: const Color(0xFFF1F5F9),
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setMode(mode),
+        Future<void> triggerPrint() async {
+          try {
+            final gcMap = createdGc.rawJson ??
+                {
+                  'gcNumber': createdGc.gcNumber,
+                  'date': createdGc.date,
+                  'consignorName': createdGc.consignorName,
+                  'consigneeName': createdGc.consigneeName,
+                  'freightTotal': createdGc.freightTotal,
+                  'advancePaid': createdGc.advancePaid,
+                  'balanceFreight': createdGc.balanceFreight,
+                  'freightType': createdGc.paymentType,
+                  'freightFixed': _freightFixed,
+                  'privateMark': createdGc.privateMark,
+                  'goods': createdGc.goods
+                      .map((g) => {
+                            'articleCount': g.articleCount,
+                            'units': g.units,
+                            'description': g.description,
+                            'weight': g.weight,
+                          })
+                      .toList(),
+                };
+            final pdfBytes = await PdfService.generateGcPdf(
+              [gcMap],
+              ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
+              paperMode: 'a5',
+            );
+            if (!context.mounted) return;
+            await PrintHelper.printPdf(
+              context,
+              pdfBytes: pdfBytes,
+              fileName: '${createdGc.gcNumber}.pdf',
+              format: PdfPageFormat.a5.landscape,
+            );
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Print error: $e'), backgroundColor: Colors.red.shade700),
               );
             }
+          }
+        }
 
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              title: Row(
-                children: [
-                  const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
-                  const SizedBox(width: 10),
-                  Text(isUpdated ? 'GC Updated' : 'GC Created', style: const TextStyle(fontWeight: FontWeight.bold)),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
-                  const SizedBox(height: 12),
-                  const Text('Paper / Tray Orientation:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      modeChip('a5', 'A5 Landscape'),
-                      modeChip('a4_half', 'A4 (2-in-1)'),
-                    ],
-                  ),
-                  if (PrintHelper.isDesktop) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        const Icon(Icons.print_outlined, size: 14, color: Color(0xFF64748B)),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            savedPrinterName != null
-                                ? 'Direct Printer: $savedPrinterName'
-                                : 'Direct Printer: Ask on click',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (savedPrinterName != null)
-                          TextButton(
-                            onPressed: () async {
-                              await PrintHelper.clearSavedPrinter();
-                              if (context.mounted) setDlgState(() => savedPrinterName = null);
-                            },
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text('Change', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                if (PrintHelper.isDesktop)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF059669)),
-                    label: const Text('Direct Print'),
-                    onPressed: () => triggerPrint(direct: true),
-                  ),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.print_rounded, size: 16),
-                  label: const Text('Print GC'),
-                  onPressed: () => triggerPrint(direct: false),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _clearForm();
-                  },
-                  child: const Text('Create Next GC'),
-                ),
-              ],
-            );
-          },
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          title: Row(
+            children: [
+              const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+              const SizedBox(width: 10),
+              Text(isUpdated ? 'GC Updated' : 'GC Created', style: const TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('GC Receipt Number: ${createdGc.gcNumber}\nConsignor: ${createdGc.consignorName}\nConsignee: ${createdGc.consigneeName}'),
+              const SizedBox(height: 8),
+              const Text('Paper: A5 Landscape (Preview before Print)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+            ],
+          ),
+          actions: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.print_rounded, size: 16),
+              label: const Text('Preview & Print GC'),
+              onPressed: triggerPrint,
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+              onPressed: () {
+                Navigator.pop(context);
+                _clearForm();
+              },
+              child: const Text('Create Next GC'),
+            ),
+          ],
         );
       },
     );
@@ -1549,21 +1454,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   Future<void> _printRecentGcByNumber(String gcNo) async {
     try {
       final full = await ApiService.getGcDetails(gcNo);
-      final prefs = await SharedPreferences.getInstance();
-      final savedMode = prefs.getString('gc_print_paper_mode');
-      final paperMode = (savedMode == 'a5' || savedMode == 'a4_half') ? savedMode! : 'a5';
       final pdfBytes = await PdfService.generateGcPdf(
         [full],
         ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
-        paperMode: paperMode,
+        paperMode: 'a5',
       );
       if (!mounted) return;
       await PrintHelper.printPdf(
         context,
         pdfBytes: pdfBytes,
         fileName: '$gcNo.pdf',
-        format: _formatForPaperMode(paperMode),
-        directPrint: false,
+        format: PdfPageFormat.a5.landscape,
       );
     } catch (e) {
       if (mounted) {

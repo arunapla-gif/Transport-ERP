@@ -215,7 +215,8 @@ class PrintHelper {
   static bool get isMacOS =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
-  /// Prints or previews [pdfBytes] safely without ever freezing macOS/Windows.
+  /// Always previews [pdfBytes] first on Desktop (Windows/macOS/Linux),
+  /// then prints cleanly from the preview dialog. Web & Mobile use the OS/browser print preview.
   static Future<void> printPdf(
     BuildContext context, {
     required Uint8List pdfBytes,
@@ -223,7 +224,7 @@ class PrintHelper {
     PdfPageFormat format = PdfPageFormat.a4,
     bool directPrint = false,
   }) async {
-    // Web uses browser print dialog directly
+    // Web & Mobile use browser / OS print preview dialog directly
     if (!isDesktop) {
       try {
         await Printing.layoutPdf(
@@ -236,7 +237,7 @@ class PrintHelper {
           await _showFallbackDialog(
             context,
             title: 'Print Interrupted',
-            message: 'Could not open browser print dialog ($e). You can still download the PDF.',
+            message: 'Could not open print dialog ($e). You can still download the PDF.',
             pdfBytes: pdfBytes,
             fileName: fileName,
           );
@@ -245,199 +246,95 @@ class PrintHelper {
       return;
     }
 
-    // macOS: Always open our instant, non-blocking in-app PDF Preview dialog first
-    // (never calls blocking NSPrintOperation on the main thread when a printer is offline!)
-    if (isMacOS && !directPrint) {
-      if (context.mounted) {
-        await _showInAppPdfPreview(
-          context,
-          pdfBytes: pdfBytes,
-          fileName: fileName,
-          format: format,
-        );
-      }
-      return;
+    // Desktop (Windows, macOS, Linux): Always show instant in-app PDF Preview first!
+    if (context.mounted) {
+      await _showInAppPdfPreview(
+        context,
+        pdfBytes: pdfBytes,
+        fileName: fileName,
+        format: format,
+      );
     }
+  }
 
-    // Direct Print (Mac / Windows / Linux) or Windows silent print:
-    // Uses saved Default Printer (SharedPreferences) + usePrinterSettings: true for Windows DEVMODE
-    if (directPrint) {
-      List<Printer> printers = [];
+  /// Sends the previewed PDF to the printer:
+  /// - Windows/Linux: Opens the native OS Print Dialog with exact page format (A5 Landscape for GC / A4 for GDM).
+  /// - macOS: Uses safe non-blocking CUPS printer picker + `lp` so offline printers never freeze macOS.
+  static Future<void> _sendFromPreview(
+    BuildContext ctx, {
+    required Uint8List pdfBytes,
+    required String fileName,
+    required PdfPageFormat format,
+  }) async {
+    if (!isMacOS) {
       try {
-        printers = isMacOS
-            ? await listMacCupsPrinters().timeout(const Duration(seconds: 6))
-            : await Printing.listPrinters().timeout(const Duration(seconds: 6));
+        await Printing.layoutPdf(
+          format: format,
+          name: fileName,
+          onLayout: (_) async => pdfBytes,
+        );
       } catch (e, st) {
-        ErrorReporter.report(e, st, source: 'PrintHelper.listPrinters');
-        printers = [];
-      }
-
-      if (printers.isEmpty) {
-        if (context.mounted) {
-          await _showInAppPdfPreview(
-            context,
-            pdfBytes: pdfBytes,
-            fileName: fileName,
-            format: format,
-            bannerMessage: 'No printer found by OS — preview or save PDF below.',
+        ErrorReporter.report(e, st, source: 'PrintHelper.layoutPdf', contextInfo: fileName);
+        if (ctx.mounted) {
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(
+              content: Text('Could not open Print Dialog ($e). Use "Save / Open PDF" instead.'),
+              backgroundColor: const Color(0xFFDC2626),
+            ),
           );
         }
-        return;
       }
+      return;
+    }
 
-      // Restore saved default printer from SharedPreferences if not cached in RAM
-      if (_cachedPrinter == null) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          final savedUrl = prefs.getString(_prefPrinterUrl);
-          if (savedUrl != null && savedUrl.isNotEmpty) {
-            for (final p in printers) {
-              if (p.url == savedUrl) {
-                _cachedPrinter = p;
-                break;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      if (_cachedPrinter != null &&
-          !printers.any((p) => p.url == _cachedPrinter!.url)) {
-        _cachedPrinter = null;
-      }
-
-      if (_cachedPrinter == null && context.mounted) {
-        final chosen = await _showSafePrinterPicker(
-          context,
-          printers: printers,
-          pdfBytes: pdfBytes,
-          fileName: fileName,
-          format: format,
-        );
-        if (chosen != null) {
-          await _savePrinter(chosen);
-        }
-      }
-      if (_cachedPrinter == null) return;
-
-      final targetPrinter = _cachedPrinter!;
-      // Show visible sending dialog so Windows users always see active progress
-      bool progressOpen = false;
-      if (context.mounted) {
-        progressOpen = true;
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            content: Row(
-              children: [
-                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    'Sending $fileName to ${targetPrinter.name}...',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
+    List<Printer> printers = [];
+    try {
+      printers = await listMacCupsPrinters().timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    if (!ctx.mounted) return;
+    if (printers.isEmpty) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(
+          content: Text('No printer connected on this Mac. Use "Save / Open PDF" instead.'),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+    final chosen = await _showSafePrinterPicker(
+      ctx,
+      printers: printers,
+      pdfBytes: pdfBytes,
+      fileName: fileName,
+      format: format,
+    );
+    if (chosen == null || !ctx.mounted) return;
+    try {
+      final res = await printPdfViaMacCups(
+        queueName: chosen.url,
+        pdfBytes: pdfBytes,
+        fileName: fileName,
+        format: format,
+      );
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text(
+              res.ok
+                  ? 'Sent $fileName to ${chosen.name}'
+                  : res.message,
             ),
+            backgroundColor: res.ok ? const Color(0xFF059669) : const Color(0xFFD97706),
           ),
         );
       }
-
-      void closeProgress() {
-        if (progressOpen && context.mounted) {
-          progressOpen = false;
-          Navigator.of(context, rootNavigator: false).pop();
-        }
-      }
-
-      try {
-        bool ok = false;
-        String? cupsErr;
-        if (isMacOS) {
-          final res = await printPdfViaMacCups(
-            queueName: targetPrinter.url,
-            pdfBytes: pdfBytes,
-            fileName: fileName,
-            format: format,
-          );
-          ok = res.ok;
-          cupsErr = res.ok ? null : res.message;
-        } else {
-          ok = await Future<bool>.value(
-            Printing.directPrintPdf(
-              printer: targetPrinter,
-              format: format,
-              name: fileName,
-              usePrinterSettings: true,
-              onLayout: (_) async => pdfBytes,
-            ),
-          ).timeout(const Duration(seconds: 15));
-        }
-
-        closeProgress();
-
-        if (ok && context.mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('Sent $fileName directly to ${targetPrinter.name}'),
-                backgroundColor: const Color(0xFF059669),
-              ),
-            );
-          return;
-        }
-        ErrorReporter.report(
-          cupsErr ?? 'directPrintPdf returned false for printer ${targetPrinter.name} (${targetPrinter.url})',
-          null,
-          source: isMacOS ? 'PrintHelper.macCupsPrint' : 'PrintHelper.directPrintPdf',
-          contextInfo: fileName,
-        );
-        await clearSavedPrinter();
-        if (context.mounted) {
-          await _showInAppPdfPreview(
-            context,
-            pdfBytes: pdfBytes,
-            fileName: fileName,
-            format: format,
-            bannerMessage: 'Printer "${targetPrinter.name}" rejected or did not accept the job — preview or save PDF below.',
-          );
-        }
-      } catch (e, st) {
-        closeProgress();
-        ErrorReporter.report(e, st, source: 'PrintHelper.directPrintPdf', contextInfo: '${targetPrinter.name} | $fileName');
-        await clearSavedPrinter();
-        if (context.mounted) {
-          await _showInAppPdfPreview(
-            context,
-            pdfBytes: pdfBytes,
-            fileName: fileName,
-            format: format,
-            bannerMessage: 'Could not print to "${targetPrinter.name}" ($e) — preview or save PDF below.',
-          );
-        }
-      }
-      return;
-    }
-
-    // Windows / Linux standard print dialog
-    try {
-      await Printing.layoutPdf(
-        format: format,
-        name: fileName,
-        onLayout: (_) async => pdfBytes,
-      ).timeout(const Duration(seconds: 25));
-    } catch (e) {
-      if (context.mounted) {
-        await _showInAppPdfPreview(
-          context,
-          pdfBytes: pdfBytes,
-          fileName: fileName,
-          format: format,
-          bannerMessage: 'Print dialog unavailable — preview or save PDF below.',
+    } catch (_) {
+      if (ctx.mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          const SnackBar(
+            content: Text('Printer timed out (offline/unplugged). Use "Save / Open PDF".'),
+            backgroundColor: Color(0xFFDC2626),
+          ),
         );
       }
     }
@@ -456,9 +353,9 @@ class PrintHelper {
       builder: (ctx) => CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyP, meta: true): () =>
-              printPdf(ctx, pdfBytes: pdfBytes, fileName: fileName, format: format, directPrint: true),
+              _sendFromPreview(ctx, pdfBytes: pdfBytes, fileName: fileName, format: format),
           const SingleActivator(LogicalKeyboardKey.keyP, control: true): () =>
-              printPdf(ctx, pdfBytes: pdfBytes, fileName: fileName, format: format, directPrint: true),
+              _sendFromPreview(ctx, pdfBytes: pdfBytes, fileName: fileName, format: format),
         },
         child: Focus(
           autofocus: true,
@@ -501,77 +398,12 @@ class PrintHelper {
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton.icon(
-                      onPressed: () async {
-                        List<Printer> printers = [];
-                        try {
-                          printers = isMacOS
-                              ? await listMacCupsPrinters().timeout(const Duration(seconds: 5))
-                              : await Printing.listPrinters().timeout(const Duration(seconds: 3));
-                        } catch (_) {}
-                        if (!ctx.mounted) return;
-                        if (printers.isEmpty) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            const SnackBar(
-                              content: Text('No printer connected on this Mac. Use "Save / Share PDF" instead.'),
-                              backgroundColor: Color(0xFFD97706),
-                            ),
-                          );
-                          return;
-                        }
-                        final chosen = await _showSafePrinterPicker(
-                          ctx,
-                          printers: printers,
-                          pdfBytes: pdfBytes,
-                          fileName: fileName,
-                          format: format,
-                        );
-                        if (chosen == null || !ctx.mounted) return;
-                        try {
-                          bool ok = false;
-                          String? failReason;
-                          if (isMacOS) {
-                            final res = await printPdfViaMacCups(
-                              queueName: chosen.url,
-                              pdfBytes: pdfBytes,
-                              fileName: fileName,
-                              format: format,
-                            );
-                            ok = res.ok;
-                            failReason = res.ok ? null : res.message;
-                          } else {
-                            ok = await Future<bool>.value(
-                              Printing.directPrintPdf(
-                                printer: chosen,
-                                format: format,
-                                name: fileName,
-                                usePrinterSettings: true,
-                                onLayout: (_) async => pdfBytes,
-                              ),
-                            ).timeout(const Duration(seconds: 15));
-                          }
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Sent $fileName to ${chosen.name}'
-                                      : (failReason ?? 'Printer "${chosen.name}" is offline or rejected the job.'),
-                                ),
-                                backgroundColor: ok ? const Color(0xFF059669) : const Color(0xFFD97706),
-                              ),
-                            );
-                          }
-                        } catch (_) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              const SnackBar(
-                                content: Text('Printer timed out (offline/unplugged). Use "Save / Share PDF".'),
-                                backgroundColor: Color(0xFFDC2626),
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onPressed: () => _sendFromPreview(
+                        ctx,
+                        pdfBytes: pdfBytes,
+                        fileName: fileName,
+                        format: format,
+                      ),
                       icon: const Icon(Icons.print_rounded, size: 16),
                       label: const Text('Print'),
                       style: ElevatedButton.styleFrom(

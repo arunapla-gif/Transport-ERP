@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -687,12 +686,10 @@ class _GcListScreenState extends State<GcListScreen> {
     if (gcs.isEmpty || _isBulkPrinting) return;
     setState(() => _isBulkPrinting = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final paperMode = prefs.getString('gc_print_paper_mode') == 'a4_half' ? 'a4_half' : 'a5';
       final pdfBytes = await PdfService.generateGcPdf(
         gcs.map(_gcToPdfMap).toList(),
         ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
-        paperMode: paperMode,
+        paperMode: 'a5',
       );
       if (!mounted) return;
       final fileName = gcs.length == 1 ? '${gcs.first.gcNumber}.pdf' : 'GC_Batch_${gcs.length}.pdf';
@@ -700,7 +697,7 @@ class _GcListScreenState extends State<GcListScreen> {
         context,
         pdfBytes: pdfBytes,
         fileName: fileName,
-        format: paperMode == 'a4_half' ? PdfPageFormat.a4 : PdfPageFormat.a5.landscape,
+        format: PdfPageFormat.a5.landscape,
       );
     } catch (e) {
       if (mounted) {

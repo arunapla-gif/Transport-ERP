@@ -1169,63 +1169,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(width: 6),
 
-          if (PrintHelper.isDesktop) ...[
-            ValueListenableBuilder<String?>(
-              valueListenable: PrintHelper.activePrinterName,
-              builder: (context, printerName, _) {
-                final hasPrinter = printerName != null && printerName.trim().isNotEmpty;
-                return Tooltip(
-                  message: hasPrinter
-                      ? 'Active Direct Printer: $printerName (Click to switch)'
-                      : 'Select Direct Printer for this location',
-                  child: InkWell(
-                    onTap: () => PrintHelper.openPrinterSwitcher(context),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: hasPrinter
-                            ? const Color(0xFF10B981).withValues(alpha: 0.16)
-                            : Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: hasPrinter
-                              ? const Color(0xFF10B981).withValues(alpha: 0.45)
-                              : Colors.white.withValues(alpha: 0.18),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.print_rounded,
-                            size: 13,
-                            color: hasPrinter ? const Color(0xFF86EFAC) : const Color(0xFF94A3B8),
-                          ),
-                          const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 120),
-                            child: Text(
-                              hasPrinter ? printerName : 'Set Printer',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: hasPrinter ? const Color(0xFFECFDF5) : const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-          ],
-
           // Logout Icon Button
           Container(
             decoration: BoxDecoration(
