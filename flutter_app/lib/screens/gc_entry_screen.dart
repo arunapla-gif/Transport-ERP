@@ -514,6 +514,18 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         await _fetchNextGcNumber();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Switched to ${detectedCompany == 'A' ? 'AP' : 'BELL'} based on E-Way Bill.')));
+      } else if (_isEditing && detectedCompany != null && detectedCompany != _companyMode) {
+        final ewbComp = detectedCompany == 'A' ? 'AP' : 'BELL';
+        final gcComp = _companyMode == 'A' ? 'AP' : 'BELL';
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Warning: This EWB belongs to $ewbComp (GC is $gcComp). Click "Reassign to $gcComp" before saving.'),
+              backgroundColor: Colors.orange.shade800,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
       }
       
       final fromGstin = data['fromGstin']?.toString().toUpperCase() ?? '';
@@ -814,6 +826,23 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CRITICAL: E-Way Bill is CANCELLED!'), backgroundColor: Colors.red));
           setState(() => _isSubmitting = false);
           return;
+        }
+        final rawEwbComp = (_fetchedEwbDetails!['detectedCompany'] ?? _fetchedEwbDetails!['company'] ?? '').toString().toUpperCase();
+        if (rawEwbComp.isNotEmpty) {
+          final ewbMode = (rawEwbComp == 'B' || rawEwbComp == 'BELL') ? 'B' : 'A';
+          if (ewbMode != _companyMode) {
+            final ewbLabel = ewbMode == 'A' ? 'AP' : 'BELL';
+            final gcLabel = _companyMode == 'A' ? 'AP' : 'BELL';
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('BLOCKED: This E-Way Bill belongs to $ewbLabel, not $gcLabel. Click "Reassign to $gcLabel" first!'),
+                backgroundColor: Colors.red.shade700,
+                duration: const Duration(seconds: 5),
+              ),
+            );
+            setState(() => _isSubmitting = false);
+            return;
+          }
         }
       }
 
@@ -2144,10 +2173,23 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                         child: Row(
                           children: [
                             InkWell(
-                              onTap: () => setState(() {
-                                _companyMode = 'A';
-                                _fetchNextGcNumber();
-                              }),
+                              onTap: () {
+                                if (_companyMode == 'A') return;
+                                if (_fetchedEwbDetails != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: const Text('Locked to BELL by fetched E-Way Bill. Click "Reassign to AP" to change company on NIC.'),
+                                      backgroundColor: Colors.orange.shade800,
+                                      duration: const Duration(seconds: 4),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setState(() {
+                                  _companyMode = 'A';
+                                  _fetchNextGcNumber();
+                                });
+                              },
                               borderRadius: BorderRadius.circular(7),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -2158,21 +2200,43 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       ? [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
                                       : null,
                                 ),
-                                child: Text(
-                                  'AP',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: _companyMode == 'A' ? kIndigo700 : const Color(0xFF64748B),
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'AP',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: _companyMode == 'A' ? kIndigo700 : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    if (_companyMode == 'A' && _fetchedEwbDetails != null) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.lock_outline_rounded, size: 11, color: kIndigo700),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
                             InkWell(
-                              onTap: () => setState(() {
-                                _companyMode = 'B';
-                                _fetchNextGcNumber();
-                              }),
+                              onTap: () {
+                                if (_companyMode == 'B') return;
+                                if (_fetchedEwbDetails != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: const Text('Locked to AP by fetched E-Way Bill. Click "Reassign to BELL" to change company on NIC.'),
+                                      backgroundColor: Colors.orange.shade800,
+                                      duration: const Duration(seconds: 4),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setState(() {
+                                  _companyMode = 'B';
+                                  _fetchNextGcNumber();
+                                });
+                              },
                               borderRadius: BorderRadius.circular(7),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -2183,13 +2247,22 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       ? [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
                                       : null,
                                 ),
-                                child: Text(
-                                  'BELL',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: _companyMode == 'B' ? const Color(0xFF047857) : const Color(0xFF64748B),
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'BELL',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: _companyMode == 'B' ? const Color(0xFF047857) : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    if (_companyMode == 'B' && _fetchedEwbDetails != null) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.lock_outline_rounded, size: 11, color: Color(0xFF047857)),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
