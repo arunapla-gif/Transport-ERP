@@ -2367,6 +2367,19 @@ app.post('/api/ewaybill/bulk-verify', paidApiLimiter, async (req, res) => {
       return res.json({ results: [] });
     }
 
+    const extractNicError = (data, status) => {
+      if (!data) return `HTTP ${status}`;
+      let raw = data.status_desc || data.message || data.error?.message || data.error?.errorDesc || (typeof data.error === 'string' ? data.error : '');
+      if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(raw);
+          raw = parsed.errorCodes || parsed.message || parsed.errorDesc || raw;
+        } catch (_) {}
+      }
+      const clean = String(raw || '').trim();
+      return clean || `NIC rejected (status_cd=${data.status_cd ?? 'none'}, HTTP ${status})`;
+    };
+
     const results = [];
     for (const item of ewbs) {
       if (!item.ewbNo) continue;
@@ -2378,10 +2391,14 @@ app.post('/api/ewaybill/bulk-verify', paidApiLimiter, async (req, res) => {
       }
       
       try {
-        const compStr = item.company || 'AP';
-        const { email } = getWhitebooksAuth(compStr);
-        const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${cleanEwbNo}`;
-        const { response, data } = await whitebooksRequest(compStr, ewbUrl, { method: 'GET' });
+        const compStr = (item.company || 'AP').toString().toUpperCase() === 'BELL' ? 'BELL' : 'AP';
+        const callVerify = async (comp) => {
+          const { email } = getWhitebooksAuth(comp);
+          const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${cleanEwbNo}`;
+          return whitebooksRequest(comp, ewbUrl, { method: 'GET' });
+        };
+
+        const { response, data } = await callVerify(compStr);
         
         if (response.ok && (data.status_cd === "1" || data.status_cd === 1)) {
            logApiUsage('WhiteBooks', 'Bulk Verify E-Way Bill (NIC)', 'Success', 0.10);
@@ -2389,14 +2406,28 @@ app.post('/api/ewaybill/bulk-verify', paidApiLimiter, async (req, res) => {
            results.push({
              ewbNo: cleanEwbNo,
              status: ewbData.status, // 'ACT', 'REJ', 'CNL'
+             validUpto: ewbData.validUpto || ewbData.ewbValidUpto || null,
+             transporterId: ewbData.transporterId || null,
              rejectStatus: ewbData.rejectStatus, // 'Y' or 'N'
              rejectDate: ewbData.ewbRejectedDate || ewbData.rejectDate,
              rejectReason: ewbData.rejectRemark || ewbData.rejectReasonCode || 'No Reason Provided',
            });
         } else {
-           results.push({ ewbNo: cleanEwbNo, error: data.status_desc || data.error?.message || data.error?.errorDesc || 'API Failed', status: 'UNKNOWN' });
+           const primaryReason = extractNicError(data, response.status);
+           // Check if this EWB actually belongs to the other company (AP <-> BELL)
+           const otherComp = compStr === 'BELL' ? 'AP' : 'BELL';
+           let finalReason = primaryReason;
+           try {
+             const alt = await callVerify(otherComp);
+             if (alt.response.ok && (alt.data.status_cd === "1" || alt.data.status_cd === 1)) {
+               finalReason = `EWB belongs to ${otherComp} (not ${compStr}) — Reassign transporter to ${compStr} or move to ${otherComp} GDM`;
+             }
+           } catch (_) {}
+           console.log(`[BulkVerify] ${cleanEwbNo} (${compStr}) failed:`, finalReason, 'raw:', JSON.stringify(data).slice(0, 220));
+           results.push({ ewbNo: cleanEwbNo, error: finalReason, status: 'UNKNOWN' });
         }
       } catch (e) {
+         console.log(`[BulkVerify] ${cleanEwbNo} exception:`, e.message);
          results.push({ ewbNo: cleanEwbNo, error: e.message, status: 'ERROR' });
       }
     }
