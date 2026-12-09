@@ -990,6 +990,17 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       TextButton.icon(
+                                        icon: const Icon(Icons.visibility_outlined, size: 14, color: _emerald700),
+                                        label: const Text('View', style: TextStyle(fontSize: 11.5, color: _emerald700, fontWeight: FontWeight.w700)),
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: () => _viewGdmDetailsDialog(gdmNo),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      TextButton.icon(
                                         icon: const Icon(Icons.print_outlined, size: 14, color: _slate700),
                                         label: const Text('Print', style: TextStyle(fontSize: 11.5, color: _slate700)),
                                         style: TextButton.styleFrom(
@@ -1010,7 +1021,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                                           }
                                         },
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 4),
                                       TextButton.icon(
                                         icon: const Icon(Icons.edit_outlined, size: 14, color: _indigo600),
                                         label: const Text('Edit', style: TextStyle(fontSize: 11.5, color: _indigo600, fontWeight: FontWeight.w700)),
@@ -1030,6 +1041,354 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                         ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Read-only GDM summary popup from Recent GDMs (does not disturb the active form)
+  Future<void> _viewGdmDetailsDialog(String gdmNo) async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    Map<String, dynamic> full;
+    try {
+      full = await ApiService.getGdmDetails(gdmNo);
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load GDM: ${_cleanError(e)}'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+
+    final dateStr = (full['date'] ?? '').toString().split('T').first;
+    final timeStr = (full['time'] ?? '').toString();
+    final vehNo = (full['vehicle']?['vehicleNumber'] ?? full['vehicleNumber'] ?? '—').toString();
+    final driverName = (full['driverName'] ?? '—').toString();
+    final driverPhone = (full['driverPhone'] ?? '').toString();
+    final fromLoc = (full['fromLocation'] ?? '—').toString();
+    final toName = (full['toName'] ?? full['destination'] ?? '—').toString();
+    final deliveryAt = (full['deliveryAt'] ?? '').toString();
+    final cewbNo = (full['cewbNumber'] ?? '').toString().trim();
+    final memoAmt = double.tryParse((full['memoAmount'] ?? '0').toString()) ?? 0;
+    final advAmt = double.tryParse((full['advanceAmount'] ?? '0').toString()) ?? 0;
+    final balAmt = double.tryParse((full['balanceAmount'] ?? '0').toString()) ?? 0;
+    final List gcs = (full['gcs'] as List?) ?? [];
+
+    int totalPkgs = 0;
+    double totalFreight = 0;
+    int pendingFreightCount = 0;
+    for (final rawGc in gcs) {
+      final m = rawGc as Map;
+      final goods = (m['goods'] as List?) ?? [];
+      for (final g in goods) {
+        totalPkgs += int.tryParse(((g as Map)['articleCount'] ?? g['articles'] ?? '0').toString()) ?? 0;
+      }
+      final f = double.tryParse((m['freightTotal'] ?? '0').toString()) ?? 0;
+      if (f > 0) {
+        totalFreight += f;
+      } else {
+        pendingFreightCount++;
+      }
+    }
+
+    Widget infoChip(String label, String val) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _slate50,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _slate200),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: _slate500)),
+            const SizedBox(height: 2),
+            Text(val.isEmpty ? '—' : val, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _slate900)),
+          ],
+        ),
+      );
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820, maxHeight: 680),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0F172A),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.local_shipping_rounded, color: Color(0xFF93C5FD), size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'GDM $gdmNo',
+                            style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w900),
+                          ),
+                          Text(
+                            '$dateStr${timeStr.isNotEmpty ? ' • $timeStr' : ''}  •  ${gcs.length} GCs  •  $totalPkgs Pkgs',
+                            style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (cewbNo.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                          color: _emerald600.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: _emerald600),
+                        ),
+                        child: Text(
+                          'CEWB: $cewbNo',
+                          style: const TextStyle(color: Color(0xFFA7F3D0), fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Metadata Grid + Linked GCs Table
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          infoChip('VEHICLE', vehNo),
+                          infoChip('DRIVER', driverPhone.isNotEmpty ? '$driverName ($driverPhone)' : driverName),
+                          infoChip('ROUTE', '$fromLoc → $toName'),
+                          if (deliveryAt.isNotEmpty) infoChip('DELIVERY AT', deliveryAt),
+                          if (memoAmt > 0 || advAmt > 0)
+                            infoChip(
+                              'LORRY HIRE MEMO',
+                              'Memo ₹${memoAmt.toStringAsFixed(0)} | Adv ₹${advAmt.toStringAsFixed(0)} | Bal ₹${balAmt.toStringAsFixed(0)}',
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Text(
+                            'LINKED CONSIGNMENTS',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _slate700, letterSpacing: 0.4),
+                          ),
+                          const Spacer(),
+                          if (pendingFreightCount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFFFDE68A)),
+                              ),
+                              child: Text(
+                                '$pendingFreightCount pending freight',
+                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: _slate200),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: const BoxDecoration(
+                                color: _slate50,
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  SizedBox(width: 28, child: Text('#', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate500))),
+                                  SizedBox(width: 90, child: Text('GC NO', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                                  Expanded(flex: 3, child: Text('CONSIGNOR → CONSIGNEE', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                                  SizedBox(width: 96, child: Text('TO CITY', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                                  SizedBox(width: 48, child: Text('PKGS', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                                  SizedBox(width: 92, child: Text('FREIGHT', textAlign: TextAlign.right, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _slate700))),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1, color: _slate200),
+                            ...gcs.asMap().entries.map((entry) {
+                              final idx = entry.key;
+                              final m = entry.value as Map;
+                              final gcNo = (m['gcNumber'] ?? '').toString();
+                              final cnor = (m['consignor']?['name'] ?? m['consignorName'] ?? '—').toString();
+                              final cnee = (m['consignee']?['name'] ?? m['consigneeName'] ?? '—').toString();
+                              final city = (m['consignee']?['city'] ?? m['destination'] ?? '—').toString();
+                              final goods = (m['goods'] as List?) ?? [];
+                              int pkgs = 0;
+                              for (final g in goods) {
+                                pkgs += int.tryParse(((g as Map)['articleCount'] ?? g['articles'] ?? '0').toString()) ?? 0;
+                              }
+                              final f = double.tryParse((m['freightTotal'] ?? '0').toString()) ?? 0;
+                              return Container(
+                                color: idx.isOdd ? const Color(0xFFFAFBFC) : Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                child: Row(
+                                  children: [
+                                    SizedBox(width: 28, child: Text('${idx + 1}', style: const TextStyle(fontSize: 11.5, color: _slate500))),
+                                    SizedBox(
+                                      width: 90,
+                                      child: Text(gcNo, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _indigo700, fontFamily: 'monospace')),
+                                    ),
+                                    Expanded(
+                                      flex: 3,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(cnor, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _slate900)),
+                                          Text('→ $cnee', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: _slate700)),
+                                        ],
+                                      ),
+                                    ),
+                                    SizedBox(width: 96, child: Text(city, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: _slate700))),
+                                    SizedBox(width: 48, child: Text('$pkgs', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _slate900))),
+                                    SizedBox(
+                                      width: 92,
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: f > 0
+                                            ? Text('₹${f.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _emerald700))
+                                            : Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFFFFBEB),
+                                                  borderRadius: BorderRadius.circular(5),
+                                                  border: Border.all(color: const Color(0xFFFDE68A)),
+                                                ),
+                                                child: const Text('Not Entered', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
+                                              ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            const Divider(height: 1, color: _slate200),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: const BoxDecoration(
+                                color: _slate50,
+                                borderRadius: BorderRadius.vertical(bottom: Radius.circular(8)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text('TOTAL', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: _slate900)),
+                                  ),
+                                  SizedBox(
+                                    width: 48,
+                                    child: Text('$totalPkgs', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: _slate900)),
+                                  ),
+                                  SizedBox(
+                                    width: 92,
+                                    child: Text(
+                                      totalFreight > 0 ? '₹${totalFreight.toStringAsFixed(0)}' : '—',
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: _emerald700),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Footer Actions
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: const BoxDecoration(
+                  color: _slate50,
+                  border: Border(top: BorderSide(color: _slate200)),
+                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(14)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.print_outlined, size: 16),
+                      label: const Text('Print GDM', style: TextStyle(fontWeight: FontWeight.w700)),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        await _printGdmPdf(full, format: 'gdm');
+                      },
+                    ),
+                    if (cewbNo.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.verified_outlined, size: 16),
+                        label: const Text('Print CEWB', style: TextStyle(fontWeight: FontWeight.w700)),
+                        onPressed: () async {
+                          Navigator.of(ctx).pop();
+                          await _printGdmPdf(full, format: 'cewb');
+                        },
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Load to Edit', style: TextStyle(fontWeight: FontWeight.w700)),
+                      style: ElevatedButton.styleFrom(backgroundColor: _indigo600, foregroundColor: Colors.white),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _loadGdmForEdit(gdmNo);
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
