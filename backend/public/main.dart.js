@@ -36185,7 +36185,7 @@ m=$.jg
 l=$.fd
 k=c==null?"":c
 i=i>1500?B.f.ac(j,0,1500):j
-A.X0(new A.ajR(A.T(["platform",s,"appVersion","1.0.100","buildNumber",101,"user",n,"role",m,"branch",l,"source",d,"context",k,"message",i,"stack",o.length>4000?B.f.ac(o,0,4000):o],t.N,t.K)),t.H)},
+A.X0(new A.ajR(A.T(["platform",s,"appVersion","1.0.101","buildNumber",102,"user",n,"role",m,"branch",l,"source",d,"context",k,"message",i,"stack",o.length>4000?B.f.ac(o,0,4000):o],t.N,t.K)),t.H)},
 ajR:function ajR(a){this.a=a},
 bDk(a){var s,r,q,p,o,n,m,l=null
 if(a===0)return"ZERO ONLY"
@@ -36218,14 +36218,14 @@ r=B.f.ac(m,0,k)
 for(k=r.length,q=0,p="";q<k;++q){if(q>0&&B.x.aL(k-q,2)===0)p+=","
 p+=r[q]}k=o?"-":""
 return k+(p.charCodeAt(0)==0?p:p)+","+s+l},
-AG(h2,h3,h4){var s=0,r=A.y(t.H3),q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,d0,d1,d2,d3,d4,d5,d6,d7,d8,d9,e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9,g0,g1,g2,g3,g4,g5,g6,g7,g8,g9,h0,h1
-var $async$AG=A.z(function(h5,h6){if(h5===1)return A.v(h6,r)
-for(;;)switch(s){case 0:g7=A.W8()
-g8=new A.jp(B.CD)
-g9=new A.jp(B.Cw)
-h0=A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,8.2,null,B.bz,null,!0,null,null,null,null)
-h1=A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,9.4,null,B.bz,null,!0,null,null,null,null)
-for(p=J.b7(h2),o=g7.c,n=t.F,m=t.s,l=t.Hd,k=t.pH,j=t.g,i=t.nA,h=t.N,g=t.z,f=t.f;p.B();){e={}
+AG(h4,h5,h6){var s=0,r=A.y(t.H3),q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,b0,b1,b2,b3,b4,b5,b6,b7,b8,b9,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,d0,d1,d2,d3,d4,d5,d6,d7,d8,d9,e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9,g0,g1,g2,g3,g4,g5,g6,g7,g8,g9,h0,h1,h2,h3
+var $async$AG=A.z(function(h7,h8){if(h7===1)return A.v(h8,r)
+for(;;)switch(s){case 0:g9=A.W8()
+h0=new A.jp(B.CD)
+h1=new A.jp(B.Cw)
+h2=A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,8.2,null,B.bz,null,!0,null,null,null,null)
+h3=A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,9.4,null,B.bz,null,!0,null,null,null,null)
+for(p=J.b7(h4),o=g9.c,n=t.F,m=t.s,l=t.Hd,k=t.pH,j=t.g,i=t.nA,h=t.N,g=t.z,f=t.f;p.B();){e={}
 d=p.gT(p)
 c=J.L(d)
 b=c.h(d,"gcNumber")
@@ -36260,117 +36260,121 @@ b=c.h(d,"advancePaid")
 if(b==null)b=c.h(d,"advance")
 b1=A.br(J.e(b==null?"0":b))
 if(b1==null)b1=0
+b=c.h(d,"freightType")
+b2=J.e(b==null?"To Pay":b).toUpperCase()
+b3=a8+a9+b0-b1
 b=c.h(d,"balanceFreight")
 b=b==null?null:J.e(b)
-b2=A.br(b==null?"":b)
-if(b2==null)b2=a8+a9+b0-b1
-b=c.h(d,"freightType")
-b3=J.e(b==null?"To Pay":b).toUpperCase()
+b4=A.br(b==null?"":b)
+if(b4!=null)b=!(b4===0&&b3>0&&b1===0&&b2!=="PAID")
+else b=!1
+if(b)b5=b4
+else b5=b3>0?b3:0
 b=c.h(d,"freightFixed")
 b=B.f.q(J.e(b==null?"Yes":b)).toLowerCase()==="no"
-b4=i.a(c.h(d,"consignor"))
-if(b4==null)b4=A.K(h,g)
-b5=i.a(c.h(d,"consignee"))
-if(b5==null)b5=A.K(h,g)
-b6=i.a(c.h(d,"vehicle"))
-if(b6==null)if(f.b(c.h(d,"gdm"))){b7=i.a(J.n(c.h(d,"gdm"),"vehicle"))
+b6=i.a(c.h(d,"consignor"))
+if(b6==null)b6=A.K(h,g)
+b7=i.a(c.h(d,"consignee"))
 if(b7==null)b7=A.K(h,g)
-b6=b7}else{b7=A.K(h,g)
-b6=b7}b7=J.n(b6,"vehicleNumber")
-if(b7==null)b7=c.h(d,"vehicleNo")
-if(b7==null)b7=c.h(d,"vehicleNumber")
-b8=B.f.q(J.e(b7==null?"":b7)).toUpperCase()
-b7=c.h(d,"privateMark")
-b9=B.f.q(J.e(b7==null?"":b7)).toUpperCase()
-b7=c.h(d,"invoiceNumber")
-c0=B.f.q(J.e(b7==null?"-":b7))
-c1=A.AF(c.h(d,"invoiceDate"))
-c2=c0.length!==0&&c0!=="-"&&c1!=="-"?c0+"\n"+c1:c0
-b7=c.h(d,"invoiceValue")
-b7=b7==null?null:J.e(b7)
-c3=A.br(b7==null?"":b7)
-c4=c3!=null&&c3>0?"Rs. "+A.IE(c3,0):"-"
-b7=J.L(b5)
-c5=b7.h(b5,"city")
-if(c5==null)c5=c.h(d,"destination")
-c6=B.f.q(J.e(c5==null?"-":c5)).toUpperCase()
-c5=c.h(d,"chargedUpto")
-c7=(c5==null?null:B.f.q(J.e(c5)).length!==0)===!0?B.f.q(J.e(c.h(d,"chargedUpto"))).toUpperCase():c6
-c5=c.h(d,"deliveryAt")
-c8=(c5==null?null:B.f.q(J.e(c5)).length!==0)===!0?B.f.q(J.e(c.h(d,"deliveryAt"))).toUpperCase():c6
-c9=j.a(c.h(d,"goods"))
-if(c9==null)c9=[]
-c5=J.L(b4)
-d0=c5.h(b4,"name")
-if(d0==null)d0=c.h(d,"consignorName")
-d1=B.f.q(A.k(d0==null?"-":d0)).toUpperCase()
-d0=c5.h(b4,"address")
-d2=B.f.q(J.e(d0==null?"":d0)).toUpperCase()
-d0=c5.h(b4,"city")
-d3=B.f.q(J.e(d0==null?a7:d0)).toUpperCase()
-d0=c5.h(b4,"gstin")
-d4=B.f.q(J.e(d0==null?"URP":d0)).toUpperCase()
-d0=c.h(d,"senderContactPhone")
-if(d0==null)d0=c.h(d,"senderPhone")
-c5=d0==null?c5.h(b4,"phone"):d0
-d5=B.f.q(J.e(c5==null?"":c5))
-c5=b7.h(b5,"name")
-if(c5==null)c5=c.h(d,"consigneeName")
-d6=B.f.q(A.k(c5==null?"-":c5)).toUpperCase()
-c5=b7.h(b5,"address")
-d7=B.f.q(J.e(c5==null?"":c5)).toUpperCase()
-c5=b7.h(b5,"gstin")
-d8=B.f.q(J.e(c5==null?"URP":c5)).toUpperCase()
-c5=c.h(d,"receiverContactPhone")
-if(c5==null)c5=c.h(d,"receiverPhone")
-b7=c5==null?b7.h(b5,"phone"):c5
-d9=B.f.q(J.e(b7==null?"":b7))
+b8=i.a(c.h(d,"vehicle"))
+if(b8==null)if(f.b(c.h(d,"gdm"))){b9=i.a(J.n(c.h(d,"gdm"),"vehicle"))
+if(b9==null)b9=A.K(h,g)
+b8=b9}else{b9=A.K(h,g)
+b8=b9}b9=J.n(b8,"vehicleNumber")
+if(b9==null)b9=c.h(d,"vehicleNo")
+if(b9==null)b9=c.h(d,"vehicleNumber")
+c0=B.f.q(J.e(b9==null?"":b9)).toUpperCase()
+b9=c.h(d,"privateMark")
+c1=B.f.q(J.e(b9==null?"":b9)).toUpperCase()
+b9=c.h(d,"invoiceNumber")
+c2=B.f.q(J.e(b9==null?"-":b9))
+c3=A.AF(c.h(d,"invoiceDate"))
+c4=c2.length!==0&&c2!=="-"&&c3!=="-"?c2+"\n"+c3:c2
+b9=c.h(d,"invoiceValue")
+b9=b9==null?null:J.e(b9)
+c5=A.br(b9==null?"":b9)
+c6=c5!=null&&c5>0?"Rs. "+A.IE(c5,0):"-"
+b9=J.L(b7)
+c7=b9.h(b7,"city")
+if(c7==null)c7=c.h(d,"destination")
+c8=B.f.q(J.e(c7==null?"-":c7)).toUpperCase()
+c7=c.h(d,"chargedUpto")
+c9=(c7==null?null:B.f.q(J.e(c7)).length!==0)===!0?B.f.q(J.e(c.h(d,"chargedUpto"))).toUpperCase():c8
+c7=c.h(d,"deliveryAt")
+d0=(c7==null?null:B.f.q(J.e(c7)).length!==0)===!0?B.f.q(J.e(c.h(d,"deliveryAt"))).toUpperCase():c8
+d1=j.a(c.h(d,"goods"))
+if(d1==null)d1=[]
+c7=J.L(b6)
+d2=c7.h(b6,"name")
+if(d2==null)d2=c.h(d,"consignorName")
+d3=B.f.q(A.k(d2==null?"-":d2)).toUpperCase()
+d2=c7.h(b6,"address")
+d4=B.f.q(J.e(d2==null?"":d2)).toUpperCase()
+d2=c7.h(b6,"city")
+d5=B.f.q(J.e(d2==null?a7:d2)).toUpperCase()
+d2=c7.h(b6,"gstin")
+d6=B.f.q(J.e(d2==null?"URP":d2)).toUpperCase()
+d2=c.h(d,"senderContactPhone")
+if(d2==null)d2=c.h(d,"senderPhone")
+c7=d2==null?c7.h(b6,"phone"):d2
+d7=B.f.q(J.e(c7==null?"":c7))
+c7=b9.h(b7,"name")
+if(c7==null)c7=c.h(d,"consigneeName")
+d8=B.f.q(A.k(c7==null?"-":c7)).toUpperCase()
+c7=b9.h(b7,"address")
+d9=B.f.q(J.e(c7==null?"":c7)).toUpperCase()
+c7=b9.h(b7,"gstin")
+e0=B.f.q(J.e(c7==null?"URP":c7)).toUpperCase()
+c7=c.h(d,"receiverContactPhone")
+if(c7==null)c7=c.h(d,"receiverPhone")
+b9=c7==null?b9.h(b7,"phone"):c7
+e1=B.f.q(J.e(b9==null?"":b9))
 e.a=0
-for(b7=J.dg(c9),c5=b7.gar(c9),d0=0;c5.B();d0=e3){e0=c5.gT(c5)
-e1=J.L(e0)
-e2=e1.h(e0,"articleCount")
-e1=e2==null?e1.h(e0,"articles"):e2
-e1=A.bt(J.e(e1==null?"0":e1),null)
-e3=d0+(e1==null?0:e1)
-e.a=e3}for(c5=h3.length,d0=d1.length<=28,e1=!(a8>0),e2=!(a9>0),e4=!(b0>0),e5=!(b1>0),e6=b2>0,e7=d6.length<=28,e8=d2.length<=45,e9=d7.length>45,f0=0;f0<h3.length;h3.length===c5||(0,A.O)(h3),++f0){f1=B.f.q(h3[f0]).toUpperCase()
-f2=f1==="LORRY COPY"||f1==="DRIVER"
-if(!e1||!e2||!e4||!e5||e6)f3=f2||b
-else f3=!1
-if(f2)f4="LORRY COPY"
-else f4=B.f.kF(f1,"COPY")?f1:f1+" COPY"
-f5=A.a([new A.dJ(A.a([new A.aR(B.af5,A.am("PKGS",null,h0,B.c5,null)),new A.aR(B.xP,A.am("DESCRIPTION (SAID TO CONTAIN)",null,h0,null,null)),new A.aR(B.af8,A.am("WEIGHT",null,h0,B.fB,null))],n),!1,B.pV,null)],k)
-f6=!d0||!e7||!e8||e9?3:4
-f7=b7.gA(c9)>f6?b7.gA(c9):f6
-f8=f7>4
-f9=f8?3.4:4.6
-g0=f8?3.8:5
-for(g1=0;g1<f7;++g1)if(g1<b7.gA(c9)){e0=b7.h(c9,g1)
-f8=J.L(e0)
-g2=f8.h(e0,"articleCount")
-g2=g2==null?null:J.e(g2)
-if(g2==null){g2=f8.h(e0,"articles")
-g2=g2==null?null:J.e(g2)
-g3=g2}else g3=g2
-if(g3==null)g3="0"
-g2=f8.h(e0,"units")
-g2=B.f.q(J.e(g2==null?"":g2))
-g4=f8.h(e0,"description")
-g5=new A.aq(A.a([g2,B.f.q(J.e(g4==null?"":g4))],m),new A.asN(),l).aU(0," - ").toUpperCase()
-f8=f8.h(e0,"weight")
-if(f8==null)f8=g1===0?c.h(d,"actualWeight"):null
-g6=J.e(f8==null?"-":f8)
-f8=A.am(g3,null,A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,10.4,null,B.bz,null,!0,null,null,null,null),B.c5,null)
-f5.push(new A.dJ(A.a([new A.aR(new A.d2(4,f9,4,f9),f8),new A.aR(new A.d2(6,f9,6,f9),A.am(g5.length!==0?g5:"-",2,B.l7,null,null)),new A.aR(new A.d2(5,f9,5,f9),A.am(g6,null,B.l7,B.fB,null))],n),!1,null,null))}else f5.push(new A.dJ(A.a([new A.aR(new A.d2(4,g0,4,g0),A.am(" ",null,B.l7,null,null)),new A.aR(new A.d2(6,g0,6,g0),A.am(" ",null,B.l7,null,null)),new A.aR(new A.d2(5,g0,5,g0),A.am(" ",null,B.l7,null,null))],n),!1,null,null))
-f8=e.a
-f8=f8>0?""+f8:"-"
-f8=A.am(f8,null,A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,9.8,null,B.bz,null,!0,null,null,null,null),B.c5,null)
-g2=A.am("TOTAL PACKAGES",null,B.eY,null,null)
-g4=c.h(d,"actualWeight")
-f5.push(new A.dJ(A.a([new A.aR(B.af6,f8),new A.aR(B.lR,g2),new A.aR(B.af9,A.am(J.e(g4==null?"-":g4),null,h0,B.fB,null))],n),!1,B.a4D,null))
-f8=new A.Z4(B.el,B.Uq,B.ae0,null,!1,null)
-f8=new A.Az(f8,new A.asO(new A.asM(a6,a0,g9,f4,g8,a2,a3,a4,a5,h0,a,d,h1,b3,b8,a7,c6,d1,d2,d3,d4,d5,c7,d6,d7,d8,d9,f5,f3,a8,a9,b0,b1,f7,c2,b9,c4,b2,c8)))
-f8.KO(g7,null)
-o.push(f8)}}q=g7.eI(0)
+for(b9=J.dg(d1),c7=b9.gar(d1),d2=0;c7.B();d2=e5){e2=c7.gT(c7)
+e3=J.L(e2)
+e4=e3.h(e2,"articleCount")
+e3=e4==null?e3.h(e2,"articles"):e4
+e3=A.bt(J.e(e3==null?"0":e3),null)
+e5=d2+(e3==null?0:e3)
+e.a=e5}for(c7=h5.length,d2=d3.length<=28,e3=!(a8>0),e4=!(a9>0),e6=!(b0>0),e7=!(b1>0),e8=b5>0,e9=d8.length<=28,f0=d4.length<=45,f1=d9.length>45,f2=0;f2<h5.length;h5.length===c7||(0,A.O)(h5),++f2){f3=B.f.q(h5[f2]).toUpperCase()
+f4=f3==="LORRY COPY"||f3==="DRIVER"
+if(!e3||!e4||!e6||!e7||e8)f5=f4||b
+else f5=!1
+if(f4)f6="LORRY COPY"
+else f6=B.f.kF(f3,"COPY")?f3:f3+" COPY"
+f7=A.a([new A.dJ(A.a([new A.aR(B.af5,A.am("PKGS",null,h2,B.c5,null)),new A.aR(B.xP,A.am("DESCRIPTION (SAID TO CONTAIN)",null,h2,null,null)),new A.aR(B.af8,A.am("WEIGHT",null,h2,B.fB,null))],n),!1,B.pV,null)],k)
+f8=!d2||!e9||!f0||f1?3:4
+f9=b9.gA(d1)>f8?b9.gA(d1):f8
+g0=f9>4
+g1=g0?3.4:4.6
+g2=g0?3.8:5
+for(g3=0;g3<f9;++g3)if(g3<b9.gA(d1)){e2=b9.h(d1,g3)
+g0=J.L(e2)
+g4=g0.h(e2,"articleCount")
+g4=g4==null?null:J.e(g4)
+if(g4==null){g4=g0.h(e2,"articles")
+g4=g4==null?null:J.e(g4)
+g5=g4}else g5=g4
+if(g5==null)g5="0"
+g4=g0.h(e2,"units")
+g4=B.f.q(J.e(g4==null?"":g4))
+g6=g0.h(e2,"description")
+g7=new A.aq(A.a([g4,B.f.q(J.e(g6==null?"":g6))],m),new A.asN(),l).aU(0," - ").toUpperCase()
+g0=g0.h(e2,"weight")
+if(g0==null)g0=g3===0?c.h(d,"actualWeight"):null
+g8=J.e(g0==null?"-":g0)
+g0=A.am(g5,null,A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,10.4,null,B.bz,null,!0,null,null,null,null),B.c5,null)
+f7.push(new A.dJ(A.a([new A.aR(new A.d2(4,g1,4,g1),g0),new A.aR(new A.d2(6,g1,6,g1),A.am(g7.length!==0?g7:"-",2,B.l7,null,null)),new A.aR(new A.d2(5,g1,5,g1),A.am(g8,null,B.l7,B.fB,null))],n),!1,null,null))}else f7.push(new A.dJ(A.a([new A.aR(new A.d2(4,g2,4,g2),A.am(" ",null,B.l7,null,null)),new A.aR(new A.d2(6,g2,6,g2),A.am(" ",null,B.l7,null,null)),new A.aR(new A.d2(5,g2,5,g2),A.am(" ",null,B.l7,null,null))],n),!1,null,null))
+g0=e.a
+g0=g0>0?""+g0:"-"
+g0=A.am(g0,null,A.dc(null,B.aJ,null,null,null,null,null,null,null,B.bg,null,null,9.8,null,B.bz,null,!0,null,null,null,null),B.c5,null)
+g4=A.am("TOTAL PACKAGES",null,B.eY,null,null)
+g6=c.h(d,"actualWeight")
+f7.push(new A.dJ(A.a([new A.aR(B.af6,g0),new A.aR(B.lR,g4),new A.aR(B.af9,A.am(J.e(g6==null?"-":g6),null,h2,B.fB,null))],n),!1,B.a4D,null))
+g0=new A.Z4(B.el,B.Uq,B.ae0,null,!1,null)
+g0=new A.Az(g0,new A.asO(new A.asM(a6,a0,h1,f6,h0,a2,a3,a4,a5,h2,a,d,h3,b2,c0,a7,c8,d3,d4,d5,d6,d7,c9,d8,d9,e0,e1,f7,f5,a8,a9,b0,b1,f9,c4,c1,c6,b5,d0)))
+g0.KO(g9,null)
+o.push(g0)}}q=g9.eI(0)
 s=1
 break
 case 1:return A.w(q,r)}})
@@ -36793,11 +36797,11 @@ if(m.b!==200){if(a8&&a7.e!=null)A.aB4(a7,"Could not check for updates right now.
 s=1
 break}a=m
 l=B.a1.aH(0,A.aU(A.aT(a.e)).ap(0,a.w),null)
-k=101
-j="1.0.100"
+k=102
+j="1.0.101"
 i=null
 i=t.nA.a(J.n(l,"web"))
-if(i==null){if(a8&&a7.e!=null)A.aB4(a7,"You are on the latest version (v1.0.100 (b101)).",!1)
+if(i==null){if(a8&&a7.e!=null)A.aB4(a7,"You are on the latest version (v1.0.101 (b102)).",!1)
 s=1
 break}a0=A.ee(J.n(i,"buildNumber"))
 h=a0==null?1:a0
@@ -125190,7 +125194,7 @@ k=A.b1(!1,l,!0,A.i(p,A.r(A.a([B.alX,B.aP,A.d("SERVER: "+A.bH(s,"/api",""),p,p,p,
 j=A.c(10)
 s=A.c(10)
 l=A.F(B.cI,1)
-return A.fj(p,B.a0,A.bA(A.cg(new A.bp(B.a4d,A.C(A.a([m,B.b7,B.bEP,B.aN,B.bIN,B.Bs,n,B.bA,A.bx(B.vL,A.a([k,A.q7(A.b1(!1,j,!0,A.i(p,A.r(A.a([B.aol,B.aP,A.d("v1.0.100 (b101)",p,p,p,p,B.bBj,p,p,p),B.cU,B.aoO],r),B.q,B.h,B.P,0,p),B.p,p,p,new A.l(B.b3,p,l,s,p,p,B.r),p,p,p,B.i5,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aZl(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bn,B.Y,8,8)],r),B.q,p,B.h,B.P,0,B.v),p),p,B.W,p,B.aeC,p,p,B.aa),p,p),p,p,p,p)},
+return A.fj(p,B.a0,A.bA(A.cg(new A.bp(B.a4d,A.C(A.a([m,B.b7,B.bEP,B.aN,B.bIN,B.Bs,n,B.bA,A.bx(B.vL,A.a([k,A.q7(A.b1(!1,j,!0,A.i(p,A.r(A.a([B.aol,B.aP,A.d("v1.0.101 (b102)",p,p,p,p,B.bBj,p,p,p),B.cU,B.aoO],r),B.q,B.h,B.P,0,p),B.p,p,p,new A.l(B.b3,p,l,s,p,p,B.r),p,p,p,B.i5,p,p,p),p,!0,p,p,p,p,p,p,p,p,p,p,new A.aZl(a),p,p,p,p,p,p,p),"Click to check for Web / APK updates")],r),B.bn,B.Y,8,8)],r),B.q,p,B.h,B.P,0,B.v),p),p,B.W,p,B.aeC,p,p,B.aa),p,p),p,p,p,p)},
 an5(a){var s,r,q,p,o,n,m,l=this,k=null,j=t.p,i=A.a([B.bJZ,B.de],j)
 if(l.e)i.push(B.biV)
 else{s=l.f
@@ -135285,7 +135289,8 @@ i=A.am("Private Mark",c,B.eY,c,c)
 h=d.p3
 k=A.iA(B.ZK,A.a([new A.dJ(A.a([new A.aR(B.xR,k),new A.aR(B.xR,A.eb(A.a([i,new A.cb(c,1.5,c),A.am(h.length!==0?h:"AS PER BILL",2,a0,c,c)],s),B.dN,B.oT)),new A.aR(B.afo,A.bjH(A.am("AT\nOWNER'S\nRISK",c,A.dc(c,B.aJ,c,c,c,c,c,c,c,B.bg,c,c,7.8,c,B.bz,c,!0,c,c,c,c),B.c5,c))),new A.aR(B.xR,A.eb(A.a([A.am("Goods Value",c,B.eY,c,c),new A.cb(c,1,c),A.am(d.p4,1,a0,c,c),new A.cb(c,1,c),A.am("(Unloading by Party)",c,B.a0n,c,c)],s),B.dN,B.oT))],s),!1,c,B.jM)],n),B.bgY,B.e_,B.em,B.dT)
 i=A.am("BALANCE\n("+o+")",c,A.dc(c,B.aJ,c,c,c,c,c,c,c,B.bg,c,c,8.6,c,B.bz,c,!0,c,c,c,c),c,c)
-h=j?A.IE(d.R8,2):b
+if(j){h=d.R8
+h=h>0?A.IE(h,2):"NIL"}else h=b
 h=A.iA(B.brc,A.a([new A.dJ(l,!1,c,B.jM),new A.dJ(A.a([k,A.iA(B.brb,A.a([new A.dJ(A.a([new A.aR(B.GD,i),new A.aR(B.GD,A.am(h,c,A.dc(c,B.aJ,c,c,c,c,c,c,c,B.bg,c,c,11.5,c,B.bz,c,!0,c,c,c,c),B.fB,c))],s),!1,c,B.brf)],n),B.TP,B.e_,B.em,B.dT)],s),!1,c,B.jM)],n),B.Ak,B.e_,B.em,B.dT)
 o=A.am(o+" Rupees :  ",c,p,c,c)
 if(j){l=d.R8

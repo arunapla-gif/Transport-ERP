@@ -187,11 +187,20 @@ class PdfService {
             (gc['advancePaid'] ?? gc['advance'] ?? '0').toString(),
           ) ??
           0;
-      final double balance =
-          double.tryParse(gc['balanceFreight']?.toString() ?? '') ??
-              (totalFreight + statChg + unloadChg - advance);
       final String freightType =
           (gc['freightType'] ?? 'To Pay').toString().toUpperCase();
+      final double computedBalance =
+          (totalFreight + statChg + unloadChg - advance);
+      final double? rawBalance =
+          double.tryParse(gc['balanceFreight']?.toString() ?? '');
+      // Guard against legacy/zero stored balanceFreight on unpaid To-Pay GCs
+      final double balance = (rawBalance != null &&
+              !(rawBalance == 0 &&
+                  computedBalance > 0 &&
+                  advance == 0 &&
+                  freightType != 'PAID'))
+          ? rawBalance
+          : (computedBalance > 0 ? computedBalance : 0.0);
       final bool isFreightFixed =
           (gc['freightFixed'] ?? 'Yes').toString().trim().toLowerCase() != 'no';
 
@@ -1041,7 +1050,9 @@ class PdfService {
                                           ),
                                           child: pw.Text(
                                             showFreightFigures
-                                                ? _formatIndianNumber(balance)
+                                                ? (balance > 0
+                                                    ? _formatIndianNumber(balance)
+                                                    : 'NIL')
                                                 : 'FIXED',
                                             style: pw.TextStyle(
                                               fontSize: 11.5,
