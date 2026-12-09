@@ -387,7 +387,7 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
           : 'Batch_${gcNumbers.length}_GCs.pdf';
       await _dispatchPdfBytes(
         pdfBytes,
-        format: PdfPageFormat.a5.landscape,
+        format: PdfPageFormat.a4,
         fileName: fileName,
       );
     } catch (e) {

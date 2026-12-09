@@ -1022,7 +1022,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               context,
               pdfBytes: pdfBytes,
               fileName: '${createdGc.gcNumber}.pdf',
-              format: PdfPageFormat.a5.landscape,
+              format: PdfPageFormat.a4,
             );
           } catch (e) {
             if (context.mounted) {
@@ -1464,7 +1464,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         context,
         pdfBytes: pdfBytes,
         fileName: '$gcNo.pdf',
-        format: PdfPageFormat.a5.landscape,
+        format: PdfPageFormat.a4,
       );
     } catch (e) {
       if (mounted) {

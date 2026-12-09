@@ -2033,27 +2033,33 @@ class PdfService {
           );
         }
 
-        // Always render GC in A5 Landscape (210mm x 148mm) with scaleDown safety net:
-        // - Normal GCs fit at 100% native size.
-        // - Extra-tall GCs (long addresses, 6+ goods items) scale down smoothly
-        //   instead of ever letting pw.Column drop the outer frame.
+        // Render each GC copy at exact A5 Landscape size (210mm x 148mm) positioned at
+        // the TOP HALF of a native A4 Portrait (210mm x 297mm) page (bottom half blank).
+        // Because A4 Portrait is 210mm wide — identical to pre-cut A5 fed wide-edge first —
+        // Windows/macOS printer drivers stay in native Portrait and NEVER clip 62mm!
         final pw.Widget Function() activeCardBuilder = buildGcCard;
-        const double innerW = 595.28 - 36.0; // PdfPageFormat.a5.landscape.width - (18 + 18)
-        const double innerH = 419.53 - 24.0; // PdfPageFormat.a5.landscape.height - (12 + 12)
+        const double innerW = 595.28 - 36.0; // 210mm width minus 18pt left/right margins
+        const double innerH = 419.53 - 24.0; // 148mm A5 height minus 12pt top/bottom margins
 
         pdf.addPage(
           pw.Page(
-            pageFormat: PdfPageFormat.a5.landscape,
-            margin: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
-            build: (pw.Context context) => pw.SizedBox(
-              width: innerW,
-              height: innerH,
-              child: pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                alignment: pw.Alignment.topCenter,
+            pageFormat: PdfPageFormat.a4,
+            margin: pw.EdgeInsets.zero,
+            build: (pw.Context context) => pw.Align(
+              alignment: pw.Alignment.topCenter,
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.fromLTRB(18, 12, 18, 12),
                 child: pw.SizedBox(
                   width: innerW,
-                  child: activeCardBuilder(),
+                  height: innerH,
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.scaleDown,
+                    alignment: pw.Alignment.topCenter,
+                    child: pw.SizedBox(
+                      width: innerW,
+                      child: activeCardBuilder(),
+                    ),
+                  ),
                 ),
               ),
             ),

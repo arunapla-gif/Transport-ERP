@@ -697,7 +697,7 @@ class _GcListScreenState extends State<GcListScreen> {
         context,
         pdfBytes: pdfBytes,
         fileName: fileName,
-        format: PdfPageFormat.a5.landscape,
+        format: PdfPageFormat.a4,
       );
     } catch (e) {
       if (mounted) {
