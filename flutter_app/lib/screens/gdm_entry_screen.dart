@@ -7,6 +7,7 @@ import '../models/gc.dart';
 import '../models/gdm.dart';
 import '../models/unit_model.dart';
 import '../models/vehicle.dart';
+import '../models/lorry_supplier.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
@@ -86,6 +87,13 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   final TextEditingController _driverNameController = TextEditingController();
   final TextEditingController _driverPhoneController = TextEditingController();
   final TextEditingController _startKmController = TextEditingController();
+
+  // Transport Through (Direct vs Lorry Supplier)
+  String _transportThrough = 'Direct';
+  List<LorrySupplier> _lorrySuppliers = [];
+  final TextEditingController _supplierNameController = TextEditingController();
+  final TextEditingController _supplierPhoneController = TextEditingController();
+  int _supplierAutoEpoch = 0;
 
   // DL Verification
   final TextEditingController _licenseController = TextEditingController();
@@ -177,6 +185,8 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     _driverNameController.dispose();
     _driverPhoneController.dispose();
     _startKmController.dispose();
+    _supplierNameController.dispose();
+    _supplierPhoneController.dispose();
     _licenseController.dispose();
     _dobController.dispose();
     _searchGcController.dispose();
@@ -190,14 +200,16 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     try {
       final results = await Future.wait([
         ApiService.getVehicles().catchError((_) => <Vehicle>[]),
-        ApiService.getConsignees().catchError((_) => <Consignee>[]),
+        ApiService.getConsignees(limit: 150).catchError((_) => <Consignee>[]),
         ApiService.getUnits().catchError((_) => <UnitModel>[]),
+        ApiService.getLorrySuppliers().catchError((_) => <LorrySupplier>[]),
       ]);
       if (!mounted) return;
       setState(() {
         _vehicles = results[0] as List<Vehicle>;
         _consignees = results[1] as List<Consignee>;
         _units = results[2] as List<UnitModel>;
+        _lorrySuppliers = results[3] as List<LorrySupplier>;
       });
 
       if (widget.initialGdm != null) {
@@ -309,6 +321,11 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
         _driverNameController.text = raw['driverName']?.toString() ?? '';
         _driverPhoneController.text = raw['driverPhone']?.toString() ?? '';
         _startKmController.text = raw['startKm']?.toString() ?? '';
+        final rawThrough = raw['transportThrough']?.toString() ?? 'Direct';
+        _transportThrough = rawThrough == 'Lorry Supplier' ? 'Lorry Supplier' : 'Direct';
+        _supplierNameController.text = raw['supplierName']?.toString() ?? '';
+        _supplierPhoneController.text = raw['supplierPhone']?.toString() ?? '';
+        _supplierAutoEpoch++;
         _freightMode = raw['freightMode']?.toString() ?? 'Use Individual GC Freight';
         _overallRateController.text = (raw['overallRate'] ?? raw['memoAmount'] ?? '').toString();
         _linkedGcs
@@ -696,6 +713,9 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
         'driverName': _driverNameController.text.trim(),
         'driverPhone': _driverPhoneController.text.trim(),
         'startKm': int.tryParse(_startKmController.text.trim()),
+        'transportThrough': _transportThrough,
+        'supplierName': _transportThrough == 'Lorry Supplier' ? _supplierNameController.text.trim() : null,
+        'supplierPhone': _transportThrough == 'Lorry Supplier' ? _supplierPhoneController.text.trim() : null,
         'fromLocation': _fromLocationController.text.trim(),
         'toName': _toNameController.text.trim(),
         'deliveryAt': _deliveryAtController.text.trim(),
@@ -791,6 +811,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
       _driverNameController.clear();
       _driverPhoneController.clear();
       _startKmController.clear();
+      _transportThrough = 'Direct';
+      _supplierNameController.clear();
+      _supplierPhoneController.clear();
+      _supplierAutoEpoch++;
       _licenseController.clear();
       _dobController.clear();
       _dlData = null;
@@ -1196,6 +1220,18 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                         children: [
                           infoChip('VEHICLE', vehNo),
                           infoChip('DRIVER', driverPhone.isNotEmpty ? '$driverName ($driverPhone)' : driverName),
+                          infoChip(
+                            'TRANSPORT THROUGH',
+                            (full['transportThrough']?.toString() == 'Lorry Supplier')
+                                ? [
+                                    (full['supplierName']?.toString().trim().isNotEmpty == true)
+                                        ? full['supplierName'].toString().trim()
+                                        : 'Lorry Supplier',
+                                    if (full['supplierPhone']?.toString().trim().isNotEmpty == true)
+                                      '(${full['supplierPhone'].toString().trim()})',
+                                  ].join(' ')
+                                : 'Direct',
+                          ),
                           infoChip('ROUTE', '$fromLoc → $toName'),
                           if (deliveryAt.isNotEmpty) infoChip('DELIVERY AT', deliveryAt),
                           if (memoAmt > 0 || advAmt > 0)
@@ -2442,6 +2478,295 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          _buildTransportThroughSection(),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openQuickAddSupplierDialog({String initialName = ''}) async {
+    final nameCtrl = TextEditingController(text: initialName.trim());
+    final cityCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    bool isSaving = false;
+    String? err;
+
+    final created = await showDialog<LorrySupplier>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          Future<void> submit() async {
+            final n = nameCtrl.text.trim();
+            if (n.isEmpty) {
+              setDlgState(() => err = 'Supplier name is required.');
+              return;
+            }
+            setDlgState(() {
+              isSaving = true;
+              err = null;
+            });
+            try {
+              final saved = await ApiService.saveLorrySupplier({
+                'name': n,
+                'city': cityCtrl.text.trim(),
+                'phone': phoneCtrl.text.trim(),
+              });
+              if (ctx.mounted) Navigator.pop(ctx, saved);
+            } catch (e) {
+              setDlgState(() {
+                isSaving = false;
+                err = e.toString().replaceFirst('Exception: ', '');
+              });
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: const Row(
+              children: [
+                Icon(Icons.handshake_rounded, color: _emerald600, size: 20),
+                SizedBox(width: 8),
+                Text('Quick Add Lorry Supplier', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: _slate900)),
+              ],
+            ),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (err != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(err!, style: const TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.w600)),
+                    ),
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Supplier / Broker Name *',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cityCtrl,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'City / Place',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => isSaving ? null : submit(),
+                          decoration: const InputDecoration(
+                            labelText: 'Phone',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                onPressed: isSaving ? null : submit,
+                icon: isSaving
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.check_rounded, size: 16),
+                label: Text(isSaving ? 'Saving...' : 'Save & Select'),
+                style: ElevatedButton.styleFrom(backgroundColor: _emerald600, foregroundColor: Colors.white),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    nameCtrl.dispose();
+    cityCtrl.dispose();
+    phoneCtrl.dispose();
+
+    if (created != null && mounted) {
+      setState(() {
+        _lorrySuppliers = [created, ..._lorrySuppliers.where((s) => s.id != created.id)];
+        _transportThrough = 'Lorry Supplier';
+        _supplierNameController.text = created.name;
+        _supplierPhoneController.text = created.phone ?? '';
+        _supplierAutoEpoch++;
+      });
+    }
+  }
+
+  Widget _buildTransportThroughSection() {
+    final isSupplier = _transportThrough == 'Lorry Supplier';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isSupplier ? const Color(0xFFFFFBEB) : _slate50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: isSupplier ? const Color(0xFFFDE68A) : _slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isSupplier ? Icons.handshake_rounded : Icons.local_shipping_outlined,
+                size: 15,
+                color: isSupplier ? const Color(0xFFB45309) : _slate500,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Transport Through',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _slate900),
+              ),
+              const Spacer(),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'Direct', label: Text('Direct', style: TextStyle(fontSize: 11))),
+                  ButtonSegment(value: 'Lorry Supplier', label: Text('Lorry Supplier', style: TextStyle(fontSize: 11))),
+                ],
+                selected: {_transportThrough},
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+                ),
+                onSelectionChanged: (set) {
+                  setState(() {
+                    _transportThrough = set.first;
+                    if (_transportThrough == 'Direct') {
+                      _supplierNameController.clear();
+                      _supplierPhoneController.clear();
+                      _supplierAutoEpoch++;
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
+          if (isSupplier) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: KeyedSubtree(
+                    key: ValueKey('gdm_supplier_auto_$_supplierAutoEpoch'),
+                    child: Autocomplete<LorrySupplier>(
+                      displayStringForOption: (s) => s.name,
+                      initialValue: TextEditingValue(text: _supplierNameController.text),
+                      optionsBuilder: (val) {
+                        final q = val.text.trim().toLowerCase();
+                        if (q.isEmpty) return _lorrySuppliers.take(25);
+                        return _lorrySuppliers.where((s) =>
+                            s.name.toLowerCase().contains(q) ||
+                            (s.city?.toLowerCase().contains(q) ?? false) ||
+                            (s.phone?.toLowerCase().contains(q) ?? false));
+                      },
+                      onSelected: (s) {
+                        setState(() {
+                          _supplierNameController.text = s.name;
+                          _supplierPhoneController.text = s.phone ?? '';
+                        });
+                      },
+                      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                        return TextFormField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          textInputAction: TextInputAction.next,
+                          onChanged: (v) => _supplierNameController.text = v.trim(),
+                          onFieldSubmitted: (_) => onFieldSubmitted(),
+                          decoration: _reqInputDecoration(
+                            label: 'Lorry Supplier Name',
+                            hintText: 'Search or type lorry supplier...',
+                            prefixIcon: const Icon(Icons.search_rounded, size: 16, color: Color(0xFFB45309)),
+                          ),
+                        );
+                      },
+                      optionsViewBuilder: (context, onSelected, options) {
+                        final hi = AutocompleteHighlightedOption.of(context);
+                        return Align(
+                          alignment: Alignment.topLeft,
+                          child: Material(
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(10),
+                            color: Colors.white,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 200, maxWidth: 360),
+                              child: ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                shrinkWrap: true,
+                                itemCount: options.length,
+                                itemBuilder: (ctx, idx) {
+                                  final s = options.elementAt(idx);
+                                  final isHi = idx == hi;
+                                  return InkWell(
+                                    onTap: () => onSelected(s),
+                                    child: Container(
+                                      color: isHi ? const Color(0xFFFFFBEB) : Colors.transparent,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      child: Text(
+                                        [
+                                          s.name,
+                                          if (s.city?.trim().isNotEmpty == true) s.city!.trim(),
+                                          if (s.phone?.trim().isNotEmpty == true) s.phone!.trim(),
+                                        ].join(' • '),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: isHi ? FontWeight.w800 : FontWeight.w600,
+                                          color: _slate900,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _openQuickAddSupplierDialog(initialName: _supplierNameController.text),
+                  icon: const Icon(Icons.add_rounded, size: 15),
+                  label: const Text('New', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFB45309),
+                    side: const BorderSide(color: Color(0xFFF59E0B)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -220,9 +220,9 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
   Future<void> _loadInitialData() async {
     try {
       final futures = await Future.wait([
-        ApiService.getGodowns(),
-        ApiService.getConsignors(),
-        ApiService.getConsignees(),
+        ApiService.getGodowns().catchError((_) => <dynamic>[]),
+        ApiService.getConsignors(limit: 150).catchError((_) => <Consignor>[]),
+        ApiService.getConsignees(limit: 150).catchError((_) => <Consignee>[]),
         ApiService.getWarehouseStatement(date: _todayDateParam, page: 1, limit: 100),
       ]);
 

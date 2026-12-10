@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/consignor.dart';
 import '../models/consignee.dart';
 import '../models/vehicle.dart';
+import '../models/lorry_supplier.dart';
 import '../models/driver.dart';
 import '../models/gc.dart';
 import '../models/unit_model.dart';
@@ -323,6 +324,43 @@ class ApiService {
     if (response.statusCode != 200) {
       final decoded = jsonDecode(response.body);
       throw Exception(decoded['error'] ?? 'Failed to delete vehicle');
+    }
+  }
+
+  // --- LORRY SUPPLIERS ---
+  static Future<List<LorrySupplier>> getLorrySuppliers({String query = '', int limit = 500}) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/lorry-suppliers?limit=$limit&q=${Uri.encodeComponent(query)}');
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final List rawList = decoded is Map ? (decoded['data'] ?? []) : decoded;
+      return rawList.map((e) => LorrySupplier.fromJson(Map<String, dynamic>.from(e))).toList();
+    } else {
+      throw Exception('Failed to load lorry suppliers (${response.statusCode})');
+    }
+  }
+
+  static Future<LorrySupplier> saveLorrySupplier(Map<String, dynamic> data, {int? id}) async {
+    await _ensureAuth();
+    final isUpdate = id != null && id > 0;
+    final uri = Uri.parse(isUpdate ? '$baseUrl/lorry-suppliers/$id' : '$baseUrl/lorry-suppliers');
+    final method = isUpdate ? _client.put : _client.post;
+    final response = await method(uri, headers: _headers, body: jsonEncode(data));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return LorrySupplier.fromJson(Map<String, dynamic>.from(decoded));
+    } else {
+      throw Exception(decoded['error'] ?? 'Failed to save lorry supplier');
+    }
+  }
+
+  static Future<void> deleteLorrySupplier(int id) async {
+    await _ensureAuth();
+    final response = await _client.delete(Uri.parse('$baseUrl/lorry-suppliers/$id'), headers: _headers);
+    if (response.statusCode != 200) {
+      final decoded = jsonDecode(response.body);
+      throw Exception(decoded['error'] ?? 'Failed to delete lorry supplier');
     }
   }
 
@@ -1376,6 +1414,11 @@ class ApiService {
   static String getAdminBackupUrl() {
     final token = authToken ?? '';
     return '$baseUrl/admin/backup?token=$token';
+  }
+
+  static String getAdminJsonBackupUrl() {
+    final token = authToken ?? '';
+    return '$baseUrl/admin/backup-json?token=$token';
   }
 
   // --- AUDIT LOGS ---

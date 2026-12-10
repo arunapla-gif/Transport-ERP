@@ -407,9 +407,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   Future<void> _fetchMasterData() async {
     try {
       final results = await Future.wait([
-        ApiService.getConsignors(),
-        ApiService.getConsignees(),
-        ApiService.getUnits(),
+        ApiService.getConsignors().catchError((_) => <Consignor>[]),
+        ApiService.getConsignees().catchError((_) => <Consignee>[]),
+        ApiService.getUnits().catchError((_) => <UnitModel>[]),
         ApiService.getGodowns().catchError((_) => <dynamic>[]),
       ]);
 

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'error_reporter.dart';
 import 'macos_cups_printer_stub.dart'
     if (dart.library.io) 'macos_cups_printer_io.dart';
@@ -16,196 +15,6 @@ import 'macos_cups_printer_stub.dart'
 /// instant in-app PdfPreview dialog (pure raster, zero CUPS query) with
 /// 1-click "Save / Open in Preview" and optional "Send to Printer".
 class PrintHelper {
-  static const String _prefPrinterUrl = 'default_desktop_printer_url';
-  static const String _prefPrinterName = 'default_desktop_printer_name';
-  static Printer? _cachedPrinter;
-  static final ValueNotifier<String?> activePrinterName = ValueNotifier<String?>(null);
-
-  static Future<String?> getSavedPrinterName() async {
-    if (_cachedPrinter != null) {
-      activePrinterName.value = _cachedPrinter!.name;
-      return _cachedPrinter!.name;
-    }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final name = prefs.getString(_prefPrinterName);
-      activePrinterName.value = name;
-      return name;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<void> clearSavedPrinter() async {
-    _cachedPrinter = null;
-    activePrinterName.value = null;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_prefPrinterUrl);
-      await prefs.remove(_prefPrinterName);
-    } catch (_) {}
-  }
-
-  static Future<void> _savePrinter(Printer p) async {
-    _cachedPrinter = p;
-    activePrinterName.value = p.name;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefPrinterUrl, p.url);
-      await prefs.setString(_prefPrinterName, p.name);
-    } catch (_) {}
-  }
-
-  /// Opens a 1-click Printer Switcher dialog from the Desktop top bar so
-  /// multi-location Mac/Windows users can switch Office / Home / Warehouse printers anytime.
-  static Future<void> openPrinterSwitcher(BuildContext context) async {
-    if (!isDesktop) return;
-    final currentName = await getSavedPrinterName();
-    List<Printer> printers = [];
-    try {
-      printers = isMacOS
-          ? await listMacCupsPrinters().timeout(const Duration(seconds: 5))
-          : await Printing.listPrinters().timeout(const Duration(seconds: 5));
-    } catch (_) {}
-
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEEF2FF),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(Icons.print_rounded, color: Color(0xFF4F46E5), size: 19),
-            ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                'Active Direct Printer',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 400,
-          child: printers.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'No printers detected on this computer. Make sure your printer is added in System Settings → Printers & Scanners.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                  ),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Select the printer to use for 1-click Direct Print at this location:',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                    ),
-                    const SizedBox(height: 10),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 280),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: printers.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
-                        itemBuilder: (_, i) {
-                          final p = printers[i];
-                          final isSelected = currentName != null && p.name == currentName;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () async {
-                              await _savePrinter(p);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Direct Printer set to "${p.name}"'),
-                                    backgroundColor: const Color(0xFF059669),
-                                  ),
-                                );
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isSelected ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
-                                  width: isSelected ? 1.5 : 1,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    isSelected ? Icons.check_circle_rounded : Icons.print_outlined,
-                                    size: 18,
-                                    color: isSelected ? const Color(0xFF059669) : const Color(0xFF475569),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          p.name,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: isSelected ? const Color(0xFF047857) : const Color(0xFF0F172A),
-                                          ),
-                                        ),
-                                        if (p.isDefault)
-                                          const Text(
-                                            'System Default',
-                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (!p.isAvailable)
-                                    const Text(
-                                      'Paused',
-                                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706)),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-        actions: [
-          if (currentName != null)
-            TextButton(
-              onPressed: () async {
-                await clearSavedPrinter();
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Ask Every Time', style: TextStyle(color: Color(0xFF64748B))),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
   static bool get isDesktop =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
@@ -268,11 +77,14 @@ class PrintHelper {
   }) async {
     if (!isMacOS) {
       try {
-        await Printing.layoutPdf(
+        final printed = await Printing.layoutPdf(
           format: format,
           name: fileName,
           onLayout: (_) async => pdfBytes,
         );
+        if (printed && ctx.mounted) {
+          Navigator.of(ctx).pop();
+        }
       } catch (e, st) {
         ErrorReporter.report(e, st, source: 'PrintHelper.layoutPdf', contextInfo: fileName);
         if (ctx.mounted) {
@@ -327,6 +139,9 @@ class PrintHelper {
             backgroundColor: res.ok ? const Color(0xFF059669) : const Color(0xFFD97706),
           ),
         );
+        if (res.ok) {
+          Navigator.of(ctx).pop();
+        }
       }
     } catch (_) {
       if (ctx.mounted) {

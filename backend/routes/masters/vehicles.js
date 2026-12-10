@@ -1,7 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../../db');
-const { cacheMiddleware } = require('../../middleware/cache');
+const { cacheMiddleware, invalidateCache } = require('../../middleware/cache');
+
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        invalidateCache('/api/vehicles*');
+      }
+    });
+  }
+  next();
+});
 
 router.get('/', cacheMiddleware(3600), async (req, res) => {
   try {

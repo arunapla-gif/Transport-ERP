@@ -1,0 +1,83 @@
+name: Daily Automated ERP Database Backup
+
+on:
+  schedule:
+    # Runs every night at 11:30 PM IST (18:00 UTC)
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Install backend dependencies & generate Prisma client
+        working-directory: backend
+        run: |
+          npm ci --omit=dev
+          npx prisma generate
+
+      - name: Run full PostgreSQL pg_dump + Excel + JSON snapshot
+        env:
+          DATABASE_URL: ${{ secrets.RAILWAY_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::RAILWAY_DATABASE_URL secret is not set in GitHub Actions Secrets!"
+            exit 1
+          fi
+          DATE_STR=$(TZ="Asia/Kolkata" date +%Y-%m-%d)
+          echo "BACKUP_DATE=$DATE_STR" >> $GITHUB_ENV
+          mkdir -p backups
+
+          # 1. Complete PostgreSQL SQL dump (1-command full disaster restore)
+          pg_dump "$DATABASE_URL" --no-owner --no-acl | gzip -9 > "backups/ERP_PG_${DATE_STR}.sql.gz"
+          ls -lh "backups/ERP_PG_${DATE_STR}.sql.gz"
+
+          # 2. Full Multi-Sheet Excel (.xlsx) + JSON.GZ snapshot (all 20 ERP tables)
+          cd backend
+          node scripts/generate_full_backup.js ../backups
+          ls -lh ../backups
+
+      - name: Upload 90-day GitHub Backup Archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ERP-Backup-${{ env.BACKUP_DATE }}
+          path: backups/*
+          retention-days: 90
+
+      - name: Email Daily Backup to Gmail (if configured)
+        if: ${{ secrets.BACKUP_EMAIL_USER != '' && secrets.BACKUP_EMAIL_PASS != '' && secrets.BACKUP_EMAIL_TO != '' }}
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.BACKUP_EMAIL_USER }}
+          password: ${{ secrets.BACKUP_EMAIL_PASS }}
+          subject: "AP.BELL ERP Daily Backup — ${{ env.BACKUP_DATE }}"
+          to: ${{ secrets.BACKUP_EMAIL_TO }}
+          from: "AP.BELL ERP Auto-Backup <${{ secrets.BACKUP_EMAIL_USER }}>"
+          body: |
+            Automated nightly backup for AP.BELL ERP (${{ env.BACKUP_DATE }} — 11:30 PM IST).
+
+            Attached:
+            1. ERP_Backup_${{ env.BACKUP_DATE }}.xlsx (All 20 tables — Excel readable)
+            2. ERP_PG_${{ env.BACKUP_DATE }}.sql.gz (Full PostgreSQL disaster-restore dump)
+
+            A 90-day rolling archive is also saved in GitHub Actions Artifacts.
+          attachments: |
+            backups/ERP_Backup_${{ env.BACKUP_DATE }}.xlsx
+            backups/ERP_PG_${{ env.BACKUP_DATE }}.sql.gz
+

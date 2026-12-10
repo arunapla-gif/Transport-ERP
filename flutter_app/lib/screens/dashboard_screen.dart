@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import 'gc_entry_screen.dart';
 import 'gc_list_screen.dart';
 import 'vehicle_master_screen.dart';
+import 'lorry_supplier_master_screen.dart';
 import 'driver_master_screen.dart';
 import 'login_screen.dart';
 import 'gdm_entry_screen.dart';
@@ -37,7 +38,8 @@ import 'legacy_viewer_screen.dart';
 import 'remote_scanner_screen.dart';
 import 'assigned_ewb_screen.dart';
 import '../services/update_service.dart';
-import '../services/print_helper.dart';
+import '../services/local_backup_service_stub.dart'
+    if (dart.library.io) '../services/local_backup_service_io.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -67,9 +69,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ApiService.onUnauthorized = _handleSessionExpired;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.checkForUpdate(context);
-      if (PrintHelper.isDesktop) {
-        PrintHelper.getSavedPrinterName();
-      }
+      runDailyLocalBackupIfNeeded();
     });
   }
 
@@ -242,6 +242,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'title': 'Remote Scanner', 'screen': const RemoteScannerScreen()},     // 30
       {'title': 'Warehouse Intelligence', 'screen': const WarehouseIntelligenceScreen()}, // 31
       {'title': 'Assigned EWBs (NIC)', 'screen': const AssignedEwbScreen()},             // 32
+      {'title': 'Lorry Suppliers', 'screen': const LorrySupplierMasterScreen()},          // 33
     ];
   }
 
@@ -356,6 +357,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'desc': 'Fleet registry & permits',
         'index': 8,
         'icon': Icons.local_shipping_rounded,
+      },
+      {
+        'title': 'Lorry Suppliers',
+        'desc': 'Brokers & lorry suppliers',
+        'index': 33,
+        'icon': Icons.handshake_rounded,
       },
       {
         'title': 'Drivers',

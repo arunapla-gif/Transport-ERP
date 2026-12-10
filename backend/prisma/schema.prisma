@@ -101,6 +101,18 @@ model Vehicle {
   trips           Trip[]
 }
 
+model LorrySupplier {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  city      String?
+  phone     String?
+  phone2    String?
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model Godown {
   id      Int     @id @default(autoincrement())
   name    String  @unique
@@ -237,9 +249,12 @@ model GDM {
   
   vehicleId     Int?
   vehicle       Vehicle?  @relation(fields: [vehicleId], references: [id])
-  driverName    String?
-  driverPhone   String?
-  startKm       Int?
+  driverName       String?
+  driverPhone      String?
+  startKm          Int?
+  transportThrough String?   @default("Direct") // "Direct" or "Lorry Supplier"
+  supplierName     String?
+  supplierPhone    String?
   
   memoAmount    Float?
   advanceAmount Float?

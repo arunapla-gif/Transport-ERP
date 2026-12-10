@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../services/local_backup_service_stub.dart'
+    if (dart.library.io) '../services/local_backup_service_io.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -17,6 +19,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   String? _errorMessage;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
+  bool _isSavingOffline = false;
+  String? _lastOfflineBackupDate;
+  String? _lastOfflineBackupDir;
 
   @override
   void initState() {
@@ -28,6 +33,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       }
     });
     _fetchCurrentTabData();
+    _refreshLocalBackupInfo();
+  }
+
+  Future<void> _refreshLocalBackupInfo() async {
+    final info = await getLastLocalBackupInfo();
+    if (mounted) {
+      setState(() {
+        _lastOfflineBackupDate = info['date'];
+        _lastOfflineBackupDir = info['dir'];
+      });
+    }
   }
 
   @override
@@ -230,6 +246,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           ),
         );
       }
+    }
+  }
+
+  Future<void> _saveOfflineBackupNow() async {
+    if (_isSavingOffline) return;
+    setState(() => _isSavingOffline = true);
+    final dir = await runDailyLocalBackupIfNeeded(force: true);
+    await _refreshLocalBackupInfo();
+    if (mounted) {
+      setState(() => _isSavingOffline = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            dir != null
+                ? 'Saved Excel + JSON offline backup to $dir'
+                : 'Could not save offline backup. Check connection and retry.',
+          ),
+          backgroundColor: dir != null ? const Color(0xFF059669) : const Color(0xFFE11D48),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -475,10 +512,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                   spacing: 10,
                   runSpacing: 8,
                   children: [
+                    if (supportsLocalAutoBackup)
+                      Tooltip(
+                        message: _lastOfflineBackupDate != null
+                            ? 'Auto-backed up on $_lastOfflineBackupDate → ${_lastOfflineBackupDir ?? ''}'
+                            : 'Auto-saves daily Excel + JSON copy into Documents/AP_BELL_ERP_Backups',
+                        child: OutlinedButton.icon(
+                          onPressed: _isSavingOffline ? null : _saveOfflineBackupNow,
+                          icon: _isSavingOffline
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF38BDF8)))
+                              : const Icon(Icons.save_alt_rounded, size: 17),
+                          label: Text(
+                            _lastOfflineBackupDate != null
+                                ? 'Offline Copy ($_lastOfflineBackupDate)'
+                                : 'Save Offline Copy',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF38BDF8),
+                            side: const BorderSide(color: Color(0xFF0284C7)),
+                            backgroundColor: const Color(0xFF0284C7).withValues(alpha: 0.15),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
                     OutlinedButton.icon(
                       onPressed: _downloadBackup,
                       icon: const Icon(Icons.cloud_download_rounded, size: 18),
-                      label: const Text('Export Backup (.xlsx)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      label: const Text('Export Full Backup (.xlsx)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF34D399),
                         side: const BorderSide(color: Color(0xFF059669)),

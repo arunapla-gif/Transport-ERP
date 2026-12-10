@@ -1307,6 +1307,7 @@ app.post('/api/gdms', async (req, res) => {
   try {
     let {
       gdmNumber, date, time, vehicleId, driverName, driverPhone, startKm, 
+      transportThrough, supplierName, supplierPhone,
       destination, fromLocation, toName, deliveryAt, memoAmount, advanceAmount, balanceAmount, gcIds, branch = 'MAIN', dlData, status
     } = req.body;
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
@@ -1350,6 +1351,9 @@ app.post('/api/gdms', async (req, res) => {
         driverName: driverName || null,
         driverPhone: driverPhone || null,
         startKm: startKm !== undefined && startKm !== "" ? parseInt(startKm) : null,
+        transportThrough: transportThrough === 'Lorry Supplier' ? 'Lorry Supplier' : 'Direct',
+        supplierName: transportThrough === 'Lorry Supplier' ? ((supplierName || '').toString().trim() || null) : null,
+        supplierPhone: transportThrough === 'Lorry Supplier' ? ((supplierPhone || '').toString().trim() || null) : null,
         destination: destination || null,
         fromLocation: fromLocation || null,
         toName: toName || null,
@@ -1397,6 +1401,7 @@ app.put('/api/gdms/:id', async (req, res) => {
     const gdmId = parseInt(req.params.id);
     const { 
       date, time, vehicleId, driverName, driverPhone, startKm, 
+      transportThrough, supplierName, supplierPhone,
       destination, fromLocation, toName, deliveryAt, memoAmount, advanceAmount, balanceAmount, gcIds, dlData, status
     } = req.body;
 
@@ -1438,6 +1443,9 @@ app.put('/api/gdms/:id', async (req, res) => {
         driverName: driverName || null,
         driverPhone: driverPhone || null,
         startKm: startKm !== undefined && startKm !== "" ? parseInt(startKm) : null,
+        transportThrough: transportThrough === 'Lorry Supplier' ? 'Lorry Supplier' : 'Direct',
+        supplierName: transportThrough === 'Lorry Supplier' ? ((supplierName || '').toString().trim() || null) : null,
+        supplierPhone: transportThrough === 'Lorry Supplier' ? ((supplierPhone || '').toString().trim() || null) : null,
         destination: destination || null,
         fromLocation: fromLocation || null,
         toName: toName || null,
@@ -3850,53 +3858,12 @@ app.delete('/api/admin/sessions/:id', authorizeAdmin, async (req, res) => {
 const qaRoutes = require('./routes/qa');
 app.use('/api/admin', authorizeAdmin, qaRoutes);
 
+const { collectFullBackupData, buildExcelBackupBuffer } = require('./utils/backupGenerator');
+
 app.get('/api/admin/backup', authorizeAdmin, async (req, res) => {
   try {
-    const workbook = xlsx.utils.book_new();
-
-    // 1. Fetch GCs
-    const gcs = await prisma.gC.findMany({ include: { goods: true } });
-    const gcData = gcs.map(gc => ({
-      ID: gc.id,
-      GC_Number: gc.gcNumber,
-      Branch: gc.branch,
-      Date: gc.date,
-      Type: gc.type,
-      Consignor_ID: gc.consignorId,
-      Consignee_ID: gc.consigneeId,
-      Invoice_No: gc.invoiceNumber,
-      Invoice_Value: gc.invoiceValue,
-      Freight_Total: gc.freightTotal,
-      EWB_Number: gc.ewbNumber,
-      Created_At: gc.createdAt
-    }));
-    const gcSheet = xlsx.utils.json_to_sheet(gcData);
-    xlsx.utils.book_append_sheet(workbook, gcSheet, 'Goods_Consignments');
-
-    // 2. Fetch GDMs
-    const gdms = await prisma.gDM.findMany();
-    const gdmData = gdms.map(gdm => ({
-      ID: gdm.id,
-      GDM_Number: gdm.gdmNumber,
-      Branch: gdm.branch,
-      Date: gdm.date,
-      Status: gdm.status,
-      Vehicle_ID: gdm.vehicleId,
-      Driver_Name: gdm.driverName,
-      Memo_Amount: gdm.memoAmount,
-      Created_At: gdm.createdAt
-    }));
-    const gdmSheet = xlsx.utils.json_to_sheet(gdmData);
-    xlsx.utils.book_append_sheet(workbook, gdmSheet, 'GDMs');
-
-    // 3. Fetch Masters (Consignor/Consignee)
-    const consignors = await prisma.consignor.findMany();
-    const consignees = await prisma.consignee.findMany();
-    xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(consignors), 'Consignors');
-    xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(consignees), 'Consignees');
-
-    const buffer = xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
-    
+    const snapshot = await collectFullBackupData(prisma);
+    const buffer = buildExcelBackupBuffer(snapshot);
     const dateStr = new Date().toISOString().split('T')[0];
     res.setHeader('Content-Disposition', `attachment; filename="ERP_Backup_${dateStr}.xlsx"`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -3904,6 +3871,19 @@ app.get('/api/admin/backup', authorizeAdmin, async (req, res) => {
   } catch (error) {
     console.error('Backup Error:', error);
     res.status(500).json({ error: 'Failed to generate backup' });
+  }
+});
+
+app.get('/api/admin/backup-json', authorizeAdmin, async (req, res) => {
+  try {
+    const snapshot = await collectFullBackupData(prisma);
+    const dateStr = new Date().toISOString().split('T')[0];
+    res.setHeader('Content-Disposition', `attachment; filename="ERP_Snapshot_${dateStr}.json"`);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.send(JSON.stringify(snapshot, null, 2));
+  } catch (error) {
+    console.error('JSON Backup Error:', error);
+    res.status(500).json({ error: 'Failed to generate JSON backup' });
   }
 });
 
