@@ -189,9 +189,9 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
   Future<void> _loadInitialData() async {
     try {
       final results = await Future.wait([
-        ApiService.getVehicles(),
-        ApiService.getConsignees(),
-        ApiService.getUnits(),
+        ApiService.getVehicles().catchError((_) => <Vehicle>[]),
+        ApiService.getConsignees().catchError((_) => <Consignee>[]),
+        ApiService.getUnits().catchError((_) => <UnitModel>[]),
       ]);
       if (!mounted) return;
       setState(() {
@@ -820,27 +820,42 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
 
   Widget _buildCompanyToggleItem(String label, String mode, Color activeColor) {
     final isSelected = _gdmCompanyMode == mode;
-    final locked = _activeGdmId != null;
-    return InkWell(
-      onTap: () => _switchCompanyMode(mode),
-      borderRadius: BorderRadius.circular(7),
-      child: Opacity(
-        opacity: locked && !isSelected ? 0.45 : 1.0,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected
-                ? [BoxShadow(color: _slate900.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
-                : null,
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: isSelected ? activeColor : _slate500,
+    final locked = _activeGdmId != null || _linkedGcs.isNotEmpty;
+    final lockTip = _activeGdmId != null
+        ? 'Company is locked while editing an existing GDM'
+        : 'Company is locked while GCs are linked — remove GCs to switch';
+    return Tooltip(
+      message: locked ? lockTip : 'Switch to $label',
+      child: InkWell(
+        onTap: () => _switchCompanyMode(mode),
+        borderRadius: BorderRadius.circular(7),
+        child: Opacity(
+          opacity: locked && !isSelected ? 0.40 : 1.0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(7),
+              boxShadow: isSelected
+                  ? [BoxShadow(color: _slate900.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
+                  : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: isSelected ? activeColor : _slate500,
+                  ),
+                ),
+                if (locked && isSelected) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.lock_rounded, size: 12, color: activeColor),
+                ],
+              ],
             ),
           ),
         ),
@@ -1687,6 +1702,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
     final vNumCtrl = TextEditingController();
     final ownerCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final ownerCityCtrl = TextEditingController();
     String vehicleType = '6 Wheel (Lorry/Truck)';
     bool isSaving = false;
     String? errorMsg;
@@ -1713,6 +1729,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   'type': vehicleType,
                   'ladenType': 'Open Body',
                   'ownerName': ownerCtrl.text.trim(),
+                  'ownerCity': ownerCityCtrl.text.trim(),
                   'ownerPhone': phoneCtrl.text.trim(),
                 });
                 if (ctx.mounted) Navigator.pop(ctx, saved);
@@ -1805,8 +1822,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                           child: TextField(
                             controller: phoneCtrl,
                             keyboardType: TextInputType.phone,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => isSaving ? null : submit(),
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Phone',
                               border: OutlineInputBorder(),
@@ -1815,6 +1831,18 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: ownerCityCtrl,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => isSaving ? null : submit(),
+                      decoration: const InputDecoration(
+                        labelText: 'Owner City / Place',
+                        hintText: 'e.g. Sivakasi, Madurai',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
                   ],
                 ),
@@ -1845,6 +1873,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
 
     vNumCtrl.dispose();
     ownerCtrl.dispose();
+    ownerCityCtrl.dispose();
     phoneCtrl.dispose();
 
     if (created != null && mounted) {
@@ -2448,6 +2477,13 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                     _toNameController.text = 'AS PER BILLS';
                   }
                 });
+                if (_consigneeMode == 'Single Consignee' && _consignees.isEmpty) {
+                  ApiService.getConsignees().then((list) {
+                    if (mounted && list.isNotEmpty) {
+                      setState(() => _consignees = list);
+                    }
+                  }).catchError((_) {});
+                }
               },
             ),
           ),
@@ -2497,12 +2533,44 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                 initialValue: _selectedConsignee != null
                     ? TextEditingValue(text: _selectedConsignee!.name)
                     : TextEditingValue.empty,
-                optionsBuilder: (val) {
-                  final q = val.text.trim().toLowerCase();
-                  if (q.isEmpty) return const Iterable<Consignee>.empty();
-                  return _consignees.where((c) =>
-                      c.name.toLowerCase().contains(q) ||
-                      (c.gstin?.toLowerCase().contains(q) ?? false));
+                optionsBuilder: (val) async {
+                  final q = val.text.trim();
+                  final ql = q.toLowerCase();
+                  if (ql.isEmpty) {
+                    if (_consignees.isNotEmpty) return _consignees.take(25);
+                    try {
+                      final fetched = await ApiService.getConsignees(limit: 25);
+                      if (mounted && fetched.isNotEmpty) _consignees = fetched;
+                      return fetched;
+                    } catch (_) {
+                      return const Iterable<Consignee>.empty();
+                    }
+                  }
+                  final local = _consignees.where((c) =>
+                      c.name.toLowerCase().contains(ql) ||
+                      (c.city?.toLowerCase().contains(ql) ?? false) ||
+                      (c.gstin?.toLowerCase().contains(ql) ?? false) ||
+                      (c.phone?.toLowerCase().contains(ql) ?? false)).take(30).toList();
+                  if (q.length >= 2) {
+                    try {
+                      final remote = await ApiService.getConsignees(query: q, limit: 30);
+                      if (remote.isNotEmpty) {
+                        final seen = <int>{for (final c in remote) c.id};
+                        final merged = <Consignee>[
+                          ...remote,
+                          ...local.where((c) => !seen.contains(c.id)),
+                        ];
+                        // Cache newly discovered consignees for subsequent checks
+                        final existingIds = <int>{for (final c in _consignees) c.id};
+                        final newOnes = remote.where((c) => !existingIds.contains(c.id)).toList();
+                        if (newOnes.isNotEmpty) {
+                          _consignees = [...newOnes, ..._consignees];
+                        }
+                        return merged.take(30);
+                      }
+                    } catch (_) {}
+                  }
+                  return local;
                 },
                 onSelected: (c) {
                   setState(() {
@@ -2521,7 +2589,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                     onFieldSubmitted: (_) => onFieldSubmitted(),
                     decoration: _reqInputDecoration(
                       label: 'Select Single Consignee',
-                      hintText: 'Type consignee name or GSTIN (↑↓ + Enter)...',
+                      hintText: 'Type consignee name, city, GSTIN or phone (↑↓ + Enter)...',
                       prefixIcon: const Icon(Icons.search_rounded, size: 17, color: _indigo600),
                     ),
                   );

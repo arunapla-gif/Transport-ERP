@@ -5,6 +5,7 @@ class Vehicle {
   final String? ladenType;
   
   final String? ownerName;
+  final String? ownerCity;
   final String? ownerPhone;
   final String? ownerPhone2;
   final String? makeModel;
@@ -21,6 +22,7 @@ class Vehicle {
     this.type,
     this.ladenType,
     this.ownerName,
+    this.ownerCity,
     this.ownerPhone,
     this.ownerPhone2,
     this.makeModel,
@@ -39,6 +41,7 @@ class Vehicle {
       type: (json['type'] ?? json['vehicleType'])?.toString(),
       ladenType: json['ladenType']?.toString(),
       ownerName: json['ownerName']?.toString(),
+      ownerCity: json['ownerCity']?.toString(),
       ownerPhone: json['ownerPhone']?.toString(),
       ownerPhone2: json['ownerPhone2']?.toString(),
       makeModel: json['makeModel']?.toString(),
@@ -58,6 +61,7 @@ class Vehicle {
       'type': type,
       'ladenType': ladenType,
       'ownerName': ownerName,
+      'ownerCity': ownerCity,
       'ownerPhone': ownerPhone,
       'ownerPhone2': ownerPhone2,
       'makeModel': makeModel,

@@ -14,6 +14,7 @@ router.get('/', cacheMiddleware(3600), async (req, res) => {
           OR: [
             { vehicleNumber: { contains: q, mode: 'insensitive' } },
             { ownerName: { contains: q, mode: 'insensitive' } },
+            { ownerCity: { contains: q, mode: 'insensitive' } },
             { ownerPhone: { contains: q, mode: 'insensitive' } },
             { ownerPhone2: { contains: q, mode: 'insensitive' } },
           ],

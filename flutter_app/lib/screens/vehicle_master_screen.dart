@@ -35,6 +35,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
   String _type = '6 Wheel (Lorry/Truck)';
   String _ladenType = 'Open Body';
   final TextEditingController _ownerNameController = TextEditingController();
+  final TextEditingController _ownerCityController = TextEditingController();
   final TextEditingController _ownerPhoneController = TextEditingController();
   final TextEditingController _ownerPhone2Controller = TextEditingController();
 
@@ -81,6 +82,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     _searchController.dispose();
     _vehicleNumberController.dispose();
     _ownerNameController.dispose();
+    _ownerCityController.dispose();
     _ownerPhoneController.dispose();
     _ownerPhone2Controller.dispose();
     super.dispose();
@@ -207,6 +209,10 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
         _vehicleNumberController.text = cleanNo;
         _type = _getVehicleTypeFromWheels(vData['rc_no_of_axle'], vData['rc_gvw']);
         _ownerNameController.text = (vData['rc_owner_name'] ?? '').toString();
+        final rtoPlace = (vData['rc_registered_at'] ?? '').toString().trim();
+        if (rtoPlace.isNotEmpty && _ownerCityController.text.trim().isEmpty) {
+          _ownerCityController.text = rtoPlace.split(',').first.trim();
+        }
         _makeModel = (vData['rc_maker_model'] ?? '').toString();
         _fitnessExpiry = _parseRcDate(vData['rc_fit_upto']);
         _insuranceExpiry = _parseRcDate(vData['rc_insurance_upto']);
@@ -238,6 +244,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
         'type': _type,
         'ladenType': _ladenType,
         'ownerName': _ownerNameController.text.trim(),
+        'ownerCity': _ownerCityController.text.trim(),
         'ownerPhone': _ownerPhoneController.text.trim(),
         'ownerPhone2': _ownerPhone2Controller.text.trim(),
         'makeModel': _makeModel,
@@ -273,6 +280,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
       _type = (v.type != null && v.type!.trim().isNotEmpty) ? v.type! : '6 Wheel (Lorry/Truck)';
       _ladenType = (v.ladenType != null && v.ladenType!.trim().isNotEmpty) ? v.ladenType! : 'Open Body';
       _ownerNameController.text = v.ownerName ?? '';
+      _ownerCityController.text = v.ownerCity ?? '';
       _ownerPhoneController.text = v.ownerPhone ?? '';
       _ownerPhone2Controller.text = v.ownerPhone2 ?? '';
       _makeModel = v.makeModel ?? '';
@@ -345,6 +353,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
       _type = '6 Wheel (Lorry/Truck)';
       _ladenType = 'Open Body';
       _ownerNameController.clear();
+      _ownerCityController.clear();
       _ownerPhoneController.clear();
       _ownerPhone2Controller.clear();
       _makeModel = '';
@@ -380,6 +389,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     return _vehicles.where((v) {
       return v.vehicleNumber.toLowerCase().contains(term) ||
           (v.ownerName?.toLowerCase().contains(term) ?? false) ||
+          (v.ownerCity?.toLowerCase().contains(term) ?? false) ||
           (v.ownerPhone?.toLowerCase().contains(term) ?? false) ||
           (v.ownerPhone2?.toLowerCase().contains(term) ?? false);
     }).toList();
@@ -1117,7 +1127,16 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                                   controller: _ownerNameController,
                                 ),
                               ),
-                              const SizedBox(width: 20),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                flex: 2,
+                                child: _denseField(
+                                  label: 'Owner City / Place',
+                                  controller: _ownerCityController,
+                                  placeholder: 'e.g. Sivakasi, Madurai',
+                                ),
+                              ),
+                              const SizedBox(width: 16),
                               Expanded(
                                 flex: 1,
                                 child: _denseField(
@@ -1126,7 +1145,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                                   keyboardType: TextInputType.phone,
                                 ),
                               ),
-                              const SizedBox(width: 20),
+                              const SizedBox(width: 16),
                               Expanded(
                                 flex: 1,
                                 child: _denseField(
@@ -1140,6 +1159,12 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                         : Column(
                             children: [
                               _denseField(label: 'Owner Name', controller: _ownerNameController),
+                              const SizedBox(height: 12),
+                              _denseField(
+                                label: 'Owner City / Place',
+                                controller: _ownerCityController,
+                                placeholder: 'e.g. Sivakasi, Madurai',
+                              ),
                               const SizedBox(height: 12),
                               _denseField(
                                 label: 'Owner Phone 1',
@@ -1358,9 +1383,15 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                                     '${v.type ?? '-'} • ${(v.ladenType ?? 'Open Body').toUpperCase()}',
                                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
                                   ),
-                                  if (v.ownerName?.trim().isNotEmpty == true) ...[
+                                  if (v.ownerName?.trim().isNotEmpty == true || v.ownerCity?.trim().isNotEmpty == true) ...[
                                     const SizedBox(height: 3),
-                                    Text(v.ownerName!, style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                                    Text(
+                                      [
+                                        if (v.ownerName?.trim().isNotEmpty == true) v.ownerName!.trim(),
+                                        if (v.ownerCity?.trim().isNotEmpty == true) v.ownerCity!.trim(),
+                                      ].join(' • '),
+                                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                    ),
                                   ],
                                   if (v.ownerPhone?.trim().isNotEmpty == true || v.ownerPhone2?.trim().isNotEmpty == true)
                                     Padding(
@@ -1495,6 +1526,16 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
                                       ),
+                                      if (v.ownerCity?.trim().isNotEmpty == true)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 1),
+                                          child: Text(
+                                            v.ownerCity!.trim(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                          ),
+                                        ),
                                       if (v.ownerPhone?.trim().isNotEmpty == true)
                                         Padding(
                                           padding: const EdgeInsets.only(top: 2),

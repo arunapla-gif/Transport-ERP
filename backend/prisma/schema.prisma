@@ -86,6 +86,7 @@ model Vehicle {
   
   // RC Verification Details
   ownerName       String?
+  ownerCity       String?
   ownerPhone      String?
   ownerPhone2     String?
   makeModel       String?
