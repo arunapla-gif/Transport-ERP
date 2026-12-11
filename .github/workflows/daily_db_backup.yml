@@ -2,9 +2,9 @@ name: Daily Automated ERP Database Backup
 
 on:
   schedule:
-    # Runs twice daily: 2:00 PM IST (08:30 UTC) and 2:00 AM IST (20:30 UTC)
-    - cron: '30 8 * * *'
-    - cron: '30 20 * * *'
+    # Runs twice daily: 2:48 PM IST (09:18 UTC) and 2:48 AM IST (21:18 UTC)
+    - cron: '18 9 * * *'
+    - cron: '18 21 * * *'
   workflow_dispatch:
 
 jobs:
