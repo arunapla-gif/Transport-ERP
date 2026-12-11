@@ -13,6 +13,9 @@ jobs:
       - name: Fetch Full 20-Table Excel & JSON Backup from Transport-ERP Backend
         env:
           BACKUP_SECRET_KEY: ${{ secrets.BACKUP_SECRET_KEY }}
+          BACKUP_EMAIL_USER: ${{ secrets.BACKUP_EMAIL_USER }}
+          BACKUP_EMAIL_PASS: ${{ secrets.BACKUP_EMAIL_PASS }}
+          BACKUP_EMAIL_TO: ${{ secrets.BACKUP_EMAIL_TO }}
           ERP_API_BASE: https://transport-erp-production.up.railway.app/api
         run: |
           if [ -z "$BACKUP_SECRET_KEY" ]; then
@@ -21,6 +24,11 @@ jobs:
           fi
           DATE_STR=$(TZ="Asia/Kolkata" date +%Y-%m-%d)
           echo "BACKUP_DATE=$DATE_STR" >> $GITHUB_ENV
+          if [ -n "$BACKUP_EMAIL_USER" ] && [ -n "$BACKUP_EMAIL_PASS" ] && [ -n "$BACKUP_EMAIL_TO" ]; then
+            echo "HAS_EMAIL=true" >> $GITHUB_ENV
+          else
+            echo "HAS_EMAIL=false" >> $GITHUB_ENV
+          fi
           mkdir -p backups
 
           # 1. Full Multi-Sheet Excel (.xlsx) across all 20 ERP tables
@@ -45,7 +53,7 @@ jobs:
           retention-days: 90
 
       - name: Email Daily Backup to Gmail (if configured)
-        if: ${{ secrets.BACKUP_EMAIL_USER != '' && secrets.BACKUP_EMAIL_PASS != '' && secrets.BACKUP_EMAIL_TO != '' }}
+        if: env.HAS_EMAIL == 'true'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
