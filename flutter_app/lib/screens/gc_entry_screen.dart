@@ -3180,121 +3180,209 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         ),
                                       ),
                                     ],
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: _isTranshipment
-                                            ? const Color(0xFFFFFBEB)
-                                            : const Color(0xFFF8FAFC),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: _isTranshipment
-                                              ? const Color(0xFFF59E0B)
-                                              : const Color(0xFFE2E8F0),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 6,
-                                            crossAxisAlignment: WrapCrossAlignment.center,
-                                            children: [
-                                              Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    Icons.alt_route_rounded,
-                                                    size: 15,
-                                                    color: _isTranshipment
-                                                        ? const Color(0xFFD97706)
-                                                        : const Color(0xFF64748B),
-                                                  ),
-                                                  const SizedBox(width: 5),
-                                                  const Text(
-                                                    'Delivery:',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight: FontWeight.w700,
-                                                      color: Color(0xFF334155),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              ChoiceChip(
-                                                label: const Text('Direct',
-                                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                                                selected: !_isTranshipment,
-                                                selectedColor: const Color(0xFFD1FAE5),
-                                                visualDensity: VisualDensity.compact,
-                                                onSelected: (_) => setState(() => _isTranshipment = false),
-                                              ),
-                                              ChoiceChip(
-                                                label: const Text('Transhipment (Via Hub)',
-                                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                                                selected: _isTranshipment,
-                                                selectedColor: const Color(0xFFFEF3C7),
-                                                visualDensity: VisualDensity.compact,
-                                                onSelected: (_) => setState(() => _isTranshipment = true),
-                                              ),
-                                            ],
-                                          ),
-                                          if (_isTranshipment) ...[
-                                            const SizedBox(height: 10),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: TextFormField(
-                                                    controller: _transhipmentHubController,
-                                                    textCapitalization: TextCapitalization.characters,
-                                                    decoration: const InputDecoration(
-                                                      labelText: 'Via Hub / Freight Upto *',
-                                                      hintText: 'e.g. HUBBALLI',
-                                                      isDense: true,
-                                                      filled: true,
-                                                      fillColor: Colors.white,
-                                                      border: OutlineInputBorder(),
-                                                      prefixIcon: Icon(Icons.hub_outlined, size: 16),
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: TextFormField(
-                                                    controller: _transhipmentTransportController,
-                                                    decoration: const InputDecoration(
-                                                      labelText: 'Onward Transport (Optional)',
-                                                      hintText: 'e.g. VRL Logistics',
-                                                      isDense: true,
-                                                      filled: true,
-                                                      fillColor: Colors.white,
-                                                      border: OutlineInputBorder(),
-                                                      prefixIcon: Icon(Icons.local_shipping_outlined, size: 16),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            const Text(
-                                              'Freight Charged Upto prints the Hub city above; final delivery destination remains the Consignee city.',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF92400E),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
                             ),
                           ],
+                        ),
+
+                        // Full-Width Visual Route & Transhipment Strip (Option 2)
+                        Builder(
+                          builder: (context) {
+                            final fromCity = (_selectedConsignor?.city?.trim().isNotEmpty == true)
+                                ? _selectedConsignor!.city!.trim().toUpperCase()
+                                : 'SIVAKASI';
+                            final toCity = (_selectedConsignee?.city?.trim().isNotEmpty == true)
+                                ? _selectedConsignee!.city!.trim().toUpperCase()
+                                : 'DESTINATION';
+                            final hubText = _transhipmentHubController.text.trim().toUpperCase();
+                            final freightUpto = _isTranshipment
+                                ? (hubText.isNotEmpty ? hubText : 'ENTER HUB')
+                                : toCity;
+
+                            return Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: _isTranshipment
+                                    ? const Color(0xFFFFFBEB)
+                                    : const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: _isTranshipment
+                                      ? const Color(0xFFF59E0B)
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                alignment: WrapAlignment.spaceBetween,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      // FROM Node
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                                        ),
+                                        child: Text(
+                                          'FROM: $fromCity',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                      const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF94A3B8)),
+                                      // Segmented Direct | Via Hub Toggle
+                                      Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFE2E8F0),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            InkWell(
+                                              borderRadius: BorderRadius.circular(6),
+                                              onTap: () => setState(() => _isTranshipment = false),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                                decoration: BoxDecoration(
+                                                  color: !_isTranshipment ? const Color(0xFF059669) : Colors.transparent,
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  'Direct',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: !_isTranshipment ? Colors.white : const Color(0xFF475569),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            InkWell(
+                                              borderRadius: BorderRadius.circular(6),
+                                              onTap: () => setState(() => _isTranshipment = true),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                                decoration: BoxDecoration(
+                                                  color: _isTranshipment ? const Color(0xFFD97706) : Colors.transparent,
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  'Via Hub',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: _isTranshipment ? Colors.white : const Color(0xFF475569),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (_isTranshipment) ...[
+                                        const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFFD97706)),
+                                        SizedBox(
+                                          width: 190,
+                                          child: TextFormField(
+                                            controller: _transhipmentHubController,
+                                            textCapitalization: TextCapitalization.characters,
+                                            onChanged: (_) => setState(() {}),
+                                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                            decoration: const InputDecoration(
+                                              hintText: 'Via Hub * (e.g. HUBBALLI)',
+                                              isDense: true,
+                                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(),
+                                              prefixIcon: Icon(Icons.hub_outlined, size: 15, color: Color(0xFFD97706)),
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: 195,
+                                          child: TextFormField(
+                                            controller: _transhipmentTransportController,
+                                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                            decoration: const InputDecoration(
+                                              hintText: 'Onward Transport (Opt)',
+                                              isDense: true,
+                                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                              filled: true,
+                                              fillColor: Colors.white,
+                                              border: OutlineInputBorder(),
+                                              prefixIcon: Icon(Icons.local_shipping_outlined, size: 15, color: Color(0xFF64748B)),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF94A3B8)),
+                                      // TO Node
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                                        ),
+                                        child: Text(
+                                          'TO: $toCity',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  // Right Live Freight Upto Pill
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: _isTranshipment
+                                          ? const Color(0xFFFEF3C7)
+                                          : const Color(0xFFE2E8F0).withValues(alpha: 0.65),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: _isTranshipment
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFFCBD5E1),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Freight Upto: $freightUpto',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: _isTranshipment
+                                            ? const Color(0xFF92400E)
+                                            : const Color(0xFF334155),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
 
                         // Card 3: Goods & Invoice Details (Left-to-Right flow + optional Split Godowns)
