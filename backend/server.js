@@ -227,7 +227,7 @@ app.use('/api', (req, res, next) => {
     return next();
   }
   // Allow automated backup & maintenance endpoints with valid x-backup-key header
-  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify') && hasValidBackupKey(req)) {
+  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify' || req.path === '/admin/send-backup-email') && hasValidBackupKey(req)) {
     req.user = { id: 0, username: 'automated-backup', role: 'admin' };
     return next();
   }
@@ -3895,6 +3895,7 @@ app.delete('/api/admin/sessions/:id', authorizeAdmin, async (req, res) => {
 });
 
 const { collectFullBackupData, buildExcelBackupBuffer } = require('./utils/backupGenerator');
+const { startBackupScheduler, sendBackupEmail } = require('./utils/backupScheduler');
 
 function authorizeAdminOrBackupKey(req, res, next) {
   if (hasValidBackupKey(req)) {
@@ -3928,6 +3929,19 @@ app.get('/api/admin/backup-json', authorizeAdminOrBackupKey, async (req, res) =>
   } catch (error) {
     console.error('JSON Backup Error:', error);
     res.status(500).json({ error: 'Failed to generate JSON backup' });
+  }
+});
+
+app.post('/api/admin/send-backup-email', authorizeAdminOrBackupKey, async (req, res) => {
+  try {
+    const result = await sendBackupEmail(prisma, { triggerLabel: 'Manual Test (Railway)' });
+    if (!result.sent) {
+      return res.status(400).json({ status: 'skipped', ...result });
+    }
+    res.json({ status: 'ok', ...result });
+  } catch (error) {
+    console.error('Manual Backup Email Error:', error);
+    res.status(500).json({ error: error.message || 'Failed to send backup email' });
   }
 });
 
@@ -4099,6 +4113,8 @@ app.use((err, req, res, next) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on http://0.0.0.0:${PORT}`);
+  // Start exact 2:00 AM IST & 2:00 PM IST automated Gmail backup scheduler
+  startBackupScheduler(prisma);
   // Idempotent safe archive of unused legacy RETAIL_NO_PHONE consignees (0 GCs, 0 payments, no GSTIN, no phone)
   const consigneeRouter = require('./routes/masters/consignees');
   if (typeof consigneeRouter.archiveUnusedRetailNoPhone === 'function') {

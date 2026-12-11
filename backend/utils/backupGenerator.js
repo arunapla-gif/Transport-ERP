@@ -75,7 +75,7 @@ async function collectFullBackupData(prisma) {
     safeFind(() => prisma.warehouseInward.findMany({ orderBy: { id: 'desc' } })),
     safeFind(() =>
       prisma.user.findMany({
-        select: { id: true, username: true, name: true, role: true, branch: true, isActive: true, createdAt: true },
+        select: { id: true, username: true, role: true, branch: true, isActive: true, createdAt: true },
         orderBy: { id: 'asc' },
       })
     ),
