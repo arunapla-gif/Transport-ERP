@@ -206,11 +206,29 @@ const requirePermission = (action) => {
   };
 };
 
+const crypto = require('crypto');
+
+function hasValidBackupKey(req) {
+  const configuredKey = (process.env.BACKUP_SECRET_KEY || '').trim();
+  const providedKey = (req.headers['x-backup-key'] || '').toString().trim();
+  if (configuredKey.length >= 16 && providedKey.length === configuredKey.length) {
+    try {
+      return crypto.timingSafeEqual(Buffer.from(configuredKey), Buffer.from(providedKey));
+    } catch (_) {}
+  }
+  return false;
+}
+
 // Protect all /api routes EXCEPT the ones specified below (which include health, app-version, and scanner polling)
 app.use('/api', (req, res, next) => {
   const excludedPaths = ['/health', '/app-version', '/system/app-version', '/system/client-error', '/client-error', '/scanner/poll', '/scanner/push'];
   // Also exclude /login because it was defined above this middleware, but just in case:
   if (excludedPaths.some(p => req.path.startsWith(p)) || req.path === '/login') {
+    return next();
+  }
+  // Allow automated backup endpoints with valid x-backup-key header
+  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json') && hasValidBackupKey(req)) {
+    req.user = { id: 0, username: 'automated-backup', role: 'admin' };
     return next();
   }
   return authenticate(req, res, next);
@@ -3854,26 +3872,16 @@ app.delete('/api/admin/sessions/:id', authorizeAdmin, async (req, res) => {
   }
 });
 
-// Admin-only QA Test Pack Seed & Cleanup (remove before final go-live)
-const qaRoutes = require('./routes/qa');
-app.use('/api/admin', authorizeAdmin, qaRoutes);
-
-const crypto = require('crypto');
 const { collectFullBackupData, buildExcelBackupBuffer } = require('./utils/backupGenerator');
 
 function authorizeAdminOrBackupKey(req, res, next) {
-  const configuredKey = (process.env.BACKUP_SECRET_KEY || '').trim();
-  const providedKey = (req.headers['x-backup-key'] || '').toString().trim();
-  if (configuredKey.length >= 16 && providedKey.length === configuredKey.length) {
-    try {
-      if (crypto.timingSafeEqual(Buffer.from(configuredKey), Buffer.from(providedKey))) {
-        return next();
-      }
-    } catch (_) {}
+  if (hasValidBackupKey(req)) {
+    return next();
   }
   return authorizeAdmin(req, res, next);
 }
 
+// Registered BEFORE app.use('/api/admin', authorizeAdmin, qaRoutes) so x-backup-key isn't blocked by authorizeAdmin
 app.get('/api/admin/backup', authorizeAdminOrBackupKey, async (req, res) => {
   try {
     const snapshot = await collectFullBackupData(prisma);
@@ -3900,6 +3908,10 @@ app.get('/api/admin/backup-json', authorizeAdminOrBackupKey, async (req, res) =>
     res.status(500).json({ error: 'Failed to generate JSON backup' });
   }
 });
+
+// Admin-only QA Test Pack Seed & Cleanup (remove before final go-live)
+const qaRoutes = require('./routes/qa');
+app.use('/api/admin', authorizeAdmin, qaRoutes);
 
 // ==============================
 // FLUTTER WEB & UPDATER STATIC HOSTING
