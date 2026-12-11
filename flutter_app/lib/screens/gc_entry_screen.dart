@@ -87,6 +87,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   bool _isLoadingHistory = false;
   bool _showSenderPhone = false;
   bool _showReceiverPhone = false;
+  bool _isTranshipment = false;
 
   // Core GC Details
   String _financialYear = '2026-2027';
@@ -104,6 +105,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   final TextEditingController _senderPhoneController = TextEditingController();
   Consignee? _selectedConsignee;
   final TextEditingController _receiverPhoneController = TextEditingController();
+  final TextEditingController _transhipmentHubController = TextEditingController();
+  final TextEditingController _transhipmentTransportController = TextEditingController();
   DateTime _invoiceDate = DateTime.now();
   final TextEditingController _invoiceNumberController = TextEditingController();
   final TextEditingController _privateMarkController = TextEditingController();
@@ -229,6 +232,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       }
       _receiverPhoneController.text = gc['receiverContactPhone'] ?? '';
       _showReceiverPhone = _receiverPhoneController.text.trim().isNotEmpty;
+      _isTranshipment = gc['isTranshipment'] == true;
+      _transhipmentHubController.text = (gc['transhipmentHub'] ?? '').toString();
+      _transhipmentTransportController.text = (gc['transhipmentTransport'] ?? '').toString();
       _partyAutocompleteEpoch++;
 
       if (gc['invoiceDate'] != null) _invoiceDate = DateTime.tryParse(gc['invoiceDate']) ?? DateTime.now();
@@ -291,6 +297,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _advancePaidController.dispose();
     _senderPhoneController.dispose();
     _receiverPhoneController.dispose();
+    _transhipmentHubController.dispose();
+    _transhipmentTransportController.dispose();
     _ewbNumberController.dispose();
     _remarksController.dispose();
     for (var row in _itemRows) {
@@ -315,6 +323,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'advancePaid': _advancePaidController.text,
         'senderPhone': _senderPhoneController.text,
         'receiverPhone': _receiverPhoneController.text,
+        'isTranshipment': _isTranshipment,
+        'transhipmentHub': _transhipmentHubController.text,
+        'transhipmentTransport': _transhipmentTransportController.text,
         'freightType': _freightType,
         'freightFixed': _freightFixed,
         'consignorId': _selectedConsignor?.id,
@@ -354,6 +365,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           _advancePaidController.text = draft['advancePaid'] ?? '';
           _senderPhoneController.text = draft['senderPhone'] ?? '';
           _receiverPhoneController.text = draft['receiverPhone'] ?? '';
+          _isTranshipment = draft['isTranshipment'] == true;
+          _transhipmentHubController.text = (draft['transhipmentHub'] ?? '').toString();
+          _transhipmentTransportController.text = (draft['transhipmentTransport'] ?? '').toString();
           _freightType = draft['freightType'] ?? 'To Pay';
           _freightFixed = draft['freightFixed'] ?? 'Yes';
           
@@ -909,6 +923,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ? distinctGodowns.join(', ')
           : (_defaultGodown.trim().isNotEmpty ? _defaultGodown.trim() : null);
 
+      if (_isTranshipment && _transhipmentHubController.text.trim().isEmpty) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter the Transhipment Hub / Via City (e.g. HUBBALLI).'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
       final payload = {
         'gcNumber': fullGc,
         'financialYear': _financialYear,
@@ -919,6 +944,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'senderContactPhone': _showSenderPhone ? _senderPhoneController.text.trim() : '',
         'consigneeId': _selectedConsignee?.id,
         'receiverContactPhone': _showReceiverPhone ? _receiverPhoneController.text.trim() : '',
+        'isTranshipment': _isTranshipment,
+        'transhipmentHub': _isTranshipment ? _transhipmentHubController.text.trim().toUpperCase() : null,
+        'transhipmentTransport': _isTranshipment && _transhipmentTransportController.text.trim().isNotEmpty
+            ? _transhipmentTransportController.text.trim()
+            : null,
         'invoiceDate': _invoiceDate.toIso8601String(),
         'invoiceNumber': _invoiceNumberController.text,
         'privateMark': _privateMarkController.text,
@@ -1205,6 +1235,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _advancePaidController.clear();
     _senderPhoneController.clear();
     _receiverPhoneController.clear();
+    _transhipmentHubController.clear();
+    _transhipmentTransportController.clear();
     _ewbNumberController.clear();
     _remarksController.clear();
     setState(() {
@@ -1221,6 +1253,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _linkedGdmNumber = null;
       _showSenderPhone = false;
       _showReceiverPhone = false;
+      _isTranshipment = false;
       _date = DateTime.now();
       _time = TimeOfDay.now();
       _invoiceDate = DateTime.now();
@@ -3147,6 +3180,116 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         ),
                                       ),
                                     ],
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: _isTranshipment
+                                            ? const Color(0xFFFFFBEB)
+                                            : const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: _isTranshipment
+                                              ? const Color(0xFFF59E0B)
+                                              : const Color(0xFFE2E8F0),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.alt_route_rounded,
+                                                    size: 15,
+                                                    color: _isTranshipment
+                                                        ? const Color(0xFFD97706)
+                                                        : const Color(0xFF64748B),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  const Text(
+                                                    'Delivery:',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: Color(0xFF334155),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              ChoiceChip(
+                                                label: const Text('Direct',
+                                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                                selected: !_isTranshipment,
+                                                selectedColor: const Color(0xFFD1FAE5),
+                                                visualDensity: VisualDensity.compact,
+                                                onSelected: (_) => setState(() => _isTranshipment = false),
+                                              ),
+                                              ChoiceChip(
+                                                label: const Text('Transhipment (Via Hub)',
+                                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                                selected: _isTranshipment,
+                                                selectedColor: const Color(0xFFFEF3C7),
+                                                visualDensity: VisualDensity.compact,
+                                                onSelected: (_) => setState(() => _isTranshipment = true),
+                                              ),
+                                            ],
+                                          ),
+                                          if (_isTranshipment) ...[
+                                            const SizedBox(height: 10),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: TextFormField(
+                                                    controller: _transhipmentHubController,
+                                                    textCapitalization: TextCapitalization.characters,
+                                                    decoration: const InputDecoration(
+                                                      labelText: 'Via Hub / Freight Upto *',
+                                                      hintText: 'e.g. HUBBALLI',
+                                                      isDense: true,
+                                                      filled: true,
+                                                      fillColor: Colors.white,
+                                                      border: OutlineInputBorder(),
+                                                      prefixIcon: Icon(Icons.hub_outlined, size: 16),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                  child: TextFormField(
+                                                    controller: _transhipmentTransportController,
+                                                    decoration: const InputDecoration(
+                                                      labelText: 'Onward Transport (Optional)',
+                                                      hintText: 'e.g. VRL Logistics',
+                                                      isDense: true,
+                                                      filled: true,
+                                                      fillColor: Colors.white,
+                                                      border: OutlineInputBorder(),
+                                                      prefixIcon: Icon(Icons.local_shipping_outlined, size: 16),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            const Text(
+                                              'Freight Charged Upto prints the Hub city above; final delivery destination remains the Consignee city.',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF92400E),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),

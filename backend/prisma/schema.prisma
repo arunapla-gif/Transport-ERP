@@ -171,6 +171,11 @@ model GC {
   consignee      Consignee? @relation(fields: [consigneeId], references: [id])
   receiverContactPhone String?
   
+  // Transhipment (e.g. Sivakasi -> Hubballi -> Goa; freight charged upto Hub)
+  isTranshipment        Boolean   @default(false)
+  transhipmentHub       String?
+  transhipmentTransport String?
+  
   invoiceDate    DateTime?
   invoiceNumber  String?
   privateMark    String?

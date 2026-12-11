@@ -951,6 +951,17 @@ app.post('/api/gcs', async (req, res) => {
       gcData.godown = distinctGodowns.join(', ');
     }
 
+    // Normalize Transhipment fields
+    const isTranshipment = gcData.isTranshipment === true || gcData.isTranshipment === 'true';
+    const transhipmentHub = isTranshipment ? (gcData.transhipmentHub || '').toString().trim().toUpperCase() : null;
+    const transhipmentTransport = isTranshipment ? ((gcData.transhipmentTransport || '').toString().trim() || null) : null;
+    if (isTranshipment && !transhipmentHub) {
+      return res.status(400).json({ error: 'Transhipment Hub / Via City is required when Transhipment is enabled.' });
+    }
+    gcData.isTranshipment = isTranshipment;
+    gcData.transhipmentHub = transhipmentHub;
+    gcData.transhipmentTransport = transhipmentTransport;
+
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
@@ -1014,6 +1025,17 @@ app.put('/api/gcs/:id', async (req, res) => {
     if (distinctGodowns.length > 0) {
       gcData.godown = distinctGodowns.join(', ');
     }
+
+    // Normalize Transhipment fields
+    const isTranshipment = gcData.isTranshipment === true || gcData.isTranshipment === 'true';
+    const transhipmentHub = isTranshipment ? (gcData.transhipmentHub || '').toString().trim().toUpperCase() : null;
+    const transhipmentTransport = isTranshipment ? ((gcData.transhipmentTransport || '').toString().trim() || null) : null;
+    if (isTranshipment && !transhipmentHub) {
+      return res.status(400).json({ error: 'Transhipment Hub / Via City is required when Transhipment is enabled.' });
+    }
+    gcData.isTranshipment = isTranshipment;
+    gcData.transhipmentHub = transhipmentHub;
+    gcData.transhipmentTransport = transhipmentTransport;
 
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);

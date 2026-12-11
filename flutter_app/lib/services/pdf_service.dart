@@ -226,12 +226,27 @@ class PdfService {
           .toString()
           .trim()
           .toUpperCase();
-      final chargedUpto = (gc['chargedUpto']?.toString().trim().isNotEmpty == true)
-          ? gc['chargedUpto'].toString().trim().toUpperCase()
+      final bool isTranshipment = gc['isTranshipment'] == true &&
+          (gc['transhipmentHub']?.toString().trim().isNotEmpty == true);
+      final String transhipmentHub = isTranshipment
+          ? gc['transhipmentHub'].toString().trim().toUpperCase()
+          : '';
+      final String transhipmentTransport = isTranshipment
+          ? (gc['transhipmentTransport'] ?? '').toString().trim().toUpperCase()
+          : '';
+      final String headerToDisplay = isTranshipment
+          ? '$destCity (VIA $transhipmentHub)'
           : destCity;
-      final deliveryAt = (gc['deliveryAt']?.toString().trim().isNotEmpty == true)
-          ? gc['deliveryAt'].toString().trim().toUpperCase()
-          : destCity;
+      final chargedUpto = isTranshipment
+          ? transhipmentHub
+          : ((gc['chargedUpto']?.toString().trim().isNotEmpty == true)
+              ? gc['chargedUpto'].toString().trim().toUpperCase()
+              : destCity);
+      final deliveryAt = isTranshipment
+          ? 'TRANSHIPMENT AT $transhipmentHub -> $destCity${transhipmentTransport.isNotEmpty ? '  |  THRU: $transhipmentTransport' : ''}'
+          : ((gc['deliveryAt']?.toString().trim().isNotEmpty == true)
+              ? gc['deliveryAt'].toString().trim().toUpperCase()
+              : destCity);
       final goodsList = (gc['goods'] as List? ?? []);
 
       final cnorName =
@@ -624,7 +639,7 @@ class PdfService {
                                 ],
                               ),
                               pw.Text(
-                                'FROM: $originCity   |   TO: $destCity',
+                                'FROM: $originCity   |   TO: $headerToDisplay',
                                 style: labelBoldStyle,
                               ),
                             ],
@@ -1396,8 +1411,16 @@ class PdfService {
           .toString()
           .trim()
           .toUpperCase();
+      final isTranshipment = gc['isTranshipment'] == true &&
+          (gc['transhipmentHub']?.toString().trim().isNotEmpty == true);
+      final viaHub = isTranshipment
+          ? gc['transhipmentHub'].toString().trim().toUpperCase()
+          : '';
+      final locationLabel = isTranshipment
+          ? (cneeCity.isNotEmpty ? '$cneeCity via $viaHub' : 'via $viaHub')
+          : cneeCity;
       final cneeDisplay =
-          cneeCity.isNotEmpty ? '$cneeName\n($cneeCity)' : cneeName;
+          locationLabel.isNotEmpty ? '$cneeName\n($locationLabel)' : cneeName;
 
       tableRows.add(
         pw.TableRow(

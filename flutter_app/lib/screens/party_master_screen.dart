@@ -77,7 +77,8 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   String _debouncedSearch = '';
-  String _activeTab = 'ALL'; // 'ALL' | 'B2B_GST' | 'RETAIL_LEGACY'
+  String _activeTab = 'ALL'; // 'ALL' | 'GST_VERIFIED' | 'RETAIL_URP'
+  final Set<int> _selectedMergeIds = {};
 
   // Form State (matching React formData 1-to-1)
   int? _id;
@@ -591,22 +592,17 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
       );
   }
 
-  bool _isB2bParty(Consignor c) {
-    final t = c.migrationType;
-    return t == null ||
-        t == 'API_ONLY' ||
-        t == 'MANUAL' ||
-        t == 'EWB_LITE' ||
-        t == 'EWB_LITE_WH' ||
-        t == 'GST_VERIFIED';
+  bool _isGstParty(Consignor c) {
+    final g = (c.gstin ?? '').trim().toUpperCase();
+    return g.length == 15 && g != 'URP';
   }
 
   List<Consignor> get _filteredParties {
     if (_isConsignor || _activeTab == 'ALL') return _parties;
-    if (_activeTab == 'B2B_GST') {
-      return _parties.where(_isB2bParty).toList();
+    if (_activeTab == 'GST_VERIFIED') {
+      return _parties.where(_isGstParty).toList();
     }
-    return _parties.where((c) => !_isB2bParty(c)).toList();
+    return _parties.where((c) => !_isGstParty(c)).toList();
   }
 
   String? _resolveParentName(int? parentId) {
@@ -2076,10 +2072,217 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
     );
   }
 
+  Future<void> _showMergeSelectedDialog() async {
+    final selected = _parties
+        .where((p) => _selectedMergeIds.contains(p.id))
+        .toList();
+    if (selected.length < 2) {
+      _showToast('Select at least 2 ${widget.title.toLowerCase()}s to merge',
+          isError: true);
+      return;
+    }
+
+    // Auto-pick the GST_VERIFIED (or first GSTIN) record as default "Keep"
+    int keepId = selected
+        .firstWhere(
+          (p) => p.migrationType == 'GST_VERIFIED',
+          orElse: () => selected.firstWhere(
+            (p) => _isGstParty(p),
+            orElse: () => selected.first,
+          ),
+        )
+        .id;
+    bool isMerging = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              Icon(Icons.merge_type_rounded, color: _accent),
+              const SizedBox(width: 8),
+              Text(
+                'Merge ${selected.length} ${widget.title}s',
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Choose the 1 clean record to KEEP. All GCs, payments, and child branches from the other selected records will be safely moved to it.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: selected.map((p) {
+                        final isKeep = p.id == keepId;
+                        final gst = (p.gstin ?? '').trim();
+                        final city = (p.city ?? '').trim();
+                        final phone = (p.phone ?? '').trim();
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: isMerging
+                              ? null
+                              : () => setDialogState(() => keepId = p.id),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isKeep
+                                  ? _accentSoftBg
+                                  : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isKeep
+                                    ? _accent
+                                    : const Color(0xFFE2E8F0),
+                                width: isKeep ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Icon(
+                                    isKeep
+                                        ? Icons.radio_button_checked_rounded
+                                        : Icons.radio_button_off_rounded,
+                                    size: 18,
+                                    color: isKeep
+                                        ? _accent
+                                        : const Color(0xFF94A3B8),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              p.name,
+                                              style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
+                                          if (p.migrationType == 'GST_VERIFIED')
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFD1FAE5),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                              child: const Text(
+                                                '✓ GST Verified',
+                                                style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFF047857)),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        [
+                                          if (gst.isNotEmpty)
+                                            'GST: $gst'
+                                          else
+                                            'URP / No GST',
+                                          if (city.isNotEmpty) city,
+                                          if (phone.isNotEmpty) 'Ph: $phone',
+                                        ].join('  •  '),
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Color(0xFF64748B)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isMerging ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: isMerging
+                  ? null
+                  : () async {
+                      setDialogState(() => isMerging = true);
+                      try {
+                        final mergeIds = selected
+                            .map((p) => p.id)
+                            .where((id) => id != keepId)
+                            .toList();
+                        final res = await ApiService.mergeParties(
+                            widget.endpoint, keepId, mergeIds);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        setState(() => _selectedMergeIds.clear());
+                        await _fetchParties(1);
+                        _showToast(
+                          'Merged ${res['deletedCount'] ?? mergeIds.length} duplicate(s) · Moved ${res['movedGcs'] ?? 0} GC(s) safely',
+                        );
+                      } catch (e) {
+                        setDialogState(() => isMerging = false);
+                        _showToast('Merge failed: $e', isError: true);
+                      }
+                    },
+              icon: isMerging
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.merge_type_rounded, size: 16),
+              label: Text(isMerging ? 'Merging...' : 'Merge & Keep Selected'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _accent,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTableCard() {
     final rows = _filteredParties;
-    final int b2bCount = _parties.where(_isB2bParty).length;
-    final int retailLegacyCount = _parties.length - b2bCount;
+    final int gstCount = _parties.where(_isGstParty).length;
+    final int retailUrpCount = _parties.length - gstCount;
 
     return _glassCard(
       padding: EdgeInsets.zero,
@@ -2123,18 +2326,18 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                                   setState(() => _activeTab = 'ALL'),
                             ),
                             _tabButton(
-                              label: 'B2B / GST ($b2bCount)',
-                              selected: _activeTab == 'B2B_GST',
+                              label: 'GST Verified ($gstCount)',
+                              selected: _activeTab == 'GST_VERIFIED',
                               activeColor: const Color(0xFF0F766E),
                               onTap: () =>
-                                  setState(() => _activeTab = 'B2B_GST'),
+                                  setState(() => _activeTab = 'GST_VERIFIED'),
                             ),
                             _tabButton(
-                              label: 'Retail / Legacy ($retailLegacyCount)',
-                              selected: _activeTab == 'RETAIL_LEGACY',
+                              label: 'Retail / URP ($retailUrpCount)',
+                              selected: _activeTab == 'RETAIL_URP',
                               activeColor: const Color(0xFF4338CA),
                               onTap: () => setState(
-                                  () => _activeTab = 'RETAIL_LEGACY'),
+                                  () => _activeTab = 'RETAIL_URP'),
                             ),
                           ],
                         ),
@@ -2152,6 +2355,42 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (_selectedMergeIds.length >= 2)
+                          ElevatedButton.icon(
+                            onPressed: _showMergeSelectedDialog,
+                            icon: const Icon(Icons.merge_type_rounded, size: 15),
+                            label: Text(
+                              'Merge Selected (${_selectedMergeIds.length})',
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _accent,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 9),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        if (_selectedMergeIds.isNotEmpty)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => _selectedMergeIds.clear()),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Clear',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF64748B)),
+                            ),
+                          ),
                         OutlinedButton.icon(
                           onPressed: _showDuplicatesDialog,
                           icon: const Icon(Icons.copy_all_rounded, size: 15, color: Color(0xFFD97706)),
@@ -2274,9 +2513,11 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                       return Opacity(
                         opacity: c.isActive ? 1.0 : 0.6,
                         child: Container(
-                          color: c.isActive
-                              ? Colors.white
-                              : const Color(0xFFF8FAFC),
+                          color: _selectedMergeIds.contains(c.id)
+                              ? _accentSoftBg
+                              : (c.isActive
+                                  ? Colors.white
+                                  : const Color(0xFFF8FAFC)),
                           padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2284,6 +2525,25 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  SizedBox(
+                                    width: 28,
+                                    height: 28,
+                                    child: Checkbox(
+                                      value: _selectedMergeIds.contains(c.id),
+                                      activeColor: _accent,
+                                      visualDensity: VisualDensity.compact,
+                                      onChanged: (checked) {
+                                        setState(() {
+                                          if (checked == true) {
+                                            _selectedMergeIds.add(c.id);
+                                          } else {
+                                            _selectedMergeIds.remove(c.id);
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -2478,6 +2738,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                       ),
                       child: Row(
                         children: [
+                          const SizedBox(width: 34),
                           SizedBox(
                             width: 44,
                             child: Text(
@@ -2567,19 +2828,41 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                               : null;
                           final bool isEven = index.isEven;
 
+                          final bool isSelected =
+                              _selectedMergeIds.contains(c.id);
+
                           return Opacity(
                             opacity: c.isActive ? 1.0 : 0.6,
                             child: Container(
-                              color: !c.isActive
-                                  ? const Color(0xFFF1F5F9)
-                                  : (isEven
-                                      ? Colors.white
-                                      : const Color(0xFFF8FAFC)
-                                          .withValues(alpha: 0.65)),
+                              color: isSelected
+                                  ? _accentSoftBg
+                                  : (!c.isActive
+                                      ? const Color(0xFFF1F5F9)
+                                      : (isEven
+                                          ? Colors.white
+                                          : const Color(0xFFF8FAFC)
+                                              .withValues(alpha: 0.65))),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 11),
                               child: Row(
                                 children: [
+                                  SizedBox(
+                                    width: 34,
+                                    child: Checkbox(
+                                      value: isSelected,
+                                      activeColor: _accent,
+                                      visualDensity: VisualDensity.compact,
+                                      onChanged: (checked) {
+                                        setState(() {
+                                          if (checked == true) {
+                                            _selectedMergeIds.add(c.id);
+                                          } else {
+                                            _selectedMergeIds.remove(c.id);
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ),
                                   SizedBox(
                                     width: 44,
                                     child: Text(

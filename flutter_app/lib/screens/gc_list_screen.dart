@@ -360,7 +360,12 @@ class _GcListScreenState extends State<GcListScreen> {
                       padding: EdgeInsets.symmetric(horizontal: 8.0),
                       child: Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF94A3B8)),
                     ),
-                    Text(item.toLocation, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A))),
+                    Text(
+                      item.isTranshipment && (item.transhipmentHub?.isNotEmpty == true)
+                          ? '${item.toLocation} (via ${item.transhipmentHub})'
+                          : item.toLocation,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF0F172A)),
+                    ),
                     const Spacer(),
                     Text(
                       'Date: ${item.date.split('T').first}',
@@ -1524,11 +1529,32 @@ class _GcListScreenState extends State<GcListScreen> {
                                                   overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF0F172A)),
                                                 ),
-                                                Text(
-                                                  item.toLocation,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        item.toLocation,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                                                      ),
+                                                    ),
+                                                    if (item.isTranshipment && (item.transhipmentHub?.isNotEmpty == true)) ...[
+                                                      const SizedBox(width: 5),
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xFFFEF3C7),
+                                                          borderRadius: BorderRadius.circular(4),
+                                                          border: Border.all(color: const Color(0xFFFDE68A)),
+                                                        ),
+                                                        child: Text(
+                                                          'VIA ${item.transhipmentHub}',
+                                                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               ],
                                             ),

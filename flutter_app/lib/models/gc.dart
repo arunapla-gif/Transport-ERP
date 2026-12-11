@@ -62,6 +62,9 @@ class Gc {
   final String consigneeName;
   final String? consigneeGstin;
   final String? receiverPhone;
+  final bool isTranshipment;
+  final String? transhipmentHub;
+  final String? transhipmentTransport;
   final String fromLocation;
   final String toLocation;
   final String? vehicleNumber;
@@ -91,6 +94,9 @@ class Gc {
     required this.consigneeName,
     this.consigneeGstin,
     this.receiverPhone,
+    this.isTranshipment = false,
+    this.transhipmentHub,
+    this.transhipmentTransport,
     required this.fromLocation,
     required this.toLocation,
     this.vehicleNumber,
@@ -155,6 +161,9 @@ class Gc {
       consigneeName: json['consigneeName']?.toString() ?? json['consignee']?['name']?.toString() ?? 'N/A',
       consigneeGstin: json['consigneeGstin']?.toString() ?? json['consignee']?['gstin']?.toString(),
       receiverPhone: json['receiverContactPhone']?.toString() ?? json['receiverPhone']?.toString() ?? json['consignee']?['phone']?.toString(),
+      isTranshipment: json['isTranshipment'] == true,
+      transhipmentHub: json['transhipmentHub']?.toString(),
+      transhipmentTransport: json['transhipmentTransport']?.toString(),
       fromLocation: json['fromLocation']?.toString() ?? json['consignor']?['city']?.toString() ?? 'SIVAKASI',
       toLocation: json['toLocation']?.toString() ?? json['consignee']?['city']?.toString() ?? 'DESTINATION',
       vehicleNumber: json['vehicleNumber']?.toString() ??
