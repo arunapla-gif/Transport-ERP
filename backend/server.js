@@ -3858,9 +3858,23 @@ app.delete('/api/admin/sessions/:id', authorizeAdmin, async (req, res) => {
 const qaRoutes = require('./routes/qa');
 app.use('/api/admin', authorizeAdmin, qaRoutes);
 
+const crypto = require('crypto');
 const { collectFullBackupData, buildExcelBackupBuffer } = require('./utils/backupGenerator');
 
-app.get('/api/admin/backup', authorizeAdmin, async (req, res) => {
+function authorizeAdminOrBackupKey(req, res, next) {
+  const configuredKey = (process.env.BACKUP_SECRET_KEY || '').trim();
+  const providedKey = (req.headers['x-backup-key'] || '').toString().trim();
+  if (configuredKey.length >= 16 && providedKey.length === configuredKey.length) {
+    try {
+      if (crypto.timingSafeEqual(Buffer.from(configuredKey), Buffer.from(providedKey))) {
+        return next();
+      }
+    } catch (_) {}
+  }
+  return authorizeAdmin(req, res, next);
+}
+
+app.get('/api/admin/backup', authorizeAdminOrBackupKey, async (req, res) => {
   try {
     const snapshot = await collectFullBackupData(prisma);
     const buffer = buildExcelBackupBuffer(snapshot);
@@ -3874,7 +3888,7 @@ app.get('/api/admin/backup', authorizeAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/admin/backup-json', authorizeAdmin, async (req, res) => {
+app.get('/api/admin/backup-json', authorizeAdminOrBackupKey, async (req, res) => {
   try {
     const snapshot = await collectFullBackupData(prisma);
     const dateStr = new Date().toISOString().split('T')[0];
