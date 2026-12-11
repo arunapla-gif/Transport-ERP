@@ -1,10 +1,7 @@
 name: Daily Automated ERP Database Backup
 
 on:
-  schedule:
-    # Runs twice daily: 2:48 PM IST (09:18 UTC) and 2:48 AM IST (21:18 UTC)
-    - cron: '18 9 * * *'
-    - cron: '18 21 * * *'
+  # Triggered on exact IST schedule (2:00 AM & 2:00 PM IST) by 24/7 Railway backend via workflow_dispatch
   workflow_dispatch:
 
 jobs:
