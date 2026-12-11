@@ -287,18 +287,67 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
+    const id = parseInt(req.params.id, 10);
+    const existing = await prisma.consignee.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Consignee not found' });
+
+    const { name, stateCode, ...rest } = req.body;
+    const cleanGstin = (rest.gstin !== undefined ? rest.gstin : existing.gstin || '').toString().trim().toUpperCase();
+    if (rest.gstin !== undefined) rest.gstin = cleanGstin;
+
+    const existingGstin = (existing.gstin || '').trim().toUpperCase();
+    const needsAutoVerify =
+      cleanGstin.length === 15 &&
+      cleanGstin !== 'URP' &&
+      rest.migrationType !== 'GST_VERIFIED' &&
+      (existing.migrationType !== 'GST_VERIFIED' || existingGstin !== cleanGstin);
+
+    if (cleanGstin.length === 15 && cleanGstin !== 'URP' && cleanGstin !== existingGstin) {
+      const dup = await prisma.consignee.findFirst({
+        where: {
+          id: { not: id },
+          branch: rest.branch || existing.branch || 'MAIN',
+          isActive: true,
+          gstin: { equals: cleanGstin, mode: 'insensitive' }
+        }
+      });
+      if (dup) {
+        return res.status(400).json({
+          error: `Another Consignee with GSTIN ${cleanGstin} already exists ("${dup.name}"). Please merge them instead.`
+        });
+      }
+    }
+
+    let updateData = {
+      ...rest,
+      ...(name !== undefined ? { name } : {}),
+      stateCode: stateCode !== undefined ? stateCode : undefined
+    };
+
+    if (needsAutoVerify) {
+      const enriched = await enrichPartyWithGstVerification({
+        name: name !== undefined ? name : existing.name,
+        stateCode: stateCode !== undefined ? stateCode : existing.stateCode,
+        rest: { ...rest, gstin: cleanGstin }
+      });
+      if (enriched.verified) {
+        updateData = {
+          ...enriched.rest,
+          name: enriched.name || name || existing.name,
+          stateCode: enriched.stateCode || stateCode || existing.stateCode
+        };
+      }
+    }
+
     const consignee = await prisma.consignee.update({
-      where: { id: parseInt(req.params.id) },
-      data: {
-        ...req.body,
-        stateCode: req.body.stateCode !== undefined ? req.body.stateCode : undefined
-      },
+      where: { id },
+      data: updateData,
     });
     res.json(consignee);
   } catch (error) {
     console.error("Error updating consignee:", error);
     if (error.code === 'P2002') {
-      return res.status(400).json({ error: 'A Consignee with this verified Name already exists in this branch. Please delete this duplicate old record and use the existing one.' });
+      return res.status(400).json({ error: 'A Consignee with this verified Name already exists in this branch. Please merge this duplicate record with the existing one.' });
     }
     res.status(500).json({ error: error.message || 'Failed to update consignee' });
   }
