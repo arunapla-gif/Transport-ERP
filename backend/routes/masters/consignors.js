@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../../db');
 const { cacheMiddleware } = require('../../middleware/cache');
+const { enrichPartyWithGstVerification } = require('../../utils/gstAutoVerify');
 
 router.get('/', cacheMiddleware(3600), async (req, res) => {
   try {
@@ -208,9 +209,10 @@ router.post('/merge', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const { name, branch = 'MAIN', ...rest } = req.body;
+    const { name, branch = 'MAIN', stateCode, ...rest } = req.body;
     const cleanGstin = (rest.gstin || '').toString().trim().toUpperCase();
     if (cleanGstin) rest.gstin = cleanGstin;
+    const isEwbAutoCreate = rest.migrationType === 'EWB_LITE' || rest.migrationType === 'EWB_LITE_WH';
 
     // Same-GSTIN duplicate prevention guard (15-char valid GSTIN only; allows blank / URP)
     if (cleanGstin.length === 15 && cleanGstin !== 'URP') {
@@ -222,7 +224,7 @@ router.post('/', async (req, res) => {
         }
       });
       if (existingByGstin) {
-        if (rest.migrationType === 'EWB_LITE' || rest.migrationType === 'RETAIL_WITH_PHONE') {
+        if (isEwbAutoCreate || rest.migrationType === 'RETAIL_WITH_PHONE') {
           // Reuse existing B2B/Retail party (never overwrite its migrationType) and only backfill blank fields
           const patch = {};
           if (!existingByGstin.phone && rest.phone) patch.phone = rest.phone;
@@ -230,6 +232,7 @@ router.post('/', async (req, res) => {
           if (!existingByGstin.city && rest.city) patch.city = rest.city;
           if (!existingByGstin.pincode && rest.pincode) patch.pincode = rest.pincode;
           if (!existingByGstin.state && rest.state) patch.state = rest.state;
+          if (!existingByGstin.stateCode && stateCode) patch.stateCode = stateCode;
           const updated = Object.keys(patch).length > 0
             ? await prisma.consignor.update({ where: { id: existingByGstin.id }, data: patch })
             : existingByGstin;
@@ -241,14 +244,20 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const consignor = rest.migrationType === 'EWB_LITE'
+    // Auto-verify brand-new 15-char GSTIN via AppyFlow (sets migrationType = 'GST_VERIFIED' on success)
+    const enriched = await enrichPartyWithGstVerification({ name, stateCode, rest });
+    const finalName = enriched.name;
+    const finalStateCode = enriched.stateCode;
+    const finalRest = enriched.rest;
+
+    const consignor = isEwbAutoCreate
       ? await prisma.consignor.upsert({
-          where: { name_branch: { name, branch } },
-          update: { ...rest, branch },
-          create: { name, branch, ...rest }
+          where: { name_branch: { name: finalName, branch } },
+          update: { ...finalRest, branch, ...(finalStateCode !== undefined ? { stateCode: finalStateCode || null } : {}) },
+          create: { name: finalName, branch, stateCode: finalStateCode || null, ...finalRest }
         })
       : await prisma.consignor.create({
-          data: { name, branch, ...rest }
+          data: { name: finalName, branch, stateCode: finalStateCode || null, ...finalRest }
         });
     res.json(consignor);
   } catch (error) {

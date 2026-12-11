@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../../db');
 const { cacheMiddleware, invalidateCache } = require('../../middleware/cache');
+const { enrichPartyWithGstVerification } = require('../../utils/gstAutoVerify');
 
 router.use((req, res, next) => {
   if (req.method !== 'GET') {
@@ -227,6 +228,7 @@ router.post('/', async (req, res) => {
     const { name, branch = 'MAIN', stateCode, ...rest } = req.body;
     const cleanGstin = (rest.gstin || '').toString().trim().toUpperCase();
     if (cleanGstin) rest.gstin = cleanGstin;
+    const isEwbAutoCreate = rest.migrationType === 'EWB_LITE' || rest.migrationType === 'EWB_LITE_WH';
 
     // Same-GSTIN duplicate prevention guard (15-char valid GSTIN only; allows blank / URP)
     if (cleanGstin.length === 15 && cleanGstin !== 'URP') {
@@ -238,9 +240,10 @@ router.post('/', async (req, res) => {
         }
       });
       if (existingByGstin) {
-        if (rest.migrationType === 'EWB_LITE') {
+        if (isEwbAutoCreate || rest.migrationType === 'RETAIL_WITH_PHONE') {
           // Reuse existing party and only backfill blank fields
           const patch = {};
+          if (!existingByGstin.phone && rest.phone) patch.phone = rest.phone;
           if (!existingByGstin.address && rest.address) patch.address = rest.address;
           if (!existingByGstin.city && rest.city) patch.city = rest.city;
           if (!existingByGstin.pincode && rest.pincode) patch.pincode = rest.pincode;
@@ -257,14 +260,20 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const consignee = rest.migrationType === 'EWB_LITE'
+    // Auto-verify brand-new 15-char GSTIN via AppyFlow (sets migrationType = 'GST_VERIFIED' on success)
+    const enriched = await enrichPartyWithGstVerification({ name, stateCode, rest });
+    const finalName = enriched.name;
+    const finalStateCode = enriched.stateCode;
+    const finalRest = enriched.rest;
+
+    const consignee = isEwbAutoCreate
       ? await prisma.consignee.upsert({
-          where: { name_branch: { name, branch } },
-          update: { ...rest, branch, stateCode: stateCode || null },
-          create: { name, branch, stateCode: stateCode || null, ...rest }
+          where: { name_branch: { name: finalName, branch } },
+          update: { ...finalRest, branch, ...(finalStateCode !== undefined ? { stateCode: finalStateCode || null } : {}) },
+          create: { name: finalName, branch, stateCode: finalStateCode || null, ...finalRest }
         })
       : await prisma.consignee.create({
-          data: { name, branch, stateCode: stateCode || null, ...rest }
+          data: { name: finalName, branch, stateCode: finalStateCode || null, ...finalRest }
         });
     res.json(consignee);
   } catch (error) {
