@@ -226,8 +226,8 @@ app.use('/api', (req, res, next) => {
   if (excludedPaths.some(p => req.path.startsWith(p)) || req.path === '/login') {
     return next();
   }
-  // Allow automated backup endpoints with valid x-backup-key header
-  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json') && hasValidBackupKey(req)) {
+  // Allow automated backup & maintenance endpoints with valid x-backup-key header
+  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify') && hasValidBackupKey(req)) {
     req.user = { id: 0, username: 'automated-backup', role: 'admin' };
     return next();
   }
@@ -3906,6 +3906,79 @@ app.get('/api/admin/backup-json', authorizeAdminOrBackupKey, async (req, res) =>
   } catch (error) {
     console.error('JSON Backup Error:', error);
     res.status(500).json({ error: 'Failed to generate JSON backup' });
+  }
+});
+
+app.post('/api/admin/backfill-gst-verify', authorizeAdminOrBackupKey, async (req, res) => {
+  try {
+    const { enrichPartyWithGstVerification, GSTIN_REGEX } = require('./utils/gstAutoVerify');
+    const { invalidateCache } = require('./middleware/cache');
+
+    async function backfillModel(model, label) {
+      const rows = await model.findMany({
+        where: {
+          isActive: true,
+          migrationType: { in: ['EWB_LITE', 'EWB_LITE_WH', 'MANUAL'] },
+          gstin: { not: null }
+        },
+        orderBy: { id: 'asc' }
+      });
+      const eligible = rows.filter(r => GSTIN_REGEX.test((r.gstin || '').trim().toUpperCase()));
+      const verified = [];
+      const failed = [];
+
+      for (const r of eligible) {
+        const enriched = await enrichPartyWithGstVerification({
+          name: r.name,
+          stateCode: r.stateCode,
+          rest: { gstin: r.gstin, migrationType: r.migrationType }
+        });
+        if (!enriched.verified) {
+          failed.push({ id: r.id, name: r.name, gstin: (r.gstin || '').trim().toUpperCase() });
+          continue;
+        }
+        const updateData = {
+          gstin: enriched.rest.gstin,
+          legalName: enriched.rest.legalName || r.legalName,
+          panNumber: enriched.rest.panNumber || r.panNumber,
+          address: enriched.rest.address || r.address,
+          city: enriched.rest.city || r.city,
+          district: enriched.rest.district || r.district,
+          state: enriched.rest.state || r.state,
+          stateCode: enriched.stateCode || r.stateCode,
+          pincode: enriched.rest.pincode || r.pincode,
+          ...(enriched.rest.addresses ? { addresses: enriched.rest.addresses } : {}),
+          migrationType: 'GST_VERIFIED'
+        };
+        try {
+          await model.update({
+            where: { id: r.id },
+            data: { name: enriched.name || r.name, ...updateData }
+          });
+          verified.push({ id: r.id, oldName: r.name, newName: enriched.name || r.name, gstin: enriched.rest.gstin });
+        } catch (err) {
+          if (err.code === 'P2002') {
+            // Keep existing name if verified trade name collides with another party in same branch
+            await model.update({ where: { id: r.id }, data: updateData });
+            verified.push({ id: r.id, oldName: r.name, newName: r.name, gstin: enriched.rest.gstin, keptNameDueToDuplicate: true });
+          } else {
+            failed.push({ id: r.id, name: r.name, gstin: enriched.rest.gstin, error: err.message });
+          }
+        }
+      }
+      console.log(`[GST Backfill] ${label}: verified ${verified.length}/${eligible.length}, failed ${failed.length}`);
+      return { eligible: eligible.length, verifiedCount: verified.length, failedCount: failed.length, verified, failed };
+    }
+
+    const consignors = await backfillModel(prisma.consignor, 'Consignors');
+    const consignees = await backfillModel(prisma.consignee, 'Consignees');
+    await invalidateCache('/api/consignors*');
+    await invalidateCache('/api/consignees*');
+
+    res.json({ status: 'ok', consignors, consignees });
+  } catch (error) {
+    console.error('GST Backfill Error:', error);
+    res.status(500).json({ error: error.message || 'GST backfill failed' });
   }
 });
 
