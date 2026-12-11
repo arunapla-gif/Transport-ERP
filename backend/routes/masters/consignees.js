@@ -308,6 +308,80 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+async function archiveUnusedRetailNoPhone({ dryRun = false } = {}) {
+  const candidates = await prisma.consignee.findMany({
+    where: {
+      isActive: true,
+      migrationType: 'RETAIL_NO_PHONE',
+    },
+    select: {
+      id: true,
+      name: true,
+      gstin: true,
+      phone: true,
+      _count: { select: { gcs: true, children: true } },
+    },
+  });
+
+  if (candidates.length === 0) {
+    return { scanned: 0, archivedCount: 0, keptCount: 0, dryRun };
+  }
+
+  const paidRows = await prisma.partyPayment.findMany({
+    where: {
+      partyType: 'Consignee',
+      partyId: { in: candidates.map(c => c.id) },
+    },
+    select: { partyId: true },
+    distinct: ['partyId'],
+  });
+  const paidIds = new Set(paidRows.map(r => r.partyId));
+
+  const toArchiveIds = [];
+  for (const c of candidates) {
+    const hasGc = (c._count?.gcs || 0) > 0;
+    const hasChildren = (c._count?.children || 0) > 0;
+    const hasPayment = paidIds.has(c.id);
+    const hasGstin = (c.gstin || '').trim().length >= 10;
+    const hasPhone = (c.phone || '').trim().length >= 6;
+    if (!hasGc && !hasChildren && !hasPayment && !hasGstin && !hasPhone) {
+      toArchiveIds.push(c.id);
+    }
+  }
+
+  let archivedCount = 0;
+  if (!dryRun && toArchiveIds.length > 0) {
+    const res = await prisma.consignee.updateMany({
+      where: { id: { in: toArchiveIds } },
+      data: { isActive: false },
+    });
+    archivedCount = res.count;
+    await invalidateCache('/api/consignees*');
+  }
+
+  return {
+    scanned: candidates.length,
+    eligibleCount: toArchiveIds.length,
+    archivedCount: dryRun ? 0 : archivedCount,
+    keptCount: candidates.length - toArchiveIds.length,
+    dryRun,
+  };
+}
+
+router.post('/archive-unused-legacy', async (req, res) => {
+  try {
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Forbidden: Admin access required' });
+    }
+    const dryRun = req.query.dryRun === 'true' || req.body?.dryRun === true;
+    const result = await archiveUnusedRetailNoPhone({ dryRun });
+    res.json({ status: 'ok', ...result });
+  } catch (error) {
+    console.error('Error archiving unused legacy consignees:', error);
+    res.status(500).json({ error: 'Failed to archive unused legacy consignees' });
+  }
+});
+
 router.put('/:id/restore', async (req, res) => {
   try {
     const { id } = req.params;
@@ -321,4 +395,5 @@ router.put('/:id/restore', async (req, res) => {
   }
 });
 
+router.archiveUnusedRetailNoPhone = archiveUnusedRetailNoPhone;
 module.exports = router;

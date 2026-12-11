@@ -3965,4 +3965,15 @@ app.use((err, req, res, next) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server is running on http://0.0.0.0:${PORT}`);
+  // Idempotent safe archive of unused legacy RETAIL_NO_PHONE consignees (0 GCs, 0 payments, no GSTIN, no phone)
+  const consigneeRouter = require('./routes/masters/consignees');
+  if (typeof consigneeRouter.archiveUnusedRetailNoPhone === 'function') {
+    consigneeRouter.archiveUnusedRetailNoPhone()
+      .then((res) => {
+        if (res.archivedCount > 0) {
+          console.log(`[Consignee Cleanup] Safely archived ${res.archivedCount} unused RETAIL_NO_PHONE consignees (kept ${res.keptCount} with GCs/phone/GSTIN/payments).`);
+        }
+      })
+      .catch((err) => console.error('[Consignee Cleanup] Error:', err.message));
+  }
 });
