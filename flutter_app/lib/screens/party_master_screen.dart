@@ -77,7 +77,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   String _debouncedSearch = '';
-  String _activeTab = 'API_ONLY'; // 'API_ONLY' | 'RETAIL_WITH_PHONE'
+  String _activeTab = 'ALL'; // 'ALL' | 'B2B_GST' | 'RETAIL_LEGACY'
 
   // Form State (matching React formData 1-to-1)
   int? _id;
@@ -591,18 +591,22 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
       );
   }
 
+  bool _isB2bParty(Consignor c) {
+    final t = c.migrationType;
+    return t == null ||
+        t == 'API_ONLY' ||
+        t == 'MANUAL' ||
+        t == 'EWB_LITE' ||
+        t == 'EWB_LITE_WH' ||
+        t == 'GST_VERIFIED';
+  }
+
   List<Consignor> get _filteredParties {
-    if (_isConsignor) return _parties;
-    return _parties.where((c) {
-      if (_activeTab == 'RETAIL_WITH_PHONE') {
-        return c.migrationType == 'RETAIL_WITH_PHONE';
-      }
-      return c.migrationType == null ||
-          c.migrationType == 'API_ONLY' ||
-          c.migrationType == 'MANUAL' ||
-          c.migrationType == 'EWB_LITE' ||
-          c.migrationType == 'GST_VERIFIED';
-    }).toList();
+    if (_isConsignor || _activeTab == 'ALL') return _parties;
+    if (_activeTab == 'B2B_GST') {
+      return _parties.where(_isB2bParty).toList();
+    }
+    return _parties.where((c) => !_isB2bParty(c)).toList();
   }
 
   String? _resolveParentName(int? parentId) {
@@ -2074,16 +2078,8 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
 
   Widget _buildTableCard() {
     final rows = _filteredParties;
-    final int apiOnlyCount = _parties
-        .where((c) =>
-            c.migrationType == null ||
-            c.migrationType == 'API_ONLY' ||
-            c.migrationType == 'MANUAL' ||
-            c.migrationType == 'EWB_LITE' ||
-            c.migrationType == 'GST_VERIFIED')
-        .length;
-    final int retailPhoneCount =
-        _parties.where((c) => c.migrationType == 'RETAIL_WITH_PHONE').length;
+    final int b2bCount = _parties.where(_isB2bParty).length;
+    final int retailLegacyCount = _parties.length - b2bCount;
 
     return _glassCard(
       padding: EdgeInsets.zero,
@@ -2115,23 +2111,30 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                           color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
                           children: [
                             _tabButton(
-                              label: 'API Data ($apiOnlyCount)',
-                              selected: _activeTab == 'API_ONLY',
+                              label: 'All (${_parties.length})',
+                              selected: _activeTab == 'ALL',
                               activeColor: const Color(0xFF047857),
                               onTap: () =>
-                                  setState(() => _activeTab = 'API_ONLY'),
+                                  setState(() => _activeTab = 'ALL'),
                             ),
-                            const SizedBox(width: 6),
                             _tabButton(
-                              label: 'Retail (Has Phone) ($retailPhoneCount)',
-                              selected: _activeTab == 'RETAIL_WITH_PHONE',
+                              label: 'B2B / GST ($b2bCount)',
+                              selected: _activeTab == 'B2B_GST',
+                              activeColor: const Color(0xFF0F766E),
+                              onTap: () =>
+                                  setState(() => _activeTab = 'B2B_GST'),
+                            ),
+                            _tabButton(
+                              label: 'Retail / Legacy ($retailLegacyCount)',
+                              selected: _activeTab == 'RETAIL_LEGACY',
                               activeColor: const Color(0xFF4338CA),
                               onTap: () => setState(
-                                  () => _activeTab = 'RETAIL_WITH_PHONE'),
+                                  () => _activeTab = 'RETAIL_LEGACY'),
                             ),
                           ],
                         ),
