@@ -3914,66 +3914,105 @@ app.post('/api/admin/backfill-gst-verify', authorizeAdminOrBackupKey, async (req
     const { enrichPartyWithGstVerification, GSTIN_REGEX } = require('./utils/gstAutoVerify');
     const { invalidateCache } = require('./middleware/cache');
 
+    const includeApiOnly = req.query.includeApiOnly === 'true' || req.body?.includeApiOnly === true;
+    const target = (req.query.target || req.body?.target || 'both').toString().toLowerCase();
+    const limit = parseInt(req.query.limit || req.body?.limit || (includeApiOnly ? '50' : '200'), 10);
+    const afterId = parseInt(req.query.afterId || req.body?.afterId || '0', 10);
+    const allowedTypes = includeApiOnly
+      ? ['EWB_LITE', 'EWB_LITE_WH', 'MANUAL', 'API_ONLY']
+      : ['EWB_LITE', 'EWB_LITE_WH', 'MANUAL'];
+
     async function backfillModel(model, label) {
       const rows = await model.findMany({
         where: {
+          id: { gt: afterId },
           isActive: true,
-          migrationType: { in: ['EWB_LITE', 'EWB_LITE_WH', 'MANUAL'] },
+          migrationType: { in: allowedTypes },
           gstin: { not: null }
         },
-        orderBy: { id: 'asc' }
+        orderBy: { id: 'asc' },
+        take: limit
       });
       const eligible = rows.filter(r => GSTIN_REGEX.test((r.gstin || '').trim().toUpperCase()));
+      const lastId = rows.length > 0 ? rows[rows.length - 1].id : afterId;
       const verified = [];
       const failed = [];
 
-      for (const r of eligible) {
-        const enriched = await enrichPartyWithGstVerification({
-          name: r.name,
-          stateCode: r.stateCode,
-          rest: { gstin: r.gstin, migrationType: r.migrationType }
-        });
-        if (!enriched.verified) {
-          failed.push({ id: r.id, name: r.name, gstin: (r.gstin || '').trim().toUpperCase() });
-          continue;
-        }
-        const updateData = {
-          gstin: enriched.rest.gstin,
-          legalName: enriched.rest.legalName || r.legalName,
-          panNumber: enriched.rest.panNumber || r.panNumber,
-          address: enriched.rest.address || r.address,
-          city: enriched.rest.city || r.city,
-          district: enriched.rest.district || r.district,
-          state: enriched.rest.state || r.state,
-          stateCode: enriched.stateCode || r.stateCode,
-          pincode: enriched.rest.pincode || r.pincode,
-          ...(enriched.rest.addresses ? { addresses: enriched.rest.addresses } : {}),
-          migrationType: 'GST_VERIFIED'
-        };
-        try {
-          await model.update({
-            where: { id: r.id },
-            data: { name: enriched.name || r.name, ...updateData }
+      // Process 5 at a time for fast, polite throughput
+      const CONCURRENCY = 5;
+      for (let i = 0; i < eligible.length; i += CONCURRENCY) {
+        const chunk = eligible.slice(i, i + CONCURRENCY);
+        await Promise.all(chunk.map(async (r) => {
+          const enriched = await enrichPartyWithGstVerification({
+            name: r.name,
+            stateCode: r.stateCode,
+            rest: { gstin: r.gstin, migrationType: r.migrationType }
           });
-          verified.push({ id: r.id, oldName: r.name, newName: enriched.name || r.name, gstin: enriched.rest.gstin });
-        } catch (err) {
-          if (err.code === 'P2002') {
-            // Keep existing name if verified trade name collides with another party in same branch
-            await model.update({ where: { id: r.id }, data: updateData });
-            verified.push({ id: r.id, oldName: r.name, newName: r.name, gstin: enriched.rest.gstin, keptNameDueToDuplicate: true });
-          } else {
-            failed.push({ id: r.id, name: r.name, gstin: enriched.rest.gstin, error: err.message });
+          if (!enriched.verified) {
+            failed.push({ id: r.id, name: r.name, gstin: (r.gstin || '').trim().toUpperCase() });
+            return;
           }
-        }
+          const updateData = {
+            gstin: enriched.rest.gstin,
+            legalName: enriched.rest.legalName || r.legalName,
+            panNumber: enriched.rest.panNumber || r.panNumber,
+            address: enriched.rest.address || r.address,
+            city: enriched.rest.city || r.city,
+            district: enriched.rest.district || r.district,
+            state: enriched.rest.state || r.state,
+            stateCode: enriched.stateCode || r.stateCode,
+            pincode: enriched.rest.pincode || r.pincode,
+            ...(enriched.rest.addresses ? { addresses: enriched.rest.addresses } : {}),
+            migrationType: 'GST_VERIFIED'
+          };
+          try {
+            await model.update({
+              where: { id: r.id },
+              data: { name: enriched.name || r.name, ...updateData }
+            });
+            verified.push({ id: r.id, oldName: r.name, newName: enriched.name || r.name, gstin: enriched.rest.gstin });
+          } catch (err) {
+            if (err.code === 'P2002') {
+              // Keep existing name if verified trade name collides with another party in same branch
+              await model.update({ where: { id: r.id }, data: updateData });
+              verified.push({ id: r.id, oldName: r.name, newName: r.name, gstin: enriched.rest.gstin, keptNameDueToDuplicate: true });
+            } else {
+              failed.push({ id: r.id, name: r.name, gstin: enriched.rest.gstin, error: err.message });
+            }
+          }
+        }));
       }
-      console.log(`[GST Backfill] ${label}: verified ${verified.length}/${eligible.length}, failed ${failed.length}`);
-      return { eligible: eligible.length, verifiedCount: verified.length, failedCount: failed.length, verified, failed };
+
+      const remaining = await model.count({
+        where: {
+          id: { gt: lastId },
+          isActive: true,
+          migrationType: { in: allowedTypes },
+          gstin: { not: null }
+        }
+      });
+
+      console.log(`[GST Backfill] ${label}: verified ${verified.length}/${eligible.length}, failed ${failed.length}, remaining ${remaining}`);
+      return {
+        batchFetched: rows.length,
+        eligible: eligible.length,
+        verifiedCount: verified.length,
+        failedCount: failed.length,
+        lastId,
+        remaining,
+        failed
+      };
     }
 
-    const consignors = await backfillModel(prisma.consignor, 'Consignors');
-    const consignees = await backfillModel(prisma.consignee, 'Consignees');
-    await invalidateCache('/api/consignors*');
-    await invalidateCache('/api/consignees*');
+    const consignors = (target === 'both' || target === 'consignors')
+      ? await backfillModel(prisma.consignor, 'Consignors')
+      : null;
+    const consignees = (target === 'both' || target === 'consignees')
+      ? await backfillModel(prisma.consignee, 'Consignees')
+      : null;
+
+    if (consignors) await invalidateCache('/api/consignors*');
+    if (consignees) await invalidateCache('/api/consignees*');
 
     res.json({ status: 'ok', consignors, consignees });
   } catch (error) {
