@@ -2073,6 +2073,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isMobile = screenWidth < 750;
+    final double autocompleteMaxWidth = isMobile ? (screenWidth - 48).clamp(240.0, 380.0) : 380.0;
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
@@ -2485,7 +2489,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                 controller: _pageScrollController,
                 child: SingleChildScrollView(
                   controller: _pageScrollController,
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(isMobile ? 10 : 16),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1180),
@@ -2519,128 +2523,144 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       children: [
                         // Card 1: Compact Booking Strip (Godown first on left for natural eye flow)
                         _buildSwissCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: Builder(
-                                  builder: (_) {
-                                    final headerOptions = <String>[
-                                      ..._godownNames,
-                                      if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
-                                    ];
-                                    return DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      value: headerOptions.contains(_defaultGodown) ? _defaultGodown : null,
-                                      hint: const Text('Select Godown *', overflow: TextOverflow.ellipsis),
-                                      decoration: const InputDecoration(
-                                        labelText: 'Godown (Default) *',
-                                        border: OutlineInputBorder(),
-                                        filled: true,
-                                        fillColor: kIndigo50,
-                                        prefixIcon: Icon(Icons.warehouse_outlined, size: 16, color: kIndigo600),
-                                      ),
-                                      validator: (v) {
-                                        final allRowsSet = _itemRows.isNotEmpty &&
-                                            _itemRows.every((r) => r.godownController.text.trim().isNotEmpty);
-                                        if ((v == null || v.trim().isEmpty) && !allRowsSet) {
-                                          return 'Select Godown';
-                                        }
-                                        return null;
-                                      },
-                                      items: headerOptions
-                                          .map((g) => DropdownMenuItem(
-                                                value: g,
-                                                child: Text(
-                                                  g,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontWeight: FontWeight.w700),
-                                                ),
-                                              ))
-                                          .toList(),
-                                      onChanged: (v) {
-                                        final next = v ?? '';
-                                        final prev = _defaultGodown;
-                                        setState(() {
-                                          _defaultGodown = next;
-                                          for (final row in _itemRows) {
-                                            final cur = row.godownController.text.trim();
-                                            if (cur.isEmpty || cur == prev) {
-                                              row.godownController.text = next;
-                                            }
-                                          }
-                                        });
-                                      },
-                                    );
-                                  },
+                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 14, vertical: 10),
+                          child: Builder(
+                            builder: (_) {
+                              final headerOptions = <String>[
+                                ..._godownNames,
+                                if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
+                              ];
+                              final godownField = DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                value: headerOptions.contains(_defaultGodown) ? _defaultGodown : null,
+                                hint: const Text('Select Godown *', overflow: TextOverflow.ellipsis),
+                                decoration: const InputDecoration(
+                                  labelText: 'Godown (Default) *',
+                                  border: OutlineInputBorder(),
+                                  filled: true,
+                                  fillColor: kIndigo50,
+                                  prefixIcon: Icon(Icons.warehouse_outlined, size: 16, color: kIndigo600),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () async {
-                                    final picked = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2025), lastDate: DateTime(2030));
-                                    if (picked != null) setState(() => _date = picked);
-                                  },
-                                  child: InputDecorator(
-                                    decoration: const InputDecoration(labelText: 'Booking Date *', border: OutlineInputBorder()),
-                                    child: Text(_formatDate(_date)),
-                                  ),
+                                validator: (v) {
+                                  final allRowsSet = _itemRows.isNotEmpty &&
+                                      _itemRows.every((r) => r.godownController.text.trim().isNotEmpty);
+                                  if ((v == null || v.trim().isEmpty) && !allRowsSet) {
+                                    return 'Select Godown';
+                                  }
+                                  return null;
+                                },
+                                items: headerOptions
+                                    .map((g) => DropdownMenuItem(
+                                          value: g,
+                                          child: Text(
+                                            g,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontWeight: FontWeight.w700),
+                                          ),
+                                        ))
+                                    .toList(),
+                                onChanged: (v) {
+                                  final next = v ?? '';
+                                  final prev = _defaultGodown;
+                                  setState(() {
+                                    _defaultGodown = next;
+                                    for (final row in _itemRows) {
+                                      final cur = row.godownController.text.trim();
+                                      if (cur.isEmpty || cur == prev) {
+                                        row.godownController.text = next;
+                                      }
+                                    }
+                                  });
+                                },
+                              );
+                              final dateField = InkWell(
+                                onTap: () async {
+                                  final picked = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2025), lastDate: DateTime(2030));
+                                  if (picked != null) setState(() => _date = picked);
+                                },
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(labelText: 'Booking Date *', border: OutlineInputBorder()),
+                                  child: Text(_formatDate(_date)),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () async {
-                                    final picked = await showTimePicker(context: context, initialTime: _time);
-                                    if (picked != null) setState(() => _time = picked);
-                                  },
-                                  child: InputDecorator(
-                                    decoration: const InputDecoration(labelText: 'Time *', border: OutlineInputBorder()),
-                                    child: Text(_time.format(context)),
-                                  ),
+                              );
+                              final timeField = InkWell(
+                                onTap: () async {
+                                  final picked = await showTimePicker(context: context, initialTime: _time);
+                                  if (picked != null) setState(() => _time = picked);
+                                },
+                                child: InputDecorator(
+                                  decoration: const InputDecoration(labelText: 'Time *', border: OutlineInputBorder()),
+                                  child: Text(_time.format(context)),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  value: _type,
-                                  decoration: const InputDecoration(labelText: 'Type *', border: OutlineInputBorder()),
-                                  items: {
-                                    'Regular',
-                                    'Retail',
-                                    if (_type.isNotEmpty) _type,
-                                  }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
-                                  onChanged: (v) => setState(() => _type = v!),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  value: _financialYear,
-                                  decoration: const InputDecoration(labelText: 'Fin. Year *', border: OutlineInputBorder()),
-                                  items: {
-                                    '2026-2027',
-                                    '2025-2026',
-                                    if (_financialYear.isNotEmpty) _financialYear,
-                                  }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
-                                  onChanged: (v) => setState(() => _financialYear = v!),
-                                ),
-                              ),
-                            ],
+                              );
+                              final typeField = DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                value: _type,
+                                decoration: const InputDecoration(labelText: 'Type *', border: OutlineInputBorder()),
+                                items: {
+                                  'Regular',
+                                  'Retail',
+                                  if (_type.isNotEmpty) _type,
+                                }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
+                                onChanged: (v) => setState(() => _type = v!),
+                              );
+                              final fyField = DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                value: _financialYear,
+                                decoration: const InputDecoration(labelText: 'Fin. Year *', border: OutlineInputBorder()),
+                                items: {
+                                  '2026-2027',
+                                  '2025-2026',
+                                  if (_financialYear.isNotEmpty) _financialYear,
+                                }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
+                                onChanged: (v) => setState(() => _financialYear = v!),
+                              );
+
+                              if (isMobile) {
+                                return Column(
+                                  children: [
+                                    godownField,
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(child: dateField),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: timeField),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(child: typeField),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: fyField),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                children: [
+                                  Expanded(flex: 2, child: godownField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: dateField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: timeField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: typeField),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: fyField),
+                                ],
+                              );
+                            },
                           ),
                         ),
 
-                        // Card 2: Consignor & Consignee (Side by Side)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Left: Consignor
-                            Expanded(
-                              child: _buildSwissCard(
+                        // Card 2: Consignor & Consignee (Stacked on mobile, Side-by-Side on desktop)
+                        Builder(
+                          builder: (_) {
+                            final consignorCard = _buildSwissCard(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -2729,7 +2749,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                             borderRadius: BorderRadius.circular(10),
                                             color: Colors.white,
                                             child: ConstrainedBox(
-                                              constraints: const BoxConstraints(maxHeight: 260, maxWidth: 380),
+                                              constraints: BoxConstraints(maxHeight: 260, maxWidth: autocompleteMaxWidth),
                                               child: ListView.builder(
                                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                                 shrinkWrap: true,
@@ -2909,12 +2929,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     ],
                                   ],
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            // Right: Consignee
-                            Expanded(
-                              child: _buildSwissCard(
+                              );
+                            final consigneeCard = _buildSwissCard(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -3002,7 +3018,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                             borderRadius: BorderRadius.circular(10),
                                             color: Colors.white,
                                             child: ConstrainedBox(
-                                              constraints: const BoxConstraints(maxHeight: 260, maxWidth: 380),
+                                              constraints: BoxConstraints(maxHeight: 260, maxWidth: autocompleteMaxWidth),
                                               child: ListView.builder(
                                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                                 shrinkWrap: true,
@@ -3182,9 +3198,25 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     ],
                                   ],
                                 ),
-                              ),
-                            ),
-                          ],
+                              );
+                            if (isMobile) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  consignorCard,
+                                  consigneeCard,
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: consignorCard),
+                                const SizedBox(width: 16),
+                                Expanded(child: consigneeCard),
+                              ],
+                            );
+                          },
                         ),
 
                         // Full-Width Visual Route & Transhipment Strip (Option 2)
@@ -3439,56 +3471,75 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              // Left-aligned Invoice Row (eliminates hard right-to-left eye snap)
-                              Row(
-                                children: [
-                                  Expanded(
-                                    flex: 2,
-                                    child: TextFormField(
-                                      controller: _invoiceNumberController,
-                                      textInputAction: TextInputAction.next,
-                                      decoration: const InputDecoration(labelText: 'Invoice No', border: OutlineInputBorder()),
+                              // Left-aligned Invoice Row (2x2 on mobile, 4-col on desktop)
+                              Builder(
+                                builder: (_) {
+                                  final invNoField = TextFormField(
+                                    controller: _invoiceNumberController,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(labelText: 'Invoice No', border: OutlineInputBorder()),
+                                  );
+                                  final invDateField = InkWell(
+                                    onTap: () async {
+                                      final picked = await showDatePicker(context: context, initialDate: _invoiceDate, firstDate: DateTime(2025), lastDate: DateTime(2030));
+                                      if (picked != null) setState(() => _invoiceDate = picked);
+                                    },
+                                    child: InputDecorator(
+                                      decoration: const InputDecoration(labelText: 'Invoice Date', border: OutlineInputBorder()),
+                                      child: Text(_formatDate(_invoiceDate)),
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    flex: 2,
-                                    child: InkWell(
-                                      onTap: () async {
-                                        final picked = await showDatePicker(context: context, initialDate: _invoiceDate, firstDate: DateTime(2025), lastDate: DateTime(2030));
-                                        if (picked != null) setState(() => _invoiceDate = picked);
-                                      },
-                                      child: InputDecorator(
-                                        decoration: const InputDecoration(labelText: 'Invoice Date', border: OutlineInputBorder()),
-                                        child: Text(_formatDate(_invoiceDate)),
-                                      ),
+                                  );
+                                  final invValField = TextFormField(
+                                    controller: _invoiceValueController,
+                                    textInputAction: TextInputAction.next,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Invoice Value ₹',
+                                      border: OutlineInputBorder(),
+                                      filled: true,
+                                      fillColor: kAmber50,
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    flex: 2,
-                                    child: TextFormField(
-                                      controller: _invoiceValueController,
-                                      textInputAction: TextInputAction.next,
-                                      keyboardType: TextInputType.number,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Invoice Value ₹',
-                                        border: OutlineInputBorder(),
-                                        filled: true,
-                                        fillColor: kAmber50,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    flex: 2,
-                                    child: TextFormField(
-                                      controller: _privateMarkController,
-                                      textInputAction: TextInputAction.next,
-                                      decoration: const InputDecoration(labelText: 'Weight / Private Mark', border: OutlineInputBorder()),
-                                    ),
-                                  ),
-                                ],
+                                  );
+                                  final pvtMarkField = TextFormField(
+                                    controller: _privateMarkController,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(labelText: 'Weight / Private Mark', border: OutlineInputBorder()),
+                                  );
+
+                                  if (isMobile) {
+                                    return Column(
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(child: invNoField),
+                                            const SizedBox(width: 10),
+                                            Expanded(child: invDateField),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            Expanded(child: invValField),
+                                            const SizedBox(width: 10),
+                                            Expanded(child: pvtMarkField),
+                                          ],
+                                        ),
+                                      ],
+                                    );
+                                  }
+
+                                  return Row(
+                                    children: [
+                                      Expanded(flex: 2, child: invNoField),
+                                      const SizedBox(width: 10),
+                                      Expanded(flex: 2, child: invDateField),
+                                      const SizedBox(width: 10),
+                                      Expanded(flex: 2, child: invValField),
+                                      const SizedBox(width: 10),
+                                      Expanded(flex: 2, child: pvtMarkField),
+                                    ],
+                                  );
+                                },
                               ),
                               const SizedBox(height: 10),
                               Builder(
@@ -3585,35 +3636,36 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   );
                                 },
                               ),
-                              // Grid Table Header
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                                margin: const EdgeInsets.only(bottom: 8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Expanded(flex: 1, child: Text('QTY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
-                                    const SizedBox(width: 8),
-                                    const Expanded(flex: 2, child: Text('UNIT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
-                                    const SizedBox(width: 8),
-                                    const Expanded(flex: 3, child: Text('UNIT DESC', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
-                                    const SizedBox(width: 8),
-                                    const Expanded(flex: 1, child: Text('HSN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
-                                    if (_splitGodowns) ...[
+                              // Grid Table Header (Desktop only; mobile uses stacked item cards)
+                              if (!isMobile)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Expanded(flex: 1, child: Text('QTY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
                                       const SizedBox(width: 8),
-                                      const Expanded(flex: 2, child: Text('GODOWN *', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      const Expanded(flex: 2, child: Text('UNIT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      const SizedBox(width: 8),
+                                      const Expanded(flex: 3, child: Text('UNIT DESC', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      const SizedBox(width: 8),
+                                      const Expanded(flex: 1, child: Text('HSN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      if (_splitGodowns) ...[
+                                        const SizedBox(width: 8),
+                                        const Expanded(flex: 2, child: Text('GODOWN *', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      ],
+                                      const SizedBox(width: 8),
+                                      const Expanded(flex: 4, child: Text('DESCRIPTION OF GOODS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
+                                      const SizedBox(width: 72),
                                     ],
-                                    const SizedBox(width: 8),
-                                    const Expanded(flex: 4, child: Text('DESCRIPTION OF GOODS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF475569), letterSpacing: 0.5))),
-                                    const SizedBox(width: 72),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              // Grid Rows
+                              // Grid Rows (Mobile Cards vs Desktop Row)
                               ..._itemRows.asMap().entries.map((entry) {
                                 final index = entry.key;
                                 final row = entry.value;
@@ -3621,171 +3673,225 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 final availableSubUnits = _unitHierarchy[row.unitCategory] ?? [];
                                 final unitBadge = _buildUnitBadge(row.units);
 
+                                final qtyField = TextFormField(
+                                  controller: row.articlesController,
+                                  decoration: InputDecoration(
+                                    labelText: isMobile ? 'Qty *' : null,
+                                    hintText: '0',
+                                    border: const OutlineInputBorder(),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  ),
+                                  keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
+                                );
+                                final unitCatField = DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  value: availableCategories.contains(row.unitCategory)
+                                      ? row.unitCategory
+                                      : (availableCategories.isNotEmpty ? availableCategories.first : null),
+                                  decoration: InputDecoration(
+                                    labelText: isMobile ? 'Unit' : null,
+                                    border: const OutlineInputBorder(),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  ),
+                                  items: availableCategories.map((cat) => DropdownMenuItem(
+                                    value: cat,
+                                    child: Text(cat, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                  )).toList(),
+                                  onChanged: (newCat) {
+                                    if (newCat == null) return;
+                                    setState(() {
+                                      row.unitCategory = newCat;
+                                      final subOptions = _unitHierarchy[newCat] ?? [];
+                                      final defaultItem = subOptions.isNotEmpty ? subOptions.first : null;
+                                      if (defaultItem != null) {
+                                        row.units = defaultItem.description;
+                                        row.hsnController.text = defaultItem.hsn ?? '';
+                                        row.descriptionController.text = defaultItem.goodsDesc ?? '';
+                                      }
+                                    });
+                                  },
+                                );
+                                final subUnitField = DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  value: availableSubUnits.any((u) => u.description == row.units)
+                                      ? row.units
+                                      : (availableSubUnits.isNotEmpty ? availableSubUnits.first.description : null),
+                                  decoration: InputDecoration(
+                                    labelText: isMobile ? 'Unit Desc' : null,
+                                    border: const OutlineInputBorder(),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  ),
+                                  items: availableSubUnits.map((u) => DropdownMenuItem(
+                                    value: u.description,
+                                    child: Text(u.description, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                                  )).toList(),
+                                  onChanged: (newUnit) {
+                                    if (newUnit == null) return;
+                                    setState(() {
+                                      row.units = newUnit;
+                                      final match = availableSubUnits.firstWhere(
+                                        (u) => u.description == newUnit,
+                                        orElse: () => availableSubUnits.first,
+                                      );
+                                      row.hsnController.text = match.hsn ?? '';
+                                      row.descriptionController.text = match.goodsDesc ?? '';
+                                    });
+                                  },
+                                );
+                                final hsnField = TextFormField(
+                                  controller: row.hsnController,
+                                  decoration: InputDecoration(
+                                    labelText: isMobile ? 'HSN' : null,
+                                    border: const OutlineInputBorder(),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  ),
+                                );
+                                final splitGodownField = Builder(
+                                  builder: (_) {
+                                    final rowVal = row.godownController.text.trim();
+                                    final rowOptions = <String>[
+                                      ..._godownNames,
+                                      if (rowVal.isNotEmpty && !_godownNames.contains(rowVal)) rowVal,
+                                    ];
+                                    return DropdownButtonFormField<String>(
+                                      isExpanded: true,
+                                      value: rowOptions.contains(rowVal) ? rowVal : null,
+                                      hint: const Text(
+                                        'Bay *',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: isMobile ? 'Godown *' : null,
+                                        border: const OutlineInputBorder(),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                      ),
+                                      validator: (val) =>
+                                          (val == null || val.trim().isEmpty) ? 'Required' : null,
+                                      items: rowOptions
+                                          .map((g) => DropdownMenuItem(
+                                                value: g,
+                                                child: Text(
+                                                  g,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 12),
+                                                ),
+                                              ))
+                                          .toList(),
+                                      onChanged: (val) {
+                                        setState(() {
+                                          row.godownController.text = val ?? '';
+                                        });
+                                      },
+                                    );
+                                  },
+                                );
+                                final descField = Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: row.descriptionController,
+                                        decoration: InputDecoration(
+                                          labelText: isMobile ? 'Description of Goods' : null,
+                                          border: const OutlineInputBorder(),
+                                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                        ),
+                                      ),
+                                    ),
+                                    if (unitBadge != null) ...[
+                                      const SizedBox(width: 6),
+                                      unitBadge,
+                                    ],
+                                  ],
+                                );
+                                final actionIcons = Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      icon: const Icon(Icons.add_circle, color: kIndigo600, size: 26),
+                                      onPressed: _addItemRow,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      icon: Icon(Icons.remove_circle, color: _itemRows.length > 1 ? kRose600 : kSlate300, size: 26),
+                                      onPressed: _itemRows.length > 1 ? () => _removeItemRow(index) : null,
+                                    ),
+                                  ],
+                                );
+
+                                if (isMobile) {
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'Item #${index + 1}',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
+                                            ),
+                                            actionIcons,
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(flex: 2, child: qtyField),
+                                            const SizedBox(width: 8),
+                                            Expanded(flex: 3, child: unitCatField),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(flex: 3, child: subUnitField),
+                                            const SizedBox(width: 8),
+                                            Expanded(flex: 2, child: hsnField),
+                                          ],
+                                        ),
+                                        if (_splitGodowns) ...[
+                                          const SizedBox(height: 8),
+                                          splitGodownField,
+                                        ],
+                                        const SizedBox(height: 8),
+                                        descField,
+                                      ],
+                                    ),
+                                  );
+                                }
+
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 8.0),
                                   child: Row(
                                     children: [
-                                      Expanded(
-                                        flex: 1,
-                                        child: TextFormField(
-                                          controller: row.articlesController,
-                                          decoration: const InputDecoration(
-                                            hintText: '0',
-                                            border: OutlineInputBorder(),
-                                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                          ),
-                                          keyboardType: TextInputType.number,
-                                          onChanged: (_) => setState(() {}),
-                                        ),
-                                      ),
+                                      Expanded(flex: 1, child: qtyField),
                                       const SizedBox(width: 8),
-                                      Expanded(
-                                        flex: 2,
-                                        child: DropdownButtonFormField<String>(
-                                          isExpanded: true,
-                                          value: availableCategories.contains(row.unitCategory)
-                                              ? row.unitCategory
-                                              : (availableCategories.isNotEmpty ? availableCategories.first : null),
-                                          decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
-                                          items: availableCategories.map((cat) => DropdownMenuItem(
-                                            value: cat,
-                                            child: Text(cat, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                                          )).toList(),
-                                          onChanged: (newCat) {
-                                            if (newCat == null) return;
-                                            setState(() {
-                                              row.unitCategory = newCat;
-                                              final subOptions = _unitHierarchy[newCat] ?? [];
-                                              final defaultItem = subOptions.isNotEmpty ? subOptions.first : null;
-                                              if (defaultItem != null) {
-                                                row.units = defaultItem.description;
-                                                row.hsnController.text = defaultItem.hsn ?? '';
-                                                row.descriptionController.text = defaultItem.goodsDesc ?? '';
-                                              }
-                                            });
-                                          },
-                                        ),
-                                      ),
+                                      Expanded(flex: 2, child: unitCatField),
                                       const SizedBox(width: 8),
-                                      Expanded(
-                                        flex: 3,
-                                        child: DropdownButtonFormField<String>(
-                                          isExpanded: true,
-                                          value: availableSubUnits.any((u) => u.description == row.units)
-                                              ? row.units
-                                              : (availableSubUnits.isNotEmpty ? availableSubUnits.first.description : null),
-                                          decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
-                                          items: availableSubUnits.map((u) => DropdownMenuItem(
-                                            value: u.description,
-                                            child: Text(u.description, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
-                                          )).toList(),
-                                          onChanged: (newUnit) {
-                                            if (newUnit == null) return;
-                                            setState(() {
-                                              row.units = newUnit;
-                                              final match = availableSubUnits.firstWhere(
-                                                (u) => u.description == newUnit,
-                                                orElse: () => availableSubUnits.first,
-                                              );
-                                              row.hsnController.text = match.hsn ?? '';
-                                              row.descriptionController.text = match.goodsDesc ?? '';
-                                            });
-                                          },
-                                        ),
-                                      ),
+                                      Expanded(flex: 3, child: subUnitField),
                                       const SizedBox(width: 8),
-                                      Expanded(
-                                        flex: 1,
-                                        child: TextFormField(
-                                          controller: row.hsnController,
-                                          decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
-                                        ),
-                                      ),
+                                      Expanded(flex: 1, child: hsnField),
                                       if (_splitGodowns) ...[
                                         const SizedBox(width: 8),
-                                        Expanded(
-                                          flex: 2,
-                                          child: Builder(
-                                            builder: (_) {
-                                              final rowVal = row.godownController.text.trim();
-                                              final rowOptions = <String>[
-                                                ..._godownNames,
-                                                if (rowVal.isNotEmpty && !_godownNames.contains(rowVal)) rowVal,
-                                              ];
-                                              return DropdownButtonFormField<String>(
-                                                isExpanded: true,
-                                                value: rowOptions.contains(rowVal) ? rowVal : null,
-                                                hint: const Text(
-                                                  'Bay *',
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
-                                                ),
-                                                decoration: const InputDecoration(
-                                                  border: OutlineInputBorder(),
-                                                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                                                ),
-                                                validator: (val) =>
-                                                    (val == null || val.trim().isEmpty) ? 'Required' : null,
-                                                items: rowOptions
-                                                    .map((g) => DropdownMenuItem(
-                                                          value: g,
-                                                          child: Text(
-                                                            g,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            style: const TextStyle(fontSize: 12),
-                                                          ),
-                                                        ))
-                                                    .toList(),
-                                                onChanged: (val) {
-                                                  setState(() {
-                                                    row.godownController.text = val ?? '';
-                                                  });
-                                                },
-                                              );
-                                            },
-                                          ),
-                                        ),
+                                        Expanded(flex: 2, child: splitGodownField),
                                       ],
                                       const SizedBox(width: 8),
-                                      Expanded(
-                                        flex: 4,
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: TextFormField(
-                                                controller: row.descriptionController,
-                                                decoration: const InputDecoration(border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12)),
-                                              ),
-                                            ),
-                                            if (unitBadge != null) ...[
-                                              const SizedBox(width: 6),
-                                              unitBadge,
-                                            ],
-                                          ],
-                                        ),
-                                      ),
+                                      Expanded(flex: 4, child: descField),
                                       const SizedBox(width: 8),
-                                      SizedBox(
-                                        width: 72,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(),
-                                              icon: const Icon(Icons.add_circle, color: kIndigo600, size: 26),
-                                              onPressed: _addItemRow,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            IconButton(
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(),
-                                              icon: Icon(Icons.remove_circle, color: _itemRows.length > 1 ? kRose600 : kSlate300, size: 26),
-                                              onPressed: _itemRows.length > 1 ? () => _removeItemRow(index) : null,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
+                                      SizedBox(width: 72, child: actionIcons),
                                     ],
                                   ),
                                 );
@@ -3800,105 +3906,133 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _buildSectionHeader('Freight Details', Icons.local_shipping_outlined, Colors.teal),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      value: _freightFixed,
-                                      decoration: const InputDecoration(labelText: 'Freight Fixed *', border: OutlineInputBorder()),
-                                      items: ['Yes', 'No'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                                      onChanged: (val) => setState(() {
-                                        _freightFixed = val!;
-                                        if (!_showRateBox) _freightController.clear();
-                                        if (_freightFixed == 'Yes') _advancePaidController.clear();
-                                      }),
+                              Builder(
+                                builder: (_) {
+                                  final fixedField = DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    value: _freightFixed,
+                                    decoration: const InputDecoration(labelText: 'Freight Fixed *', border: OutlineInputBorder()),
+                                    items: ['Yes', 'No'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                                    onChanged: (val) => setState(() {
+                                      _freightFixed = val!;
+                                      if (!_showRateBox) _freightController.clear();
+                                      if (_freightFixed == 'Yes') _advancePaidController.clear();
+                                    }),
+                                  );
+                                  final typeField = DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    value: _freightType,
+                                    decoration: const InputDecoration(labelText: 'Freight Type *', border: OutlineInputBorder()),
+                                    items: {
+                                      'To Pay',
+                                      'Paid',
+                                      'T.B.B.',
+                                      if (_freightType.isNotEmpty) _freightType,
+                                    }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                                    onChanged: (val) => setState(() {
+                                      _freightType = val!;
+                                      if (!_showRateBox) _freightController.clear();
+                                      if (_freightFixed == 'Yes') _advancePaidController.clear();
+                                    }),
+                                  );
+                                  final rateField = TextFormField(
+                                    controller: _freightController,
+                                    decoration: InputDecoration(labelText: _freightLabel, border: const OutlineInputBorder()),
+                                    keyboardType: TextInputType.number,
+                                    onChanged: (_) => setState(() {}),
+                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  );
+                                  final totalField = TextFormField(
+                                    key: ValueKey('tf_$_calculatedTotalFreight'),
+                                    initialValue: _calculatedTotalFreight.toStringAsFixed(2),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Total Freight',
+                                      prefixText: '₹ ',
+                                      border: OutlineInputBorder(),
+                                      fillColor: Color(0xFFF8FAFC),
+                                      filled: true,
                                     ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      value: _freightType,
-                                      decoration: const InputDecoration(labelText: 'Freight Type *', border: OutlineInputBorder()),
-                                      items: {
-                                        'To Pay',
-                                        'Paid',
-                                        'T.B.B.',
-                                        if (_freightType.isNotEmpty) _freightType,
-                                      }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-                                      onChanged: (val) => setState(() {
-                                        _freightType = val!;
-                                        if (!_showRateBox) _freightController.clear();
-                                        if (_freightFixed == 'Yes') _advancePaidController.clear();
-                                      }),
+                                    style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                    readOnly: true,
+                                  );
+                                  final advField = TextFormField(
+                                    controller: _advancePaidController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Advance Paid',
+                                      prefixText: '₹ ',
+                                      border: OutlineInputBorder(),
                                     ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  if (_showRateBox)
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: _freightController,
-                                        decoration: InputDecoration(labelText: _freightLabel, border: const OutlineInputBorder()),
-                                        keyboardType: TextInputType.number,
-                                        onChanged: (_) => setState(() {}),
-                                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                      ),
+                                    keyboardType: TextInputType.number,
+                                    onChanged: (_) => setState(() {}),
+                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                    validator: (v) {
+                                      final adv = double.tryParse(v ?? '') ?? 0;
+                                      if (adv > _calculatedTotalFreight) return 'Exceeds total';
+                                      return null;
+                                    },
+                                  );
+                                  final balField = TextFormField(
+                                    key: ValueKey('bal_$_calculatedBalance'),
+                                    initialValue: _calculatedBalance.toStringAsFixed(2),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Balance Freight',
+                                      prefixText: '₹ ',
+                                      border: OutlineInputBorder(),
+                                      fillColor: Color(0xFFEFF6FF),
+                                      filled: true,
                                     ),
-                                  if (_showRateBox) const SizedBox(width: 16),
-                                  if (_showTotalAdvBalBox) ...[
-                                    Expanded(
-                                      child: TextFormField(
-                                        key: ValueKey('tf_$_calculatedTotalFreight'),
-                                        initialValue: _calculatedTotalFreight.toStringAsFixed(2),
-                                        decoration: const InputDecoration(
-                                          labelText: 'Total Freight',
-                                          prefixText: '₹ ',
-                                          border: OutlineInputBorder(),
-                                          fillColor: Color(0xFFF8FAFC),
-                                          filled: true,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
+                                    readOnly: true,
+                                  );
+
+                                  if (isMobile) {
+                                    return Column(
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(child: fixedField),
+                                            const SizedBox(width: 10),
+                                            Expanded(child: typeField),
+                                          ],
                                         ),
-                                        style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                        readOnly: true,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller: _advancePaidController,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Advance Paid',
-                                          prefixText: '₹ ',
-                                          border: OutlineInputBorder(),
-                                        ),
-                                        keyboardType: TextInputType.number,
-                                        onChanged: (_) => setState(() {}),
-                                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                        validator: (v) {
-                                          final adv = double.tryParse(v ?? '') ?? 0;
-                                          if (adv > _calculatedTotalFreight) return 'Exceeds total';
-                                          return null;
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: TextFormField(
-                                        key: ValueKey('bal_$_calculatedBalance'),
-                                        initialValue: _calculatedBalance.toStringAsFixed(2),
-                                        decoration: const InputDecoration(
-                                          labelText: 'Balance Freight',
-                                          prefixText: '₹ ',
-                                          border: OutlineInputBorder(),
-                                          fillColor: Color(0xFFEFF6FF),
-                                          filled: true,
-                                        ),
-                                        style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB)),
-                                        readOnly: true,
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                        if (_showRateBox) ...[
+                                          const SizedBox(height: 10),
+                                          rateField,
+                                        ],
+                                        if (_showTotalAdvBalBox) ...[
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            children: [
+                                              Expanded(child: totalField),
+                                              const SizedBox(width: 10),
+                                              Expanded(child: advField),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          balField,
+                                        ],
+                                      ],
+                                    );
+                                  }
+
+                                  return Row(
+                                    children: [
+                                      Expanded(child: fixedField),
+                                      const SizedBox(width: 16),
+                                      Expanded(child: typeField),
+                                      const SizedBox(width: 16),
+                                      if (_showRateBox) Expanded(child: rateField),
+                                      if (_showRateBox) const SizedBox(width: 16),
+                                      if (_showTotalAdvBalBox) ...[
+                                        Expanded(child: totalField),
+                                        const SizedBox(width: 16),
+                                        Expanded(child: advField),
+                                        const SizedBox(width: 16),
+                                        Expanded(child: balField),
+                                      ],
+                                    ],
+                                  );
+                                },
                               ),
                               const SizedBox(height: 8),
                               Text(_freightNote, style: const TextStyle(color: kSlate500, fontStyle: FontStyle.italic, fontSize: 12)),
@@ -3916,9 +4050,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         ),
       ),
 
-          // 3. Action Footer Sticky
+          // 3. Action Footer Sticky (2-row thumb-friendly on mobile, single row on desktop)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: isMobile ? 8 : 10),
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
@@ -3929,101 +4063,129 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1180),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // Left: Remarks input
-                    Expanded(
-                      flex: 3,
-                      child: TextFormField(
-                        controller: _remarksController,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'Remarks / Freight Note',
-                          labelStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                          prefixIcon: const Icon(Icons.note_alt_outlined, size: 16, color: Color(0xFF94A3B8)),
-                          filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
-                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: kIndigo600, width: 1.5)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                        ),
+                child: Builder(
+                  builder: (_) {
+                    final remarksField = TextFormField(
+                      controller: _remarksController,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: 'Remarks / Freight Note',
+                        labelStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        prefixIcon: const Icon(Icons.note_alt_outlined, size: 16, color: Color(0xFF94A3B8)),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: kIndigo600, width: 1.5)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    // Center: Compact Typographic Tallies
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildTallyItem('TOTAL', _tallyTotal.toString(), kIndigo600, Icons.inventory_2_rounded),
-                        const SizedBox(width: 6),
-                        _buildTallyItem('BOXES', _tallyBoxes.toString(), const Color(0xFF059669), Icons.all_inbox_rounded),
-                        const SizedBox(width: 6),
-                        _buildTallyItem('BUNDLES', _tallyBundles.toString(), const Color(0xFFD97706), Icons.layers_rounded),
-                        const SizedBox(width: 6),
-                        _buildTallyItem('BAGS', _tallyBags.toString(), const Color(0xFFE11D48), Icons.shopping_bag_rounded),
-                      ],
-                    ),
-                    const SizedBox(width: 14),
-                    // Right: Buttons
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        OutlinedButton(
-                          onPressed: _clearForm,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF64748B),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          child: const Text('Clear', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                    );
+                    final clearBtn = OutlinedButton(
+                      onPressed: _clearForm,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF64748B),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 14, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: const Text('Clear', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                    );
+                    final previewBtn = OutlinedButton.icon(
+                      icon: const Icon(Icons.visibility_outlined, size: 15, color: kIndigo600),
+                      label: const Text('Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F172A))),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0F172A),
+                        backgroundColor: const Color(0xFFF8FAFC),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: _showPreviewDialog,
+                    );
+                    final saveBtn = Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [kIndigo600, kIndigo700],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.visibility_outlined, size: 15, color: kIndigo600),
-                          label: const Text('Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F172A))),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0F172A),
-                            backgroundColor: const Color(0xFFF8FAFC),
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: _showPreviewDialog,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: [
+                          BoxShadow(color: kIndigo600.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2)),
+                        ],
+                      ),
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.check_circle_outline_rounded, size: 17, color: Colors.white),
+                        label: Text(
+                          _isEditing ? 'Update GC' : 'Save GC',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [kIndigo600, kIndigo700],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                            boxShadow: [
-                              BoxShadow(color: kIndigo600.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 18, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: _isSubmitting ? null : _saveGC,
+                      ),
+                    );
+
+                    if (isMobile) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: remarksField),
+                              const SizedBox(width: 8),
+                              _buildTallyItem('PKGS', _tallyTotal.toString(), kIndigo600, Icons.inventory_2_rounded),
                             ],
                           ),
-                          child: ElevatedButton.icon(
-                            icon: const Icon(Icons.check_circle_outline_rounded, size: 17, color: Colors.white),
-                            label: Text(
-                              _isEditing ? 'Update GC' : 'Save GC',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              shadowColor: Colors.transparent,
-                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: _isSubmitting ? null : _saveGC,
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              clearBtn,
+                              const SizedBox(width: 8),
+                              previewBtn,
+                              const SizedBox(width: 8),
+                              Expanded(child: saveBtn),
+                            ],
                           ),
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(flex: 3, child: remarksField),
+                        const SizedBox(width: 14),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildTallyItem('TOTAL', _tallyTotal.toString(), kIndigo600, Icons.inventory_2_rounded),
+                            const SizedBox(width: 6),
+                            _buildTallyItem('BOXES', _tallyBoxes.toString(), const Color(0xFF059669), Icons.all_inbox_rounded),
+                            const SizedBox(width: 6),
+                            _buildTallyItem('BUNDLES', _tallyBundles.toString(), const Color(0xFFD97706), Icons.layers_rounded),
+                            const SizedBox(width: 6),
+                            _buildTallyItem('BAGS', _tallyBags.toString(), const Color(0xFFE11D48), Icons.shopping_bag_rounded),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            clearBtn,
+                            const SizedBox(width: 8),
+                            previewBtn,
+                            const SizedBox(width: 8),
+                            saveBtn,
+                          ],
                         ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ),

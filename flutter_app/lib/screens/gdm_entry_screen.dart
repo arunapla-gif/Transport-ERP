@@ -1600,7 +1600,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
               controller: _pageScrollController,
               child: SingleChildScrollView(
                 controller: _pageScrollController,
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(MediaQuery.of(context).size.width < 750 ? 10 : 16),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1180),
@@ -2191,7 +2191,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                     borderRadius: BorderRadius.circular(10),
                     color: Colors.white,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 240, maxWidth: 360),
+                      constraints: BoxConstraints(
+                        maxHeight: 240,
+                        maxWidth: (MediaQuery.of(context).size.width - 48).clamp(240.0, 360.0),
+                      ),
                       child: ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         shrinkWrap: true,
@@ -2290,36 +2293,27 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
             ),
           ],
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _driverNameController,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Driver Name'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextFormField(
-                  controller: _driverPhoneController,
-                  textInputAction: TextInputAction.next,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Driver Phone'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 105,
-                child: TextFormField(
-                  controller: _startKmController,
-                  textInputAction: TextInputAction.next,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Start KM'),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Tooltip(
+          Builder(
+            builder: (context) {
+              final isNarrow = MediaQuery.of(context).size.width < 650;
+              final driverNameField = TextFormField(
+                controller: _driverNameController,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(labelText: 'Driver Name'),
+              );
+              final driverPhoneField = TextFormField(
+                controller: _driverPhoneController,
+                textInputAction: TextInputAction.next,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Driver Phone'),
+              );
+              final startKmField = TextFormField(
+                controller: _startKmController,
+                textInputAction: TextInputAction.next,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Start KM'),
+              );
+              final quickAddDriverBtn = Tooltip(
                 message: 'Quick Add Driver to Master',
                 child: SizedBox(
                   height: 46,
@@ -2336,8 +2330,42 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                     child: const Icon(Icons.person_add_alt_1_rounded, size: 19),
                   ),
                 ),
-              ),
-            ],
+              );
+
+              if (isNarrow) {
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: driverNameField),
+                        const SizedBox(width: 8),
+                        quickAddDriverBtn,
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(flex: 3, child: driverPhoneField),
+                        const SizedBox(width: 10),
+                        Expanded(flex: 2, child: startKmField),
+                      ],
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: driverNameField),
+                  const SizedBox(width: 10),
+                  Expanded(child: driverPhoneField),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 105, child: startKmField),
+                  const SizedBox(width: 6),
+                  quickAddDriverBtn,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
           // Collapsible VAHAN DL Verification Strip (saves ~95px when not needed)
@@ -2716,7 +2744,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                             borderRadius: BorderRadius.circular(10),
                             color: Colors.white,
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 200, maxWidth: 360),
+                              constraints: BoxConstraints(
+                                maxHeight: 200,
+                                maxWidth: (MediaQuery.of(context).size.width - 48).clamp(240.0, 360.0),
+                              ),
                               child: ListView.builder(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                 shrinkWrap: true,
@@ -2928,7 +2959,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                       borderRadius: BorderRadius.circular(10),
                       color: Colors.white,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 220, maxWidth: 400),
+                        constraints: BoxConstraints(
+                          maxHeight: 220,
+                          maxWidth: (MediaQuery.of(context).size.width - 48).clamp(240.0, 400.0),
+                        ),
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           shrinkWrap: true,
@@ -3893,6 +3927,120 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                   ),
                 ],
               ),
+            )
+          else if (MediaQuery.of(context).size.width < 750)
+            Column(
+              children: _linkedGcs.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final row = entry.value;
+                final gc = row.gc;
+                final qty = gc.goods.fold<int>(0, (s, item) => s + (item.articleCount ?? 0));
+                final godownStr = gc.godownNames.isEmpty ? '—' : gc.godownNames.join(', ');
+                final destLabel = gc.isTranshipment && (gc.transhipmentHub?.isNotEmpty == true)
+                    ? '${gc.toLocation} (via ${gc.transhipmentHub})'
+                    : gc.toLocation;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: idx.isOdd ? _slate50 : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _slate200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '#${idx + 1}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _slate500),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            gc.gcNumber,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: _indigo700,
+                              fontSize: 13.5,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _indigo50,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              '$qty PKGS',
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: _indigo700),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            gc.freightTotal > 0 ? '₹${gc.freightTotal.toStringAsFixed(0)}' : 'Fixed/TBD',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: gc.freightTotal > 0 ? _slate900 : const Color(0xFFB45309),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            icon: const Icon(Icons.delete_outline_rounded, size: 19, color: Color(0xFFE11D48)),
+                            tooltip: 'Remove GC',
+                            onPressed: () => _removeGc(idx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${gc.consignorName}  →  ${gc.consigneeName}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _slate700),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _emerald50,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              destLabel,
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _emerald700),
+                            ),
+                          ),
+                          if (godownStr != '—')
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: _slate100,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                godownStr,
+                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: _slate700),
+                              ),
+                            ),
+                          _buildEwbBadge(row.ewbStatus),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
             )
           else
             Container(
