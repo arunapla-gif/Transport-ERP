@@ -88,11 +88,11 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.112",
-      buildNumber: 113,
+      version: "1.0.113",
+      buildNumber: 114,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• GC Register Mobile Top Bar: Removed 3 stacked boxes (~250px -> ~120px) for 2x more visible GC cards\n• GC Entry Smart Accordion Fix: Instant auto-collapse on manual Party/Godown selection + always-visible Done/Hide collapse pill on every section"
+      releaseNotes: "• GC View (V1 Bottom Sheet): Slide-up detail sheet with visual Route & Hub, 1-tap Call Consignor/Consignee, 1-tap EWB Copy & sticky Edit / Share PDF / Print bar\n• GDM View (M2 2-Tab Sheet): Trip & Lorry Hire tab (Memo/Adv/Bal, Call Driver/Supplier, CEWB Copy) + full-height Loaded GCs tab & Share/Print PDF"
     },
     windows: {
       version: winManifest.version,

@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -194,6 +195,11 @@ class _GcListScreenState extends State<GcListScreen> {
     } catch (_) {}
     if (!mounted) return;
 
+    if (MediaQuery.of(context).size.width < 750) {
+      _showMobileGdmDetailSheet(full);
+      return;
+    }
+
     final gcs = (full['gcs'] is List) ? full['gcs'] as List : const [];
     final vehicleNo = full['vehicle']?['vehicleNumber']?.toString() ?? '-';
     final dest = (full['deliveryAt'] ?? full['toName'] ?? full['destination'] ?? '-').toString();
@@ -352,6 +358,10 @@ class _GcListScreenState extends State<GcListScreen> {
   }
 
   void _showGcDetailModal(Gc item) {
+    if (MediaQuery.of(context).size.width < 750) {
+      _showMobileGcDetailSheet(item);
+      return;
+    }
     final paymentColor = _getPaymentColor(item.paymentType);
     showDialog(
       context: context,
@@ -2885,6 +2895,1207 @@ class _GcListScreenState extends State<GcListScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE V1: NATIVE SLIDE-UP BOTTOM SHEET (GC DETAILS + CALL / COPY / SHARE)
+  // ===========================================================================
+  Future<void> _callPhone(String phone) async {
+    final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: cleaned);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  Future<void> _shareGcPdf(Gc item) async {
+    try {
+      final pdfBytes = await PdfService.generateGcPdf(
+        [_gcToPdfMap(item)],
+        ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
+        paperMode: 'a5',
+      );
+      await Printing.sharePdf(
+        bytes: pdfBytes,
+        filename: '${item.gcNumber}.pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Share failed: $e'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
+  }
+
+  void _showMobileGcDetailSheet(Gc item) {
+    final bool isAp = item.gcNumber.toUpperCase().startsWith('AP-');
+    final bool isRet = item.gcNumber.toUpperCase().startsWith('RET-');
+    final Color gcColor = isAp
+        ? const Color(0xFF047857)
+        : isRet
+            ? const Color(0xFFC2410C)
+            : const Color(0xFF1D4ED8);
+    final bool isDispatched = item.gdmId != null;
+    final String gdmNo = _gdmNumberForGc(item) ?? '';
+    final String dateShort = item.date.split('T').first;
+    final String godownText = item.godownNames.isNotEmpty
+        ? item.godownNames.join(', ')
+        : (item.godown?.trim().isNotEmpty == true ? item.godown!.trim() : 'Main Godown');
+    final String gcType = (item.rawJson?['type'] ?? 'Regular').toString();
+    final String invNo = (item.rawJson?['invoiceNumber'] ?? '').toString().trim();
+    final String invValRaw = (item.rawJson?['invoiceValue'] ?? '').toString().trim();
+    final double invVal = double.tryParse(invValRaw) ?? 0;
+    final String ewb = (item.ewbNumber ?? '').trim();
+    final String remarks = (item.rawJson?['remarks'] ?? '').toString().trim();
+    final bool hasHub = item.isTranshipment && (item.transhipmentHub?.trim().isNotEmpty == true);
+    final String hubName = hasHub ? item.transhipmentHub!.trim().toUpperCase() : '';
+    final String onwardThru = (item.transhipmentTransport ?? '').trim();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.86,
+          minChildSize: 0.55,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (_, scrollController) {
+            return Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                children: [
+                  // Drag Handle + Sticky White Header
+                  Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                      border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 10, bottom: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 12, 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          item.gcNumber,
+                                          style: TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w900,
+                                            color: gcColor,
+                                            fontFamily: 'monospace',
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                          decoration: BoxDecoration(
+                                            color: isDispatched
+                                                ? const Color(0xFFD1FAE5)
+                                                : const Color(0xFFDBEAFE),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            isDispatched
+                                                ? (gdmNo.isNotEmpty ? 'GDM $gdmNo' : 'DISPATCHED')
+                                                : 'BOOKED',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isDispatched
+                                                  ? const Color(0xFF047857)
+                                                  : const Color(0xFF1D4ED8),
+                                            ),
+                                          ),
+                                        ),
+                                        if (hasHub)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFEF3C7),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: const Text(
+                                              'VIA HUB',
+                                              style: TextStyle(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFFB45309),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '$dateShort  ·  $godownText  ·  $gcType',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  minimumSize: const Size(32, 32),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Scrollable Detail Cards
+                  Expanded(
+                    child: ListView(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+                      children: [
+                        // 1. Visual Route & Hub Card
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      item.fromLocation.toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Container(
+                                      height: 2,
+                                      color: const Color(0xFF4F46E5),
+                                    ),
+                                  ),
+                                  if (hasHub) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(color: const Color(0xFFFDE68A)),
+                                      ),
+                                      child: Text(
+                                        hubName,
+                                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFFB45309)),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Container(
+                                        height: 2,
+                                        color: const Color(0xFFF59E0B),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      item.toLocation.toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (hasHub) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Freight Upto: $hubName${onwardThru.isNotEmpty ? '  ·  Thru: $onwardThru' : ''}',
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+
+                        // 2. Stacked Consignor & Consignee with 1-Tap Call
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            children: [
+                              _buildV1PartyRow(
+                                label: 'CONSIGNOR (SENDER)',
+                                name: item.consignorName,
+                                phone: item.senderPhone,
+                              ),
+                              const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                              _buildV1PartyRow(
+                                label: 'CONSIGNEE (RECEIVER)',
+                                name: item.consigneeName,
+                                phone: item.receiverPhone,
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // 3. E-Way Bill (with 1-Tap Copy) & Invoice
+                        if (ewb.isNotEmpty || invNo.isNotEmpty || invVal > 0)
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              children: [
+                                if (ewb.isNotEmpty)
+                                  Expanded(
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(8),
+                                      onTap: () {
+                                        Clipboard.setData(ClipboardData(text: ewb));
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Copied EWB: $ewb'),
+                                            duration: const Duration(seconds: 2),
+                                            backgroundColor: const Color(0xFF0F172A),
+                                          ),
+                                        );
+                                      },
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('E-WAY BILL (TAP TO COPY)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                                          const SizedBox(height: 3),
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  ewb,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF4F46E5), fontFamily: 'monospace'),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              const Icon(Icons.copy_rounded, size: 13, color: Color(0xFF4F46E5)),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                if (ewb.isNotEmpty && (invNo.isNotEmpty || invVal > 0))
+                                  Container(width: 1, height: 32, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0xFFE2E8F0)),
+                                if (invNo.isNotEmpty || invVal > 0)
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text('INVOICE / VALUE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${invNo.isNotEmpty ? invNo : '-'}${invVal > 0 ? ' · ₹${invVal.toStringAsFixed(0)}' : ''}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                        // 4. Goods Items + Freight Summary Card
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'GOODS (${_totalPkgsForGc(item)} PKGS)',
+                                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.5),
+                              ),
+                              const SizedBox(height: 8),
+                              if (item.goods.isEmpty)
+                                const Text('No item rows recorded', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)))
+                              else
+                                ...item.goods.map((g) => Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFEEF2FF),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              '${g.articleCount ?? 1}x',
+                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF4F46E5)),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              g.description,
+                                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                            ),
+                                          ),
+                                          if (g.hsn != null && g.hsn!.trim().isNotEmpty)
+                                            Text(
+                                              'HSN ${g.hsn}',
+                                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontFamily: 'monospace'),
+                                            ),
+                                        ],
+                                      ),
+                                    )),
+                              const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'TOTAL FREIGHT (${item.paymentType.replaceAll('_', ' ')})',
+                                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '₹${item.freightTotal.toStringAsFixed(2)}',
+                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                      ),
+                                    ],
+                                  ),
+                                  if (item.balanceFreight > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFE4E6),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        'BAL ₹${item.balanceFreight.toStringAsFixed(0)}',
+                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFFBE123C)),
+                                      ),
+                                    )
+                                  else
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFD1FAE5),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Text(
+                                        '✓ PAID IN FULL',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF047857)),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        if (remarks.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: Text(
+                              'Note: $remarks',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Sticky Bottom Action Bar: Edit | Share | Print PDF
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    ),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _openEditGc(item);
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF334155),
+                            backgroundColor: const Color(0xFFF8FAFC),
+                            side: const BorderSide(color: Color(0xFFCBD5E1)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _shareGcPdf(item),
+                            icon: const Icon(Icons.share_rounded, size: 16),
+                            label: const Text('Share', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF047857),
+                              backgroundColor: const Color(0xFFECFDF5),
+                              side: const BorderSide(color: Color(0xFFA7F3D0)),
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton.icon(
+                            onPressed: () => _printGcsList([item]),
+                            icon: const Icon(Icons.print_rounded, size: 16),
+                            label: const Text('Print PDF', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF4F46E5),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildV1PartyRow({
+    required String label,
+    required String name,
+    String? phone,
+  }) {
+    final cleanPhone = (phone ?? '').trim();
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B), letterSpacing: 0.4)),
+              const SizedBox(height: 2),
+              Text(name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+              if (cleanPhone.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(cleanPhone, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+              ],
+            ],
+          ),
+        ),
+        if (cleanPhone.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: () => _callPhone(cleanPhone),
+            borderRadius: BorderRadius.circular(9),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.call_rounded, size: 14, color: Color(0xFF059669)),
+                  SizedBox(width: 4),
+                  Text('Call', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF059669))),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE M2: 2-TAB NATIVE MANIFEST BOTTOM SHEET (TRIP & HIRE | LOADED GCs)
+  // ===========================================================================
+  Future<void> _shareGdmPdf(Map<String, dynamic> full) async {
+    final gdmNo = (full['gdmNumber'] ?? 'Manifest').toString();
+    try {
+      final bytes = await PdfService.generateGdmsPdf([full], format: 'gdm');
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'GDM_$gdmNo.pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Share failed: $e'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
+  }
+
+  void _showMobileGdmDetailSheet(Map<String, dynamic> full) {
+    final String gdmNo = (full['gdmNumber'] ?? '-').toString();
+    final List<dynamic> gcs = (full['gcs'] is List) ? full['gcs'] as List : const [];
+    final String vehicleNo = full['vehicle']?['vehicleNumber']?.toString() ?? '-';
+    final String fromLoc = (full['fromLocation'] ?? 'SIVAKASI').toString().toUpperCase();
+    final String dest = (full['deliveryAt'] ?? full['toName'] ?? full['destination'] ?? '-').toString().toUpperCase();
+    final String dateStr = full['date'] != null ? full['date'].toString().split('T').first : '-';
+    final String driverName = (full['driverName'] ?? '-').toString().trim();
+    final String driverPhone = (full['driverPhone'] ?? '').toString().trim();
+    final String transportThrough = (full['transportThrough'] ?? '').toString().trim();
+    final String supplierName = (full['supplierName'] ?? '').toString().trim();
+    final String supplierPhone = (full['supplierPhone'] ?? '').toString().trim();
+    final String cewbNo = (full['cewbNumber'] ?? '').toString().trim();
+    final double memoAmt = double.tryParse((full['memoAmount'] ?? 0).toString()) ?? 0;
+    final double advAmt = double.tryParse((full['advanceAmount'] ?? 0).toString()) ?? 0;
+    final double balAmt = double.tryParse((full['balanceAmount'] ?? 0).toString()) ?? 0;
+
+    int totalPkgs = 0;
+    double totalGcFreight = 0;
+    for (final raw in gcs) {
+      if (raw is Map) {
+        final goods = (raw['goods'] is List) ? raw['goods'] as List : const [];
+        for (final it in goods) {
+          if (it is Map) {
+            totalPkgs += ((it['articleCount'] as num?)?.toInt() ?? 0);
+          }
+        }
+        totalGcFreight += ((raw['freightTotal'] as num?)?.toDouble() ?? 0);
+      }
+    }
+
+    int sheetTab = 0; // 0 = Trip & Lorry Hire, 1 = Loaded GCs
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return DraggableScrollableSheet(
+              initialChildSize: 0.88,
+              minChildSize: 0.55,
+              maxChildSize: 0.96,
+              expand: false,
+              builder: (_, scrollController) {
+                return Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  child: Column(
+                    children: [
+                      // Drag Handle + Header + 2-Tab Segmented Switcher
+                      Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                          border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 4,
+                              margin: const EdgeInsets.only(top: 10, bottom: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            Text(
+                                              'GDM #$gdmNo',
+                                              style: const TextStyle(
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF047857),
+                                                fontFamily: 'monospace',
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFDBEAFE),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                vehicleNo,
+                                                style: const TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Color(0xFF1D4ED8),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '$dateStr  ·  ${gcs.length} GCs  ·  $totalPkgs Pkgs',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: const Color(0xFFF1F5F9),
+                                      minimumSize: const Size(32, 32),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // 2-Tab Segmented Bar
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE2E8F0),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    for (final tab in [
+                                      (0, 'Trip & Lorry Hire'),
+                                      (1, 'Loaded GCs (${gcs.length})'),
+                                    ])
+                                      Expanded(
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(8),
+                                          onTap: () => setSheetState(() => sheetTab = tab.$1),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 140),
+                                            padding: const EdgeInsets.symmetric(vertical: 7),
+                                            decoration: BoxDecoration(
+                                              color: sheetTab == tab.$1 ? Colors.white : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(8),
+                                              boxShadow: sheetTab == tab.$1
+                                                  ? [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
+                                                  : null,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              tab.$2,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: sheetTab == tab.$1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Tab Body
+                      Expanded(
+                        child: sheetTab == 0
+                            ? ListView(
+                                controller: scrollController,
+                                padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+                                children: [
+                                  // Route Card
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            fromLoc,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: Container(height: 2, color: const Color(0xFF10B981))),
+                                        const Padding(
+                                          padding: EdgeInsets.symmetric(horizontal: 6),
+                                          child: Icon(Icons.local_shipping_rounded, size: 16, color: Color(0xFF059669)),
+                                        ),
+                                        Expanded(child: Container(height: 2, color: const Color(0xFF10B981))),
+                                        const SizedBox(width: 10),
+                                        Flexible(
+                                          child: Text(
+                                            dest,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.right,
+                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // 3-Column Lorry Hire Strip (Memo | Advance | Balance)
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF8FAFC),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                const Text('MEMO HIRE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                                                const SizedBox(height: 3),
+                                                Text('₹${memoAmt.toStringAsFixed(0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFECFDF5),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                const Text('ADVANCE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                                                const SizedBox(height: 3),
+                                                Text('₹${advAmt.toStringAsFixed(0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF047857))),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFFFF1F2),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                const Text('BALANCE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFFBE123C))),
+                                                const SizedBox(height: 3),
+                                                Text('₹${balAmt.toStringAsFixed(0)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFFBE123C))),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // Driver, Transport Through / Supplier & CEWB Card
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        _buildV1PartyRow(
+                                          label: 'DRIVER',
+                                          name: driverName.isNotEmpty ? driverName : '-',
+                                          phone: driverPhone,
+                                        ),
+                                        if (transportThrough.isNotEmpty || supplierName.isNotEmpty) ...[
+                                          const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                                          _buildV1PartyRow(
+                                            label: transportThrough == 'Lorry Supplier' ? 'THROUGH (LORRY SUPPLIER)' : 'TRANSPORT THROUGH',
+                                            name: transportThrough == 'Lorry Supplier' && supplierName.isNotEmpty
+                                                ? supplierName
+                                                : transportThrough,
+                                            phone: supplierPhone,
+                                          ),
+                                        ],
+                                        if (cewbNo.isNotEmpty) ...[
+                                          const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Text('CONSOLIDATED EWB (CEWB)', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      cewbNo,
+                                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF4F46E5), fontFamily: 'monospace'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              InkWell(
+                                                borderRadius: BorderRadius.circular(8),
+                                                onTap: () {
+                                                  Clipboard.setData(ClipboardData(text: cewbNo));
+                                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                                    SnackBar(
+                                                      content: Text('Copied CEWB: $cewbNo'),
+                                                      duration: const Duration(seconds: 2),
+                                                      backgroundColor: const Color(0xFF0F172A),
+                                                    ),
+                                                  );
+                                                },
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFEEF2FF),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                  child: const Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(Icons.copy_rounded, size: 13, color: Color(0xFF4F46E5)),
+                                                      SizedBox(width: 4),
+                                                      Text('Copy', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF4F46E5))),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+
+                                  // Quick Jump to Loaded GCs Card
+                                  Material(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(14),
+                                      onTap: () => setSheetState(() => sheetTab = 1),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.inventory_2_outlined, size: 18, color: Color(0xFF4F46E5)),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                'View ${gcs.length} Loaded GCs · $totalPkgs Pkgs · ₹${totalGcFreight.toStringAsFixed(0)}',
+                                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                              ),
+                                            ),
+                                            const Icon(Icons.chevron_right_rounded, size: 19, color: Color(0xFF94A3B8)),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          '${gcs.length} GCs  ·  $totalPkgs PKGS',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+                                        ),
+                                        Text(
+                                          'GC FREIGHT ₹${totalGcFreight.toStringAsFixed(0)}',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: gcs.isEmpty
+                                        ? const Center(
+                                            child: Text('No GCs attached to this GDM.', style: TextStyle(color: Color(0xFF94A3B8), fontWeight: FontWeight.w600)),
+                                          )
+                                        : ListView.builder(
+                                            controller: scrollController,
+                                            padding: const EdgeInsets.fromLTRB(14, 2, 14, 16),
+                                            itemCount: gcs.length,
+                                            itemBuilder: (_, i) {
+                                              final g = gcs[i] as Map;
+                                              final gcNo = (g['gcNumber'] ?? '-').toString();
+                                              final isApGc = gcNo.toUpperCase().startsWith('AP-');
+                                              final goods = (g['goods'] is List) ? g['goods'] as List : const [];
+                                              final arts = goods.fold<int>(0, (s, it) => s + ((it['articleCount'] as num?)?.toInt() ?? 0));
+                                              final cnor = g['consignor']?['name']?.toString() ?? '-';
+                                              final cnee = g['consignee']?['name']?.toString() ?? '-';
+                                              final city = g['consignee']?['city']?.toString() ?? '-';
+                                              final isTrans = g['isTranshipment'] == true && (g['transhipmentHub']?.toString().trim().isNotEmpty == true);
+                                              final hub = isTrans ? g['transhipmentHub'].toString().trim() : '';
+                                              final frt = ((g['freightTotal'] as num?) ?? 0).toStringAsFixed(0);
+                                              final fType = (g['freightType'] ?? '').toString();
+
+                                              return Container(
+                                                margin: const EdgeInsets.only(bottom: 8),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: IntrinsicHeight(
+                                                  child: Row(
+                                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                    children: [
+                                                      Container(
+                                                        width: 4,
+                                                        color: isApGc ? const Color(0xFF10B981) : const Color(0xFF2563EB),
+                                                      ),
+                                                      Expanded(
+                                                        child: Padding(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                                                          child: Column(
+                                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                                            children: [
+                                                              Row(
+                                                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                                children: [
+                                                                  Row(
+                                                                    children: [
+                                                                      Text(
+                                                                        gcNo,
+                                                                        style: TextStyle(
+                                                                          fontSize: 12.5,
+                                                                          fontWeight: FontWeight.w900,
+                                                                          color: isApGc ? const Color(0xFF047857) : const Color(0xFF1D4ED8),
+                                                                          fontFamily: 'monospace',
+                                                                        ),
+                                                                      ),
+                                                                      if (isTrans) ...[
+                                                                        const SizedBox(width: 6),
+                                                                        Container(
+                                                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                                                          decoration: BoxDecoration(
+                                                                            color: const Color(0xFFFEF3C7),
+                                                                            borderRadius: BorderRadius.circular(4),
+                                                                          ),
+                                                                          child: Text(
+                                                                            'VIA $hub',
+                                                                            style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
+                                                                          ),
+                                                                        ),
+                                                                      ],
+                                                                    ],
+                                                                  ),
+                                                                  Text(
+                                                                    '₹$frt',
+                                                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                              const SizedBox(height: 3),
+                                                              Text(
+                                                                '$cnor → $cnee',
+                                                                maxLines: 1,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                                                              ),
+                                                              const SizedBox(height: 2),
+                                                              Text(
+                                                                '$arts Pkgs · $city${fType.isNotEmpty ? ' · $fType' : ''}',
+                                                                maxLines: 1,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                  ),
+                                ],
+                              ),
+                      ),
+
+                      // Sticky Bottom Action Bar: Share PDF | Print GDM PDF
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _shareGdmPdf(full),
+                                icon: const Icon(Icons.share_rounded, size: 16),
+                                label: const Text('Share PDF', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF047857),
+                                  backgroundColor: const Color(0xFFECFDF5),
+                                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                                  padding: const EdgeInsets.symmetric(vertical: 11),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  _printGdmFromRegister(full);
+                                },
+                                icon: const Icon(Icons.print_rounded, size: 16),
+                                label: const Text('Print GDM PDF', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0F172A),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(vertical: 11),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }
