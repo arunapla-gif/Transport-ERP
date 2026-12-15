@@ -150,6 +150,53 @@ function normalizeCitySync(raw) {
   return upper;
 }
 
+const KEEP_UPPER_ADDRESS_TOKENS = new Set([
+  'NH', 'SH', 'MIDC', 'GIDC', 'SIDCO', 'SIPCOT', 'KIADB', 'SEZ', 'GST',
+  'PIN', 'II', 'III', 'IV', 'TN', 'KA', 'MH', 'AP', 'TS', 'KL', 'GOA',
+  'HUF', 'LLP', 'PO', 'HO', 'BO',
+]);
+
+const LOWER_JOINERS = new Set(['of', 'and', 'in', 'at', 'by', 'to', 'for', 'with', 'on', 'the']);
+
+/**
+ * Approach A: Standardizes Party Names to clean ALL CAPS.
+ */
+function normalizePartyName(raw) {
+  if (raw === null || raw === undefined) return '';
+  return String(raw).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+/**
+ * Approach A: Standardizes Indian addresses to crisp Title Case while
+ * preserving industrial/highway/state acronyms (NH, MIDC, KIADB, TN, KA).
+ */
+function normalizeAddressTitle(raw) {
+  if (raw === null || raw === undefined) return '';
+  const s = String(raw).trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  return s
+    .split(' ')
+    .map((word, idx) =>
+      word
+        .split('-')
+        .map((dashPart) =>
+          dashPart
+            .split('/')
+            .map((part) => {
+              const letters = part.replace(/[^A-Za-z]/g, '').toUpperCase();
+              if (!letters) return part;
+              if (KEEP_UPPER_ADDRESS_TOKENS.has(letters)) return part.toUpperCase();
+              if (idx > 0 && LOWER_JOINERS.has(part.toLowerCase())) return part.toLowerCase();
+              const lower = part.toLowerCase();
+              return lower.replace(/[a-z]/, (ch) => ch.toUpperCase());
+            })
+            .join('/')
+        )
+        .join('-')
+    )
+    .join(' ');
+}
+
 async function refreshCityCache(prisma) {
   try {
     const rows = await prisma.city.findMany({ where: { isActive: true } });
@@ -253,6 +300,8 @@ async function cleanupExistingCities(prisma) {
 module.exports = {
   DEFAULT_CITIES,
   normalizeCitySync,
+  normalizePartyName,
+  normalizeAddressTitle,
   refreshCityCache,
   seedDefaultCities,
   cleanupExistingCities,

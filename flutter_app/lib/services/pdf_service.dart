@@ -3,6 +3,48 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 class PdfService {
+  static const Set<String> _keepUpperTokens = {
+    'NH', 'SH', 'MIDC', 'GIDC', 'SIDCO', 'SIPCOT', 'KIADB', 'SEZ', 'GST',
+    'PIN', 'II', 'III', 'IV', 'TN', 'KA', 'MH', 'AP', 'TS', 'KL', 'GOA',
+    'HUF', 'LLP', 'PO', 'HO', 'BO',
+  };
+
+  static const Set<String> _lowerJoiners = {
+    'of', 'and', 'in', 'at', 'by', 'to', 'for', 'with', 'on', 'the',
+  };
+
+  /// Smart Title Case for Indian addresses (Approach A):
+  /// Preserves acronyms (NH, MIDC, KIADB, TN, KA) & numbers while making
+  /// multi-line addresses crisp and readable on A5/thermal prints.
+  static String _toTitleAddress(dynamic raw) {
+    final s = (raw ?? '').toString().trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (s.isEmpty) return '';
+    return s.split(' ').asMap().entries.map((entry) {
+      final idx = entry.key;
+      final word = entry.value;
+      if (word.isEmpty) return word;
+      return word.split('-').map((dashPart) {
+        return dashPart.split('/').map((part) {
+          final lettersOnly = part.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
+          if (lettersOnly.isEmpty) return part;
+          if (_keepUpperTokens.contains(lettersOnly)) return part.toUpperCase();
+          if (idx > 0 && _lowerJoiners.contains(part.toLowerCase())) {
+            return part.toLowerCase();
+          }
+          final lower = part.toLowerCase();
+          final firstAlpha = lower.indexOf(RegExp(r'[a-z]'));
+          if (firstAlpha < 0) return lower;
+          return lower.substring(0, firstAlpha) +
+              lower[firstAlpha].toUpperCase() +
+              lower.substring(firstAlpha + 1);
+        }).join('/');
+      }).join('-');
+    }).join(' ');
+  }
+
+  /// Smart Title Case for goods descriptions (e.g. "Cases of Fireworks").
+  static String _toTitleGoods(dynamic raw) => _toTitleAddress(raw);
+
   static String _numberToWords(num number) {
     if (number == 0) return 'ZERO ONLY';
     final int n = number.round();
@@ -251,7 +293,7 @@ class PdfService {
 
       final cnorName =
           '${cnor['name'] ?? gc['consignorName'] ?? '-'}'.trim().toUpperCase();
-      final cnorAddr = (cnor['address'] ?? '').toString().trim().toUpperCase();
+      final cnorAddr = _toTitleAddress(cnor['address'] ?? '');
       final cnorCity = (cnor['city'] ?? originCity).toString().trim().toUpperCase();
       final cnorGstin = (cnor['gstin'] ?? 'URP').toString().trim().toUpperCase();
       // Print phone ONLY when explicitly typed on this GC (never auto-pull from Party Master)
@@ -261,7 +303,7 @@ class PdfService {
 
       final cneeName =
           '${cnee['name'] ?? gc['consigneeName'] ?? '-'}'.trim().toUpperCase();
-      final cneeAddr = (cnee['address'] ?? '').toString().trim().toUpperCase();
+      final cneeAddr = _toTitleAddress(cnee['address'] ?? '');
       final cneeGstin = (cnee['gstin'] ?? 'URP').toString().trim().toUpperCase();
       final cneePhone = (gc['receiverContactPhone'] ?? gc['receiverPhone'] ?? '')
           .toString()
@@ -332,10 +374,10 @@ class PdfService {
             final qty = g['articleCount']?.toString() ??
                 g['articles']?.toString() ??
                 '0';
-            final unitDesc = [
+            final unitDesc = _toTitleGoods([
               (g['units'] ?? '').toString().trim(),
               (g['description'] ?? '').toString().trim(),
-            ].where((s) => s.isNotEmpty).join(' - ').toUpperCase();
+            ].where((s) => s.isNotEmpty).join(' - '));
             final wt = (g['weight'] ?? (i == 0 ? gc['actualWeight'] : null) ?? '-')
                 .toString();
             goodsTableRows.add(

@@ -88,11 +88,11 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.114",
-      buildNumber: 115,
+      version: "1.0.115",
+      buildNumber: 116,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Official City / Station Master + Auto-Normalizer: Shared city autocomplete across GC Entry, GDM, Retail Quick Bill & Party Masters with alias matching (HUBLI -> HUBBALLI, BANGALORE -> BENGALURU) & 1-tap Add New City"
+      releaseNotes: "• Approach A Print & Party Formatting: Crisp ALL CAPS Cities & Party Names + smart Title Case Addresses & Goods on all GC/GDM prints and new/edited Party saves"
     },
     windows: {
       version: winManifest.version,

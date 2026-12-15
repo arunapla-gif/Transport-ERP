@@ -3,7 +3,7 @@ const router = express.Router();
 const prisma = require('../../db');
 const { cacheMiddleware } = require('../../middleware/cache');
 const { enrichPartyWithGstVerification } = require('../../utils/gstAutoVerify');
-const { normalizeCitySync } = require('../../utils/cityNormalizer');
+const { normalizeCitySync, normalizePartyName, normalizeAddressTitle } = require('../../utils/cityNormalizer');
 
 router.get('/', cacheMiddleware(3600), async (req, res) => {
   try {
@@ -247,10 +247,11 @@ router.post('/', async (req, res) => {
 
     // Auto-verify brand-new 15-char GSTIN via AppyFlow (sets migrationType = 'GST_VERIFIED' on success)
     const enriched = await enrichPartyWithGstVerification({ name, stateCode, rest });
-    const finalName = enriched.name;
+    const finalName = normalizePartyName(enriched.name);
     const finalStateCode = enriched.stateCode;
     const finalRest = enriched.rest;
     if (finalRest.city) finalRest.city = normalizeCitySync(finalRest.city);
+    if (finalRest.address) finalRest.address = normalizeAddressTitle(finalRest.address);
 
     const consignor = isEwbAutoCreate
       ? await prisma.consignor.upsert({
@@ -323,6 +324,12 @@ router.put('/:id', async (req, res) => {
           stateCode: enriched.stateCode || stateCode || existing.stateCode
         };
       }
+    }
+    if (updateData.name !== undefined && updateData.name !== null && String(updateData.name).trim() !== '') {
+      updateData.name = normalizePartyName(updateData.name);
+    }
+    if (updateData.address !== undefined && updateData.address !== null && String(updateData.address).trim() !== '') {
+      updateData.address = normalizeAddressTitle(updateData.address);
     }
     if (updateData.city !== undefined && updateData.city !== null && String(updateData.city).trim() !== '') {
       updateData.city = normalizeCitySync(updateData.city);
