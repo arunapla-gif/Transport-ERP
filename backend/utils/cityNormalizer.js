@@ -306,11 +306,18 @@ function normalizeCitySync(raw) {
   if (_aliasMap.has(upper)) {
     return _aliasMap.get(upper);
   }
-  // Handle "LOCALITY, CITY" strings e.g. "SHEREWAD ,HUBLI" or "SALAGAME ROAD,HASSAN"
+  // Handle "TOWN, STATE" (e.g. "MAPUSA, GOA" -> "MAPUSA") and "LOCALITY, CITY" (e.g. "SHEREWAD ,HUBLI" -> "HUBBALLI")
   if (upper.includes(',')) {
-    const tail = upper.split(',').pop().trim();
-    if (tail && _aliasMap.has(tail)) {
-      return _aliasMap.get(tail);
+    const parts = upper.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const head = parts[0];
+      const tail = parts[parts.length - 1];
+      if (_aliasMap.has(head) && _aliasMap.get(head) !== 'GOA') {
+        return _aliasMap.get(head);
+      }
+      if (_aliasMap.has(tail) && _aliasMap.get(tail) !== 'GOA') {
+        return _aliasMap.get(tail);
+      }
     }
   }
   return upper;
