@@ -73,26 +73,129 @@ const DEFAULT_CITIES = [
   { name: 'VELLORE', state: 'Tamil Nadu', aliases: '', isHub: false },
   { name: 'PUDUCHERRY', state: 'Puducherry', aliases: 'PONDICHERRY, PONDY', isHub: false },
 
-  // Goa
+  // Goa (North Goa & South Goa)
   { name: 'GOA', state: 'Goa', aliases: '', isHub: true },
-  { name: 'PANAJI', state: 'Goa', aliases: 'PANJIM', isHub: true },
-  { name: 'MARGAO', state: 'Goa', aliases: 'MADGAON', isHub: false },
-  { name: 'MAPUSA', state: 'Goa', aliases: '', isHub: false },
-  { name: 'PONDA', state: 'Goa', aliases: '', isHub: false },
-  { name: 'VASCO', state: 'Goa', aliases: 'VASCO DA GAMA', isHub: false },
+  { name: 'PANAJI', state: 'Goa', aliases: 'PANJIM, PONJE', isHub: true },
+  { name: 'MAPUSA', state: 'Goa', aliases: 'MAPUCA, MAPSA', isHub: true },
+  { name: 'PONDA', state: 'Goa', aliases: 'PHONDA', isHub: true },
+  { name: 'BICHOLIM', state: 'Goa', aliases: 'BICHOLI', isHub: false },
+  { name: 'PERNEM', state: 'Goa', aliases: 'PEDNE', isHub: false },
+  { name: 'SANQUELIM', state: 'Goa', aliases: 'SANKHALI, SANQUELI', isHub: false },
+  { name: 'VALPOI', state: 'Goa', aliases: 'VALPOY', isHub: false },
+  { name: 'PORVORIM', state: 'Goa', aliases: 'ALTO PORVORIM', isHub: false },
+  { name: 'CALANGUTE', state: 'Goa', aliases: '', isHub: false },
+  { name: 'CANDOLIM', state: 'Goa', aliases: '', isHub: false },
+  { name: 'OLD GOA', state: 'Goa', aliases: 'VELHA GOA', isHub: false },
+  { name: 'TIVIM', state: 'Goa', aliases: 'THIVIM', isHub: false },
+  { name: 'CORLIM', state: 'Goa', aliases: 'KHORLIM', isHub: false },
+  { name: 'MARGAO', state: 'Goa', aliases: 'MADGAON, MARGAON', isHub: true },
+  { name: 'VASCO', state: 'Goa', aliases: 'VASCO DA GAMA, VASCO-DA-GAMA, MORMUGAO', isHub: true },
+  { name: 'VERNA', state: 'Goa', aliases: 'VERNA INDUSTRIAL ESTATE', isHub: false },
+  { name: 'CURCHOREM', state: 'Goa', aliases: 'KUDCHADE, CACORA', isHub: false },
+  { name: 'QUEPEM', state: 'Goa', aliases: 'KEPEM', isHub: false },
+  { name: 'CUNCOLIM', state: 'Goa', aliases: 'KUNKALLI', isHub: false },
+  { name: 'SANGUEM', state: 'Goa', aliases: 'SANGE', isHub: false },
+  { name: 'CANACONA', state: 'Goa', aliases: 'CHAUDI, KANKON', isHub: false },
+  { name: 'FATORDA', state: 'Goa', aliases: '', isHub: false },
+  { name: 'NAVELIM', state: 'Goa', aliases: '', isHub: false },
+  { name: 'CHICALIM', state: 'Goa', aliases: '', isHub: false },
+  { name: 'DABOLIM', state: 'Goa', aliases: '', isHub: false },
 
-  // Maharashtra
+  // Maharashtra — Major Hubs + All 9 Southern Districts
   { name: 'PUNE', state: 'Maharashtra', aliases: 'POONA', isHub: true },
   { name: 'MUMBAI', state: 'Maharashtra', aliases: 'BOMBAY', isHub: true },
-  { name: 'KOLHAPUR', state: 'Maharashtra', aliases: 'KOLAPUR', isHub: true },
-  { name: 'SANGLI', state: 'Maharashtra', aliases: 'SANGALI', isHub: true },
-  { name: 'MIRAJ', state: 'Maharashtra', aliases: '', isHub: false },
-  { name: 'SATARA', state: 'Maharashtra', aliases: '', isHub: false },
-  { name: 'SOLAPUR', state: 'Maharashtra', aliases: 'SHOLAPUR', isHub: true },
-  { name: 'ICHALKARANJI', state: 'Maharashtra', aliases: '', isHub: false },
-  { name: 'KARAD', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'NASHIK', state: 'Maharashtra', aliases: 'NASIK', isHub: false },
   { name: 'NAGPUR', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 1. Kolhapur District
+  { name: 'KOLHAPUR', state: 'Maharashtra', aliases: 'KOLAPUR, KOP', isHub: true },
+  { name: 'ICHALKARANJI', state: 'Maharashtra', aliases: 'ICHALKARANJ', isHub: false },
+  { name: 'JAYSINGPUR', state: 'Maharashtra', aliases: 'JAISINGPUR, JAYSINGHPUR', isHub: false },
+  { name: 'GADHINGLAJ', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KAGAL', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KURUNDWAD', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MALKAPUR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MURGUD', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'PANHALA', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 2. Sangli District
+  { name: 'SANGLI', state: 'Maharashtra', aliases: 'SANGALI, SGL', isHub: true },
+  { name: 'MIRAJ', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'ISLAMPUR', state: 'Maharashtra', aliases: 'URAN ISLAMPUR', isHub: false },
+  { name: 'VITA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'TASGAON', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'ASHTA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'PALUS', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'JATH', state: 'Maharashtra', aliases: 'JAT', isHub: false },
+  { name: 'KAVATHE MAHANKAL', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 3. Satara District (includes NUNE)
+  { name: 'SATARA', state: 'Maharashtra', aliases: 'STR', isHub: false },
+  { name: 'KARAD', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'NUNE', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'PHALTAN', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'WAI', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MAHABALESHWAR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'PANCHGANI', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'RAHIMATPUR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KOREGAON', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'SHIRWAL', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 4. Solapur District
+  { name: 'SOLAPUR', state: 'Maharashtra', aliases: 'SHOLAPUR, SUR', isHub: true },
+  { name: 'PANDHARPUR', state: 'Maharashtra', aliases: 'PANDARPUR', isHub: false },
+  { name: 'BARSHI', state: 'Maharashtra', aliases: 'BARSI', isHub: false },
+  { name: 'AKKALKOT', state: 'Maharashtra', aliases: 'AKALKOT', isHub: false },
+  { name: 'SANGOLA', state: 'Maharashtra', aliases: 'SANGOLE', isHub: false },
+  { name: 'MANGALWEDHA', state: 'Maharashtra', aliases: 'MANGALVEDHE', isHub: false },
+  { name: 'KURDUWADI', state: 'Maharashtra', aliases: 'KURDUVADI', isHub: false },
+  { name: 'KARMALA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MOHOL', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 5. Sindhudurg District (South Konkan)
+  { name: 'SAWANTWADI', state: 'Maharashtra', aliases: 'SAVANTWADI', isHub: false },
+  { name: 'KUDAL', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KANKAVLI', state: 'Maharashtra', aliases: 'KANKAVALI', isHub: false },
+  { name: 'MALVAN', state: 'Maharashtra', aliases: 'MALWAN', isHub: false },
+  { name: 'VENGURLA', state: 'Maharashtra', aliases: 'VENGURLE', isHub: false },
+  { name: 'ORAS', state: 'Maharashtra', aliases: 'OROS, SINDHUDURG NAGARI', isHub: false },
+  { name: 'DEVGAD', state: 'Maharashtra', aliases: 'DEOGAD', isHub: false },
+
+  // 6. Ratnagiri District (South Konkan)
+  { name: 'RATNAGIRI', state: 'Maharashtra', aliases: 'RTN', isHub: false },
+  { name: 'CHIPLUN', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KHED', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'RAJAPUR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'LANJA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'DAPOLI', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'GUHAGAR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'SANGAMESHWAR', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 7. Dharashiv District (formerly Osmanabad)
+  { name: 'DHARASHIV', state: 'Maharashtra', aliases: 'OSMANABAD, USMANABAD', isHub: false },
+  { name: 'TULJAPUR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'OMERGA', state: 'Maharashtra', aliases: 'UMERGA', isHub: false },
+  { name: 'KALAMB', state: 'Maharashtra', aliases: 'KALAM', isHub: false },
+  { name: 'PARANDA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'BHOOM', state: 'Maharashtra', aliases: 'BHUM', isHub: false },
+
+  // 8. Latur District
+  { name: 'LATUR', state: 'Maharashtra', aliases: 'LUR', isHub: true },
+  { name: 'UDGIR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'AHMEDPUR', state: 'Maharashtra', aliases: 'AHMADPUR', isHub: false },
+  { name: 'AUSA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'NILANGA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'CHAKUR', state: 'Maharashtra', aliases: '', isHub: false },
+
+  // 9. Nanded District
+  { name: 'NANDED', state: 'Maharashtra', aliases: 'NED', isHub: true },
+  { name: 'DEGLOOR', state: 'Maharashtra', aliases: 'DEGLUR', isHub: false },
+  { name: 'KINWAT', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MUKHED', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'HADGAON', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'DHARMABAD', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KANDHAR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'LOHA', state: 'Maharashtra', aliases: '', isHub: false },
 
   // Kerala & AP/Telangana
   { name: 'KOCHI', state: 'Kerala', aliases: 'COCHIN, ERNAKULAM', isHub: true },
@@ -228,7 +331,12 @@ async function seedDefaultCities(prisma) {
     try {
       await prisma.city.upsert({
         where: { name: c.name },
-        update: {},
+        update: {
+          state: c.state,
+          aliases: c.aliases || null,
+          isHub: Boolean(c.isHub),
+          isActive: true,
+        },
         create: {
           name: c.name,
           state: c.state,
