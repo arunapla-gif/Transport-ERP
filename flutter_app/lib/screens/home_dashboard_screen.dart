@@ -13,6 +13,74 @@ class HomeDashboardScreen extends StatefulWidget {
 }
 
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
+  bool _loadingKpis = true;
+  double _todayFreight = 0;
+  int _todayGcCount = 0;
+  int _todayPkgs = 0;
+  int _inGodownCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMobileKpis();
+  }
+
+  Future<void> _loadMobileKpis() async {
+    try {
+      final now = DateTime.now();
+      final today =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final branch = AuthService.activeBranch;
+      final branchParam = (branch.isNotEmpty && branch != 'ALL') ? '&branch=$branch' : '';
+
+      final results = await Future.wait([
+        ApiService.getReportGcs('fromDate=$today&toDate=$today&limit=200$branchParam'),
+        ApiService.getReportGcs('status=Booked&limit=1$branchParam'),
+      ]);
+
+      final todayRes = results[0];
+      final godownRes = results[1];
+      final List<dynamic> todayRows = (todayRes['data'] as List?) ?? [];
+
+      double freightSum = 0;
+      int pkgSum = 0;
+      for (final row in todayRows) {
+        if (row is Map) {
+          freightSum += double.tryParse((row['freightTotal'] ?? 0).toString()) ?? 0;
+          pkgSum += int.tryParse((row['totalQuantity'] ?? row['quantity'] ?? 0).toString()) ?? 0;
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _todayFreight = freightSum;
+          _todayGcCount = int.tryParse((todayRes['total'] ?? todayRows.length).toString()) ?? todayRows.length;
+          _todayPkgs = pkgSum;
+          _inGodownCount = int.tryParse((godownRes['total'] ?? 0).toString()) ?? 0;
+          _loadingKpis = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadingKpis = false);
+      }
+    }
+  }
+
+  String _formatInr(double amount) {
+    final int rounded = amount.round();
+    final String digits = rounded.abs().toString();
+    if (digits.length <= 3) return '${rounded < 0 ? '-' : ''}₹$digits';
+    final String last3 = digits.substring(digits.length - 3);
+    final String prefixDigits = digits.substring(0, digits.length - 3);
+    final List<String> groups = [];
+    for (int i = prefixDigits.length; i > 0; i -= 2) {
+      final start = (i - 2) < 0 ? 0 : i - 2;
+      groups.insert(0, prefixDigits.substring(start, i));
+    }
+    return '${rounded < 0 ? '-' : ''}₹${groups.join(',')},$last3';
+  }
+
   void _openGdmSearchDialog() {
     showDialog(
       context: context,
@@ -24,6 +92,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 700;
+
+    if (isMobile) {
+      return _buildMobileBentoHome();
+    }
 
     return AutoSmoothScroll(
       padding: EdgeInsets.symmetric(
@@ -207,6 +279,370 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE 4C: MODERN BENTO GRID HOME
+  // ===========================================================================
+  Widget _buildMobileBentoHome() {
+    final List<({String label, IconData icon, Color bg, Color fg, VoidCallback onTap})> ops = [
+      if (AuthService.canAccessScreen(1))
+        (
+          label: 'Inward',
+          icon: Icons.qr_code_scanner_rounded,
+          bg: const Color(0xFFEEF2FF),
+          fg: const Color(0xFF4F46E5),
+          onTap: () => widget.onNavigate(1),
+        ),
+      if (AuthService.canAccessScreen(0))
+        (
+          label: 'New GC',
+          icon: Icons.note_add_rounded,
+          bg: const Color(0xFFDBEAFE),
+          fg: const Color(0xFF2563EB),
+          onTap: () => widget.onNavigate(0),
+        ),
+      if (AuthService.canAccessScreen(23))
+        (
+          label: 'Quick Bill',
+          icon: Icons.flash_on_rounded,
+          bg: const Color(0xFFFFEDD5),
+          fg: const Color(0xFFEA580C),
+          onTap: () => widget.onNavigate(23),
+        ),
+      if (AuthService.canAccessScreen(2))
+        (
+          label: 'Manifest',
+          icon: Icons.local_shipping_rounded,
+          bg: const Color(0xFFD1FAE5),
+          fg: const Color(0xFF059669),
+          onTap: () => widget.onNavigate(2),
+        ),
+      if (AuthService.canAccessScreen(9))
+        (
+          label: 'Register',
+          icon: Icons.list_alt_rounded,
+          bg: const Color(0xFFE0F2FE),
+          fg: const Color(0xFF0284C7),
+          onTap: () => widget.onNavigate(9),
+        ),
+      if (AuthService.canAccessScreen(16))
+        (
+          label: 'Print Hub',
+          icon: Icons.print_rounded,
+          bg: const Color(0xFFF3E8FF),
+          fg: const Color(0xFF7C3AED),
+          onTap: () => widget.onNavigate(16),
+        )
+      else
+        (
+          label: 'Find GDM',
+          icon: Icons.manage_search_rounded,
+          bg: const Color(0xFFF3E8FF),
+          fg: const Color(0xFF7C3AED),
+          onTap: _openGdmSearchDialog,
+        ),
+    ];
+
+    final List<({String label, IconData icon, int index})> shortcuts = [
+      if (AuthService.canAccessScreen(10))
+        (label: 'Parties', icon: Icons.people_outline_rounded, index: 10),
+      if (AuthService.canAccessScreen(8))
+        (label: 'Fleet', icon: Icons.directions_bus_outlined, index: 8),
+      if (AuthService.canAccessScreen(7))
+        (label: 'Accounts', icon: Icons.account_balance_wallet_outlined, index: 7),
+      if (AuthService.canAccessScreen(17))
+        (label: 'Reports', icon: Icons.bar_chart_rounded, index: 17),
+    ];
+
+    return Container(
+      color: const Color(0xFFF1F5F9),
+      child: RefreshIndicator(
+        color: const Color(0xFF4F46E5),
+        onRefresh: _loadMobileKpis,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          children: [
+            // Row 1: Asymmetric Bento KPI Row (1.25 : 1)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Dark Navy: Today's Freight
+                  Expanded(
+                    flex: 13,
+                    child: Material(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => widget.onNavigate(9),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                "TODAY'S FREIGHT",
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF94A3B8),
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _loadingKpis ? '—' : _formatInr(_todayFreight),
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _loadingKpis
+                                    ? 'Syncing live…'
+                                    : '$_todayGcCount GCs • $_todayPkgs Pkgs',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF34D399),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  // Warm Amber: In Godown
+                  Expanded(
+                    flex: 10,
+                    child: Material(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => widget.onNavigate(2),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'IN GODOWN',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFB45309),
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _loadingKpis ? '—' : '$_inGodownCount',
+                                style: const TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF92400E),
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Ready to load →',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFB45309),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 11),
+
+            // Row 2: 3x2 Compact White Bento Operations Grid
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: ops.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 9,
+                childAspectRatio: 1.04,
+              ),
+              itemBuilder: (context, i) {
+                final op = ops[i];
+                return Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: op.onTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: op.bg,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(op.icon, size: 21, color: op.fg),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            op.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            // Row 3: Masters & Accounts Strip
+            if (shortcuts.isNotEmpty) ...[
+              const SizedBox(height: 11),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MASTERS & ACCOUNTS',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (int i = 0; i < shortcuts.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: Material(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(11),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(11),
+                                onTap: () => widget.onNavigate(shortcuts[i].index),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                                  child: Column(
+                                    children: [
+                                      Icon(shortcuts[i].icon, size: 18, color: const Color(0xFF334155)),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        shortcuts[i].label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF1E293B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Row 4: Quick GDM Lookup Bar
+            const SizedBox(height: 10),
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _openGdmSearchDialog,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.manage_search_rounded, size: 19, color: Color(0xFF7C3AED)),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Quick GDM & Vehicle Manifest Lookup',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 19, color: Color(0xFF94A3B8)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

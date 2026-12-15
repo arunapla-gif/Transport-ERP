@@ -123,6 +123,11 @@ class _SystemBootScreenState extends State<SystemBootScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isMobile = MediaQuery.of(context).size.width < 640;
+    if (isMobile) {
+      return _buildMobileLightStepper();
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: Center(
@@ -560,6 +565,377 @@ class _SystemBootScreenState extends State<SystemBootScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE 3C (LIGHT): COMPACT LIVE STEPPER
+  // ===========================================================================
+  Widget _buildMobileLightStepper() {
+    final BootState dbCombined = _databaseState == BootState.error || _serverState == BootState.error
+        ? BootState.error
+        : (_databaseState == BootState.success && _serverState == BootState.success)
+            ? BootState.success
+            : (_databaseState == BootState.loading || _serverState == BootState.loading || _networkState == BootState.loading)
+                ? BootState.loading
+                : BootState.pending;
+
+    final String headline = _errorMessage != null
+        ? 'Connection Issue'
+        : _isBootComplete
+            ? 'Ready to Dispatch'
+            : 'Starting Workspace…';
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Brand Chip + Eyebrow
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF4F46E5), Color(0xFF2563EB)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF4F46E5).withValues(alpha: 0.24),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        'AP',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'SYSTEM CHECK',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF4F46E5),
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  headline,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0F172A),
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Compact Light Live Stepper Card (3 Clean Rows)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      _buildMobileStepperRow(
+                        label: 'Cloud & Postgres DB',
+                        state: dbCombined,
+                        successLabel: _healthLatencyMs != null ? '✓ ${_healthLatencyMs}ms' : '✓ Online',
+                      ),
+                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      _buildMobileStepperRow(
+                        label: 'Masters & Auth Keys',
+                        state: _authState,
+                        successLabel: '✓ Synced',
+                      ),
+                      const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      _buildMobileStepperRow(
+                        label: 'WhiteBooks EWB API',
+                        state: _whitebooksState,
+                        successLabel: '✓ Online',
+                        warningLabel: '⚠ Offline',
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 18),
+                  _buildErrorBox(),
+                ],
+
+                const SizedBox(height: 22),
+
+                // Primary & Secondary CTAs
+                if (_isBootComplete) ...[
+                  if (widget.isAdmin) ...[
+                    // Primary Gradient CTA: MAIN Branch
+                    Container(
+                      width: double.infinity,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF4F46E5), Color(0xFF2563EB)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF4F46E5).withValues(alpha: 0.28),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () async {
+                            await AuthService.setActiveBranch('MAIN');
+                            if (mounted) {
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                              );
+                            }
+                          },
+                          child: const Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Enter MAIN Branch (Sivakasi)',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 19),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Secondary Light Outlined CTA: AP BNG Branch
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          await AuthService.setActiveBranch('AP_BNG');
+                          if (mounted) {
+                            Navigator.of(context).pushReplacement(
+                              MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                            );
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: const Color(0xFF334155),
+                          side: const BorderSide(color: Color(0xFFE2E8F0), width: 1.4),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          'Enter AP BNG Branch (Bengaluru)',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else
+                    Container(
+                      width: double.infinity,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF4F46E5), Color(0xFF2563EB)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            Navigator.of(context).pushReplacement(
+                              MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                            );
+                          },
+                          child: const Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Proceed to Operations',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 19),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ] else if (_errorMessage == null)
+                  Container(
+                    width: double.infinity,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF4F46E5),
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Preparing workspace…',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileStepperRow({
+    required String label,
+    required BootState state,
+    required String successLabel,
+    String warningLabel = '⚠ Warning',
+  }) {
+    Widget trailing;
+    switch (state) {
+      case BootState.success:
+        trailing = Text(
+          successLabel,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF059669),
+          ),
+        );
+        break;
+      case BootState.warning:
+        trailing = Text(
+          warningLabel,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFD97706),
+          ),
+        );
+        break;
+      case BootState.error:
+        trailing = const Text(
+          '✕ Failed',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFE11D48),
+          ),
+        );
+        break;
+      case BootState.loading:
+        trailing = const SizedBox(
+          width: 15,
+          height: 15,
+          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4F46E5)),
+        );
+        break;
+      case BootState.pending:
+        trailing = const Text(
+          'Waiting…',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF94A3B8),
+          ),
+        );
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1E293B),
+            ),
+          ),
+          trailing,
+        ],
       ),
     );
   }

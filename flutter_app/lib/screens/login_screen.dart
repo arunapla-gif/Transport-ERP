@@ -113,6 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _handleKeyPress(String digit) {
     if (_isAuthenticating) return;
     if (_pin.length < 4) {
+      HapticFeedback.lightImpact();
       setState(() {
         _pin += digit;
         _errorMessage = null;
@@ -126,8 +127,20 @@ class _LoginScreenState extends State<LoginScreen> {
   void _handleDelete() {
     if (_isAuthenticating) return;
     if (_pin.isNotEmpty) {
+      HapticFeedback.selectionClick();
       setState(() {
         _pin = _pin.substring(0, _pin.length - 1);
+        _errorMessage = null;
+      });
+    }
+  }
+
+  void _handleClearPin() {
+    if (_isAuthenticating) return;
+    if (_pin.isNotEmpty) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _pin = '';
         _errorMessage = null;
       });
     }
@@ -354,6 +367,12 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final bool isDesktop = screenWidth >= 640;
+
+    if (!isDesktop) {
+      return _selectedUser == null
+          ? _buildMobileProfileSheet()
+          : _buildMobilePinMinimalist();
+    }
 
     return Scaffold(
       backgroundColor: _slate50,
@@ -1085,6 +1104,793 @@ class _LoginScreenState extends State<LoginScreen> {
               fontWeight: FontWeight.w700,
               color: isDelete ? _slate500 : _slate900,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE 1A: FINTECH CLEAN SHEET — PROFILE SELECTOR
+  // ===========================================================================
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'U';
+    if (parts.length == 1) {
+      return parts[0].length >= 2
+          ? parts[0].substring(0, 2).toUpperCase()
+          : parts[0].toUpperCase();
+    }
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
+
+  (Color, Color) _avatarPalette(String username, bool isAdmin) {
+    if (isAdmin) return (const Color(0xFFFEF3C7), const Color(0xFFB45309));
+    const palettes = [
+      (Color(0xFFE0E7FF), Color(0xFF3730A3)), // Indigo
+      (Color(0xFFD1FAE5), Color(0xFF047857)), // Emerald
+      (Color(0xFFE0F2FE), Color(0xFF0369A1)), // Sky
+      (Color(0xFFFFE4E6), Color(0xFFBE123C)), // Rose
+      (Color(0xFFF3E8FF), Color(0xFF6B21A8)), // Purple
+    ];
+    final hash = username.codeUnits.fold<int>(0, (acc, c) => acc + c);
+    return palettes[hash % palettes.length];
+  }
+
+  Widget _buildBranchPill(String branch) {
+    final bool isBng = branch == 'AP_BNG';
+    final bool isAll = branch == 'ALL';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: isBng
+            ? const Color(0xFFFEF3C7)
+            : isAll
+                ? const Color(0xFFE0E7FF)
+                : const Color(0xFFD1FAE5),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        isBng ? 'AP BNG' : branch,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.3,
+          color: isBng
+              ? const Color(0xFFB45309)
+              : isAll
+                  ? const Color(0xFF3730A3)
+                  : const Color(0xFF047857),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileProfileSheet() {
+    // Primary "Continue As" profile: last used user or first user
+    Map<String, dynamic>? featuredUser;
+    if (_users.isNotEmpty) {
+      if (_lastUserId != null) {
+        final match = _users.where((u) => u['id']?.toString() == _lastUserId).toList();
+        featuredUser = match.isNotEmpty
+            ? Map<String, dynamic>.from(match.first as Map)
+            : Map<String, dynamic>.from(_users.first as Map);
+      } else {
+        featuredUser = Map<String, dynamic>.from(_users.first as Map);
+      }
+    }
+
+    final List<Map<String, dynamic>> otherUsers = _users
+        .where((u) => featuredUser == null || u['id']?.toString() != featuredUser['id']?.toString())
+        .where((u) {
+          if (_branchFilter == 'ALL') return true;
+          final b = (u['branch'] ?? 'MAIN').toString().toUpperCase();
+          return b == _branchFilter || b == 'ALL';
+        })
+        .map((u) => Map<String, dynamic>.from(u as Map))
+        .toList();
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: _slate50,
+        body: Column(
+          children: [
+            // Deep Indigo Curved Hero Header
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF1E1B4B), Color(0xFF312E81), Color(0xFF4338CA)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 14, 34),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'AP',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'AP.BELL ERP',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _errorMessage != null
+                                        ? const Color(0xFFFB7185)
+                                        : const Color(0xFF34D399),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'Sivakasi • Cloud Connected',
+                                  style: TextStyle(
+                                    color: Color(0xFFC7D2FE),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _showServerConfigDialog,
+                        tooltip: 'Server Settings',
+                        icon: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.settings_rounded, color: Colors.white, size: 18),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Elevated "Continue As" Card (overlaps the curved hero by 20px)
+            if (!_isLoadingUsers && _errorMessage == null && featuredUser != null)
+              Transform.translate(
+                offset: const Offset(0, -22),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _buildMobileFeaturedCard(featuredUser),
+                ),
+              ),
+
+            // Body Content (Loading / Error / Staff List)
+            Expanded(
+              child: _isLoadingUsers
+                  ? const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(color: _indigo600, strokeWidth: 3),
+                          SizedBox(height: 14),
+                          Text(
+                            'Connecting to AP.BELL Cloud…',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _slate500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : _errorMessage != null
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: const Color(0xFFFECDD3)),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.cloud_off_rounded, color: Color(0xFFE11D48), size: 36),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _errorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFFBE123C),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      ElevatedButton.icon(
+                                        onPressed: _fetchUsers,
+                                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                                        label: const Text('Retry'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: _indigo600,
+                                          foregroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      OutlinedButton.icon(
+                                        onPressed: _showServerConfigDialog,
+                                        icon: const Icon(Icons.dns_rounded, size: 16),
+                                        label: const Text('Server'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: _slate700,
+                                          side: const BorderSide(color: _slate300),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            // Section Header + Branch Filter Pills
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(18, 0, 16, 10),
+                              child: Row(
+                                children: [
+                                  const Text(
+                                    'STAFF PROFILES',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: _slate500,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (_users.length > 3)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (final opt in const [
+                                          ('ALL', 'All'),
+                                          ('MAIN', 'MAIN'),
+                                          ('AP_BNG', 'BNG'),
+                                        ])
+                                          Padding(
+                                            padding: const EdgeInsets.only(left: 5),
+                                            child: GestureDetector(
+                                              onTap: () => setState(() => _branchFilter = opt.$1),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: _branchFilter == opt.$1 ? _slate900 : _slate200,
+                                                  borderRadius: BorderRadius.circular(7),
+                                                ),
+                                                child: Text(
+                                                  opt.$2,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: _branchFilter == opt.$1 ? Colors.white : _slate700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ),
+
+                            // Scrollable Full-Width Staff Profile Rows
+                            Expanded(
+                              child: ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                itemCount: otherUsers.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 9),
+                                itemBuilder: (context, index) => _buildMobileUserRow(otherUsers[index]),
+                              ),
+                            ),
+                          ],
+                        ),
+            ),
+
+            // Subtle Version & Update Footer
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: InkWell(
+                  onTap: () => UpdateService.checkForUpdate(context, manual: true),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.verified_outlined, size: 13, color: _slate500),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${UpdateService.buildLabel}  •  Tap to check updates',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _slate500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileFeaturedCard(Map<String, dynamic> user) {
+    final String username = (user['username'] ?? 'User').toString();
+    final String role = (user['role'] ?? 'worker').toString().toUpperCase();
+    final String branch = (user['branch'] ?? 'MAIN').toString().toUpperCase();
+    final bool isAdmin = role == 'ADMIN';
+    final (bg, fg) = _avatarPalette(username, isAdmin);
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 0,
+      child: InkWell(
+        onTap: () => _handleUserSelect(user),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _slate200),
+            boxShadow: [
+              BoxShadow(
+                color: _slate900.withValues(alpha: 0.08),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials(username),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: fg),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'CONTINUE AS',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: _indigo600,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: _slate900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE0E7FF),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            '$role • ${branch == 'AP_BNG' ? 'AP BNG' : branch}',
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF3730A3),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  color: _indigo600,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileUserRow(Map<String, dynamic> user) {
+    final String username = (user['username'] ?? 'User').toString();
+    final String role = (user['role'] ?? 'worker').toString();
+    final String branch = (user['branch'] ?? 'MAIN').toString().toUpperCase();
+    final bool isAdmin = role.toLowerCase() == 'admin';
+    final (bg, fg) = _avatarPalette(username, isAdmin);
+    final String roleLabel = role.isNotEmpty
+        ? '${role[0].toUpperCase()}${role.substring(1).toLowerCase()}'
+        : 'Operator';
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: () => _handleUserSelect(user),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _slate200),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials(username),
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: fg),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: _slate900,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      roleLabel,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: _slate500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _buildBranchPill(branch),
+              const SizedBox(width: 6),
+              const Icon(Icons.chevron_right_rounded, color: _slate300, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE 2A: BANKING MINIMALIST PIN TYPING (GPAY / APPLE STYLE)
+  // ===========================================================================
+  Widget _buildMobilePinMinimalist() {
+    final String username = (_selectedUser?['username'] ?? 'User').toString();
+    final String role = (_selectedUser?['role'] ?? 'worker').toString().toUpperCase();
+    final String branch = (_selectedUser?['branch'] ?? 'MAIN').toString().toUpperCase();
+    final bool isAdmin = role == 'ADMIN';
+    final (bg, fg) = _avatarPalette(username, isAdmin);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            children: [
+              // Clean Top Bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 16, 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _isAuthenticating ? null : _handleBackToUsers,
+                      icon: const Icon(Icons.arrow_back_rounded, size: 18, color: _indigo600),
+                      label: const Text(
+                        'Switch User',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: _indigo600,
+                        ),
+                      ),
+                    ),
+                    _buildBranchPill(branch == 'ALL' ? role : branch),
+                  ],
+                ),
+              ),
+
+              const Spacer(flex: 2),
+
+              // Avatar + Name + Prompt
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Text(
+                  _initials(username),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: fg),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                username,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: _slate900,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Enter your 4-digit PIN',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: _slate500,
+                ),
+              ),
+
+              const SizedBox(height: 26),
+
+              // 4 Minimalist Circular PIN Dots
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(4, (i) {
+                  final filled = _pin.length > i;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOutBack,
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    width: filled ? 17 : 15,
+                    height: filled ? 17 : 15,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: filled ? _indigo600 : Colors.transparent,
+                      border: Border.all(
+                        color: _errorMessage != null
+                            ? const Color(0xFFE11D48)
+                            : filled
+                                ? _indigo600
+                                : _slate300,
+                        width: 2.2,
+                      ),
+                    ),
+                  );
+                }),
+              ),
+
+              const SizedBox(height: 18),
+
+              // Status / Error Feedback
+              SizedBox(
+                height: 24,
+                child: _isAuthenticating
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: _indigo600),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Verifying PIN…',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: _indigo600,
+                            ),
+                          ),
+                        ],
+                      )
+                    : _errorMessage != null
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Text(
+                              _errorMessage!,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFE11D48),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+              ),
+
+              const Spacer(flex: 2),
+
+              // Borderless GPay / Apple Style Numpad
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 22),
+                child: Column(
+                  children: [
+                    _buildMinimalPadRow(['1', '2', '3']),
+                    const SizedBox(height: 10),
+                    _buildMinimalPadRow(['4', '5', '6']),
+                    const SizedBox(height: 10),
+                    _buildMinimalPadRow(['7', '8', '9']),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _buildMinimalPadAction(
+                          label: 'Clear',
+                          onTap: _handleClearPin,
+                        ),
+                        _buildMinimalPadDigit('0'),
+                        _buildMinimalPadAction(
+                          icon: Icons.backspace_outlined,
+                          onTap: _handleDelete,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMinimalPadRow(List<String> digits) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: digits.map(_buildMinimalPadDigit).toList(),
+    );
+  }
+
+  Widget _buildMinimalPadDigit(String digit) {
+    return Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _handleKeyPress(digit),
+        splashColor: _indigo500.withValues(alpha: 0.14),
+        highlightColor: _slate100,
+        child: SizedBox(
+          width: 72,
+          height: 64,
+          child: Center(
+            child: Text(
+              digit,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w600,
+                color: _slate900,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMinimalPadAction({String? label, IconData? icon, required VoidCallback onTap}) {
+    return Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: _slate200,
+        child: SizedBox(
+          width: 72,
+          height: 64,
+          child: Center(
+            child: icon != null
+                ? Icon(icon, size: 24, color: _slate500)
+                : Text(
+                    label ?? '',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: _slate500,
+                    ),
+                  ),
           ),
         ),
       ),

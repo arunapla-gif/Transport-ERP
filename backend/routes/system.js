@@ -88,11 +88,11 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.109",
-      buildNumber: 110,
+      version: "1.0.110",
+      buildNumber: 111,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• GC & GDM Register Mobile Polish: Collapsible Filters (3.5x more list space), slim 1-line KPI strip, search clear button, pull-to-refresh & GDM Transport Through detail"
+      releaseNotes: "• Mobile Redesign (1A/2A/3C/4C): Fintech Clean Sheet Profile Selector, Banking Minimalist PIN keypad with haptics, Light Live Boot Stepper, and Modern Bento Home Grid with live Today's Freight & Godown count"
     },
     windows: {
       version: winManifest.version,
