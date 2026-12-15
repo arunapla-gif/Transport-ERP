@@ -48,6 +48,60 @@ class _GcListScreenState extends State<GcListScreen> {
   Timer? _gdmSearchDebounce;
   String _gdmStatusFilter = 'ALL';
   String _gdmDateFilter = 'ALL'; // 'ALL', 'TODAY', '7D', '30D'
+  bool _showMobileGcFilters = false;
+  bool _showMobileGdmFilters = false;
+
+  int get _activeGcFilterCount {
+    int n = 0;
+    if (_selectedCompany != 'ALL') n++;
+    if (_selectedDateFilter != 'ALL') n++;
+    if (_selectedFilter != 'ALL') n++;
+    if (_selectedGodown != 'ALL') n++;
+    if (_onlyInGodown) n++;
+    return n;
+  }
+
+  int get _activeGdmFilterCount {
+    int n = 0;
+    if (_gdmStatusFilter != 'ALL') n++;
+    if (_gdmDateFilter != 'ALL') n++;
+    return n;
+  }
+
+  Widget _buildMobileKpiStrip(List<({String label, String value, Color color})> items) {
+    return SizedBox(
+      height: 34,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (_, i) {
+          final it = items[i];
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${it.label}: ',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                ),
+                Text(
+                  it.value,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: it.color),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -196,6 +250,13 @@ class _GcListScreenState extends State<GcListScreen> {
                   Text('Balance: Rs. ${(full['balanceAmount'] ?? 0)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFDC2626))),
                   if ((full['cewbNumber']?.toString() ?? '').isNotEmpty)
                     Text('CEWB: ${full['cewbNumber']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF4338CA))),
+                  if ((full['transportThrough']?.toString() ?? '').trim().isNotEmpty)
+                    Text(
+                      full['transportThrough'] == 'Lorry Supplier' && (full['supplierName']?.toString() ?? '').trim().isNotEmpty
+                          ? 'Through: ${full['supplierName']}${(full['supplierPhone']?.toString() ?? '').trim().isNotEmpty ? ' (${full['supplierPhone']})' : ''}'
+                          : 'Through: ${full['transportThrough']}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
+                    ),
                 ],
               ),
               const Divider(height: 20),
@@ -955,27 +1016,14 @@ class _GcListScreenState extends State<GcListScreen> {
               final totalBalance = gcs.fold<double>(0, (sum, item) => sum + item.balanceFreight);
 
               return Container(
-                margin: const EdgeInsets.only(bottom: 10),
+                margin: const EdgeInsets.only(bottom: 8),
                 child: isMobile
-                    ? Column(
-                        children: [
-                          Row(
-                            children: [
-                              _buildStatPill('TOTAL GCs', '$totalCount', Icons.receipt_long_rounded, const Color(0xFF2563EB)),
-                              const SizedBox(width: 8),
-                              _buildStatPill('TOTAL PKGS', '$totalPkgs', Icons.inventory_2_rounded, const Color(0xFF7C3AED)),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              _buildStatPill('TOTAL FREIGHT', '₹${totalFreight.toStringAsFixed(0)}', Icons.currency_rupee_rounded, const Color(0xFF059669)),
-                              const SizedBox(width: 8),
-                              _buildStatPill('BALANCE DUE', '₹${totalBalance.toStringAsFixed(0)}', Icons.pending_actions_rounded, const Color(0xFFE11D48)),
-                            ],
-                          ),
-                        ],
-                      )
+                    ? _buildMobileKpiStrip([
+                        (label: 'GCs', value: '$totalCount', color: const Color(0xFF2563EB)),
+                        (label: 'PKGS', value: '$totalPkgs', color: const Color(0xFF7C3AED)),
+                        (label: 'FREIGHT', value: '₹${totalFreight.toStringAsFixed(0)}', color: const Color(0xFF059669)),
+                        (label: 'BAL DUE', value: '₹${totalBalance.toStringAsFixed(0)}', color: const Color(0xFFE11D48)),
+                      ])
                     : Row(
                         children: [
                           _buildStatPill('TOTAL GCs', '$totalCount', Icons.receipt_long_rounded, const Color(0xFF2563EB)),
@@ -991,10 +1039,10 @@ class _GcListScreenState extends State<GcListScreen> {
             },
           ),
 
-          // Compact 2-Line Search & Filter Toolbar
+          // Compact Search & Filter Toolbar (Collapsible on mobile for 3.5x more list space)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            margin: const EdgeInsets.only(bottom: 10),
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12, vertical: isMobile ? 8 : 10),
+            margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
@@ -1003,38 +1051,132 @@ class _GcListScreenState extends State<GcListScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Row 1: Search + Company Toggle + Date Filter + Export CSV
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: isMobile ? double.infinity : 310,
-                      height: 36,
-                      child: TextField(
-                        controller: _searchController,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                        decoration: InputDecoration(
-                          hintText: 'Search GC #, Consignor, Consignee, EWB...',
-                          hintStyle: TextStyle(color: Colors.blueGrey.shade400, fontWeight: FontWeight.normal, fontSize: 12.5),
-                          prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 18),
-                          filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                if (isMobile)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 36,
+                          child: TextField(
+                            controller: _searchController,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(
+                              hintText: 'Search GC #, Party, EWB...',
+                              hintStyle: TextStyle(color: Colors.blueGrey.shade400, fontWeight: FontWeight.normal, fontSize: 12.5),
+                              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 18),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        _loadGcs(query: '');
+                                        setState(() {});
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (v) {
+                              setState(() {});
+                              _onSearchChanged(v);
+                            },
                           ),
                         ),
-                        onChanged: _onSearchChanged,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => setState(() => _showMobileGcFilters = !_showMobileGcFilters),
+                        icon: Icon(
+                          _showMobileGcFilters ? Icons.expand_less_rounded : Icons.tune_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _activeGcFilterCount > 0 ? 'Filters ($_activeGcFilterCount)' : 'Filters',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                              ? const Color(0xFF1D4ED8)
+                              : const Color(0xFF334155),
+                          backgroundColor: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                              ? const Color(0xFFEEF2FF)
+                              : const Color(0xFFF8FAFC),
+                          side: BorderSide(
+                            color: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                                ? const Color(0xFF2563EB)
+                                : const Color(0xFFCBD5E1),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (!isMobile || _showMobileGcFilters) ...[
+                  if (isMobile) const SizedBox(height: 8),
+                  // Row 1: Search (desktop) + Company Toggle + Date Filter + Export CSV
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (!isMobile)
+                        SizedBox(
+                          width: 310,
+                          height: 36,
+                          child: TextField(
+                            controller: _searchController,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(
+                              hintText: 'Search GC #, Consignor, Consignee, EWB...',
+                              hintStyle: TextStyle(color: Colors.blueGrey.shade400, fontWeight: FontWeight.normal, fontSize: 12.5),
+                              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 18),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        _loadGcs(query: '');
+                                        setState(() {});
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (v) {
+                              setState(() {});
+                              _onSearchChanged(v);
+                            },
+                          ),
+                        ),
                     // Company Segmented Pills (ALL | AP | BELL)
                     Container(
                       padding: const EdgeInsets.all(2),
@@ -1256,6 +1398,7 @@ class _GcListScreenState extends State<GcListScreen> {
                     ],
                   ],
                 ),
+                ],
               ],
             ),
           ),
@@ -1318,8 +1461,14 @@ class _GcListScreenState extends State<GcListScreen> {
                   builder: (context, tableConstraints) {
                     final isDesktopTable = tableConstraints.maxWidth >= 780;
                     if (!isDesktopTable) {
-                      return ListView.builder(
-                        itemCount: filteredList.length,
+                      return RefreshIndicator(
+                        onRefresh: () async {
+                          _loadGcs(query: _searchController.text.trim());
+                          await _gcsFuture;
+                        },
+                        child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: filteredList.length,
                         itemBuilder: (context, index) {
                           final item = filteredList[index];
                           final paymentColor = _getPaymentColor(item.paymentType);
@@ -1386,6 +1535,7 @@ class _GcListScreenState extends State<GcListScreen> {
                             ),
                           );
                         },
+                      ),
                       );
                     }
 
@@ -1780,29 +1930,16 @@ class _GcListScreenState extends State<GcListScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Live Filtered KPI Row (2x2 on mobile, 4-col on desktop)
+        // Live Filtered KPI Row (Slim 1-line strip on mobile, 4-col on desktop)
         Padding(
-          padding: EdgeInsets.only(bottom: isMobile ? 10 : 16),
+          padding: EdgeInsets.only(bottom: isMobile ? 8 : 16),
           child: isMobile
-              ? Column(
-                  children: [
-                    Row(
-                      children: [
-                        _buildStatPill('TOTAL GDMS', '${filtered.length}', Icons.local_shipping_rounded, const Color(0xFF059669)),
-                        const SizedBox(width: 8),
-                        _buildStatPill('LOADED GCS', '$totalGcs', Icons.inventory_2_rounded, const Color(0xFF2563EB)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        _buildStatPill('MEMO FREIGHT', '₹${totalMemo.toStringAsFixed(0)}', Icons.payments_rounded, const Color(0xFF0F172A)),
-                        const SizedBox(width: 8),
-                        _buildStatPill('BALANCE', '₹${totalBalance.toStringAsFixed(0)}', Icons.account_balance_wallet_rounded, const Color(0xFFD97706)),
-                      ],
-                    ),
-                  ],
-                )
+              ? _buildMobileKpiStrip([
+                  (label: 'GDMs', value: '${filtered.length}', color: const Color(0xFF059669)),
+                  (label: 'GCs', value: '$totalGcs', color: const Color(0xFF2563EB)),
+                  (label: 'MEMO', value: '₹${totalMemo.toStringAsFixed(0)}', color: const Color(0xFF0F172A)),
+                  (label: 'BAL', value: '₹${totalBalance.toStringAsFixed(0)}', color: const Color(0xFFD97706)),
+                ])
               : Row(
                   children: [
                     _buildStatPill('TOTAL GDMS', '${filtered.length}', Icons.local_shipping_rounded, const Color(0xFF059669)),
@@ -1816,74 +1953,169 @@ class _GcListScreenState extends State<GcListScreen> {
                 ),
         ),
 
-        // Search & Filter Bar
+        // Search & Filter Bar (Collapsible on mobile)
         Container(
-          padding: EdgeInsets.all(isMobile ? 10 : 14),
-          margin: EdgeInsets.only(bottom: isMobile ? 10 : 16),
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 14, vertical: isMobile ? 8 : 14),
+          margin: EdgeInsets.only(bottom: isMobile ? 8 : 16),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: isMobile ? double.infinity : 320,
-                child: TextField(
-                  controller: _gdmSearchController,
-                  onChanged: _onGdmSearchChanged,
-                  decoration: InputDecoration(
-                    hintText: 'Search GDM #, Vehicle, Driver, Destination...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                    isDense: true,
-                    filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              if (isMobile)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: TextField(
+                          controller: _gdmSearchController,
+                          onChanged: (v) {
+                            setState(() {});
+                            _onGdmSearchChanged(v);
+                          },
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          decoration: InputDecoration(
+                            hintText: 'Search GDM #, Vehicle, Driver...',
+                            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                            suffixIcon: _gdmSearchController.text.isNotEmpty
+                                ? IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
+                                    onPressed: () {
+                                      _gdmSearchController.clear();
+                                      _loadGdms(query: '');
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _showMobileGdmFilters = !_showMobileGdmFilters),
+                      icon: Icon(
+                        _showMobileGdmFilters ? Icons.expand_less_rounded : Icons.tune_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        _activeGdmFilterCount > 0 ? 'Filters ($_activeGdmFilterCount)' : 'Filters',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: (_showMobileGdmFilters || _activeGdmFilterCount > 0)
+                            ? const Color(0xFF047857)
+                            : const Color(0xFF334155),
+                        backgroundColor: (_showMobileGdmFilters || _activeGdmFilterCount > 0)
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFF8FAFC),
+                        side: BorderSide(
+                          color: (_showMobileGdmFilters || _activeGdmFilterCount > 0)
+                              ? const Color(0xFF059669)
+                              : const Color(0xFFCBD5E1),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              DropdownButton<String>(
-                value: _gdmStatusFilter,
-                isDense: isMobile,
-                items: const [
-                  DropdownMenuItem(value: 'ALL', child: Text('All Status')),
-                  DropdownMenuItem(value: 'Created', child: Text('Created')),
-                  DropdownMenuItem(value: 'In Transit', child: Text('In Transit')),
-                  DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _gdmStatusFilter = v);
-                },
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final opt in const [
-                    ('ALL', 'All Dates'),
-                    ('TODAY', 'Today'),
-                    ('7D', '7 Days'),
-                    ('30D', '30 Days'),
-                  ])
-                    ChoiceChip(
-                      label: Text(opt.$2, style: TextStyle(fontSize: isMobile ? 11.5 : 12.5)),
-                      visualDensity: isMobile ? VisualDensity.compact : VisualDensity.standard,
-                      selected: _gdmDateFilter == opt.$1,
-                      onSelected: (_) => setState(() => _gdmDateFilter = opt.$1),
+              if (!isMobile || _showMobileGdmFilters) ...[
+                if (isMobile) const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!isMobile)
+                      SizedBox(
+                        width: 320,
+                        child: TextField(
+                          controller: _gdmSearchController,
+                          onChanged: (v) {
+                            setState(() {});
+                            _onGdmSearchChanged(v);
+                          },
+                          decoration: InputDecoration(
+                            hintText: 'Search GDM #, Vehicle, Driver, Destination...',
+                            prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                            suffixIcon: _gdmSearchController.text.isNotEmpty
+                                ? IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
+                                    onPressed: () {
+                                      _gdmSearchController.clear();
+                                      _loadGdms(query: '');
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    DropdownButton<String>(
+                      value: _gdmStatusFilter,
+                      isDense: isMobile,
+                      items: const [
+                        DropdownMenuItem(value: 'ALL', child: Text('All Status')),
+                        DropdownMenuItem(value: 'Created', child: Text('Created')),
+                        DropdownMenuItem(value: 'In Transit', child: Text('In Transit')),
+                        DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _gdmStatusFilter = v);
+                      },
                     ),
-                ],
-              ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final opt in const [
+                          ('ALL', 'All Dates'),
+                          ('TODAY', 'Today'),
+                          ('7D', '7 Days'),
+                          ('30D', '30 Days'),
+                        ])
+                          ChoiceChip(
+                            label: Text(opt.$2, style: TextStyle(fontSize: isMobile ? 11.5 : 12.5)),
+                            visualDensity: isMobile ? VisualDensity.compact : VisualDensity.standard,
+                            selected: _gdmDateFilter == opt.$1,
+                            onSelected: (_) => setState(() => _gdmDateFilter = opt.$1),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
 
-        // GDM List (Mobile Cards vs Desktop 6-Column Table)
+        // GDM List (Mobile Cards with Pull-to-Refresh vs Desktop 6-Column Table)
         Expanded(
           child: _isLoadingGdms
               ? const Center(child: CircularProgressIndicator())
@@ -1897,9 +2129,12 @@ class _GcListScreenState extends State<GcListScreen> {
                           ),
                         )
                       : isMobile
-                          ? ListView.separated(
-                              controller: _gdmListScrollController,
-                              itemCount: filtered.length,
+                          ? RefreshIndicator(
+                              onRefresh: () => _loadGdms(query: _gdmSearchController.text.trim()),
+                              child: ListView.separated(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                controller: _gdmListScrollController,
+                                itemCount: filtered.length,
                               separatorBuilder: (_, __) => const SizedBox(height: 8),
                               itemBuilder: (_, idx) {
                                 final g = filtered[idx];
@@ -2059,6 +2294,7 @@ class _GcListScreenState extends State<GcListScreen> {
                                   ),
                                 );
                               },
+                            ),
                             )
                           : Container(
                           decoration: BoxDecoration(
