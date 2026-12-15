@@ -912,89 +912,194 @@ class _GcListScreenState extends State<GcListScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact Header Bar (Stacked cleanly on mobile, single Row on desktop)
+          // Header Bar: Ultra-slim 1-row R1 bar on mobile (AppBar already shows title), full header on desktop
+          if (isMobile)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  if (AuthService.hasModule('gdm'))
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE2E8F0),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final tab in const [(0, 'GCs'), (1, 'GDMs')])
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                setState(() => _activeTab = tab.$1);
+                                if (tab.$1 == 1 && _gdms.isEmpty && !_isLoadingGdms) {
+                                  _loadGdms(query: _gdmSearchController.text.trim());
+                                }
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 140),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _activeTab == tab.$1 ? Colors.white : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: _activeTab == tab.$1
+                                      ? [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1))]
+                                      : null,
+                                ),
+                                child: Text(
+                                  tab.$2,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: _activeTab == tab.$1 ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    )
+                  else
+                    const Text(
+                      'GC Register',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                    ),
+                  const Spacer(),
+                  if (_activeTab == 0)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () => setState(() => _showMobileGcFilters = !_showMobileGcFilters),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                              ? const Color(0xFFEEF2FF)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                                ? const Color(0xFF4F46E5)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _showMobileGcFilters ? Icons.expand_less_rounded : Icons.tune_rounded,
+                              size: 15,
+                              color: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                                  ? const Color(0xFF4F46E5)
+                                  : const Color(0xFF334155),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _activeGcFilterCount > 0 ? 'Filter ($_activeGcFilterCount)' : 'Filter',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: (_showMobileGcFilters || _activeGcFilterCount > 0)
+                                    ? const Color(0xFF4F46E5)
+                                    : const Color(0xFF334155),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () {
+                      if (_activeTab == 0) {
+                        _loadGcs(query: _searchController.text);
+                      } else {
+                        _loadGdms(query: _gdmSearchController.text.trim());
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Icon(Icons.refresh_rounded, size: 17, color: Color(0xFF2563EB)),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
           Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? 12 : 16,
-              vertical: isMobile ? 10 : 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(isMobile ? 8 : 12),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(isMobile ? 10 : 16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF2563EB).withValues(alpha: 0.35),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        _activeTab == 0 ? Icons.receipt_long_rounded : Icons.local_shipping_rounded,
-                        color: Colors.white,
-                        size: isMobile ? 19 : 24,
-                      ),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    SizedBox(width: isMobile ? 10 : 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _activeTab == 0 ? 'Consignment Register (GC)' : 'Dispatch Manifest Register (GDM)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: isMobile ? 15.5 : 20,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF0F172A),
-                              letterSpacing: -0.4,
-                            ),
-                          ),
-                          if (!isMobile) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              _activeTab == 0
-                                  ? 'Live ledger of goods receipt notes, payment states & route consignments'
-                                  : 'Live ledger of lorry manifests, loaded GCs, memo freight & dispatch status',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.blueGrey.shade600,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ],
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF2563EB).withValues(alpha: 0.35),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
                       ),
-                    ),
-                    if (!isMobile && AuthService.hasModule('gdm')) ...[
-                      tabSwitcher,
-                      const SizedBox(width: 12),
                     ],
-                    refreshButton,
-                  ],
+                  ),
+                  child: Icon(
+                    _activeTab == 0 ? Icons.receipt_long_rounded : Icons.local_shipping_rounded,
+                    color: Colors.white,
+                    size: 24,
+                  ),
                 ),
-                if (isMobile && AuthService.hasModule('gdm')) ...[
-                  const SizedBox(height: 10),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _activeTab == 0 ? 'Consignment Register (GC)' : 'Dispatch Manifest Register (GDM)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _activeTab == 0
+                            ? 'Live ledger of goods receipt notes, payment states & route consignments'
+                            : 'Live ledger of lorry manifests, loaded GCs, memo freight & dispatch status',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.blueGrey.shade600,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (AuthService.hasModule('gdm')) ...[
                   tabSwitcher,
+                  const SizedBox(width: 12),
                 ],
+                refreshButton,
               ],
             ),
           ),
@@ -1016,14 +1121,32 @@ class _GcListScreenState extends State<GcListScreen> {
               final totalBalance = gcs.fold<double>(0, (sum, item) => sum + item.balanceFreight);
 
               return Container(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: EdgeInsets.only(bottom: isMobile ? 6 : 8),
                 child: isMobile
-                    ? _buildMobileKpiStrip([
-                        (label: 'GCs', value: '$totalCount', color: const Color(0xFF2563EB)),
-                        (label: 'PKGS', value: '$totalPkgs', color: const Color(0xFF7C3AED)),
-                        (label: 'FREIGHT', value: '₹${totalFreight.toStringAsFixed(0)}', color: const Color(0xFF059669)),
-                        (label: 'BAL DUE', value: '₹${totalBalance.toStringAsFixed(0)}', color: const Color(0xFFE11D48)),
-                      ])
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '$totalCount GCs  ·  $totalPkgs Pkgs',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                            Text(
+                              '₹${totalFreight.toStringAsFixed(0)}${totalBalance > 0 ? '  ·  Bal ₹${totalBalance.toStringAsFixed(0)}' : ''}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     : Row(
                         children: [
                           _buildStatPill('TOTAL GCs', '$totalCount', Icons.receipt_long_rounded, const Color(0xFF2563EB)),
@@ -1039,93 +1162,60 @@ class _GcListScreenState extends State<GcListScreen> {
             },
           ),
 
-          // Compact Search & Filter Toolbar (Collapsible on mobile for 3.5x more list space)
+          // Compact Search & Filter Toolbar (Borderless clean stack on mobile, card on desktop)
           Container(
-            padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12, vertical: isMobile ? 8 : 10),
+            padding: isMobile ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
+            decoration: isMobile
+                ? null
+                : BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (isMobile)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 36,
-                          child: TextField(
-                            controller: _searchController,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            decoration: InputDecoration(
-                              hintText: 'Search GC #, Party, EWB...',
-                              hintStyle: TextStyle(color: Colors.blueGrey.shade400, fontWeight: FontWeight.normal, fontSize: 12.5),
-                              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 18),
-                              suffixIcon: _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                      icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        _loadGcs(query: '');
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: const Color(0xFFF8FAFC),
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
-                              ),
-                            ),
-                            onChanged: (v) {
-                              setState(() {});
-                              _onSearchChanged(v);
-                            },
-                          ),
+                  SizedBox(
+                    height: 38,
+                    child: TextField(
+                      controller: _searchController,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        hintText: 'Search GC #, Party, EWB…',
+                        hintStyle: TextStyle(color: Colors.blueGrey.shade400, fontWeight: FontWeight.normal, fontSize: 12.5),
+                        prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF4F46E5), size: 18),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF64748B)),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _loadGcs(query: '');
+                                  setState(() {});
+                                },
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => setState(() => _showMobileGcFilters = !_showMobileGcFilters),
-                        icon: Icon(
-                          _showMobileGcFilters ? Icons.expand_less_rounded : Icons.tune_rounded,
-                          size: 16,
-                        ),
-                        label: Text(
-                          _activeGcFilterCount > 0 ? 'Filters ($_activeGcFilterCount)' : 'Filters',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: (_showMobileGcFilters || _activeGcFilterCount > 0)
-                              ? const Color(0xFF1D4ED8)
-                              : const Color(0xFF334155),
-                          backgroundColor: (_showMobileGcFilters || _activeGcFilterCount > 0)
-                              ? const Color(0xFFEEF2FF)
-                              : const Color(0xFFF8FAFC),
-                          side: BorderSide(
-                            color: (_showMobileGcFilters || _activeGcFilterCount > 0)
-                                ? const Color(0xFF2563EB)
-                                : const Color(0xFFCBD5E1),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          minimumSize: const Size(0, 36),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        ),
-                      ),
-                    ],
+                      onChanged: (v) {
+                        setState(() {});
+                        _onSearchChanged(v);
+                      },
+                    ),
                   ),
                 if (isMobile) ...[
                   const SizedBox(height: 7),

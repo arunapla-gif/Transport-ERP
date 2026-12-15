@@ -90,7 +90,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   bool _isTranshipment = false;
 
   // Mobile E2 Smart Accordion state (auto-collapses completed sections on phone)
-  bool _mobExpandBooking = false;
+  bool _mobExpandBooking = true;
   bool _mobExpandParties = true;
   bool _mobExpandRoute = false;
 
@@ -260,7 +260,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       final headerGodown = (gc['godown'] ?? '').toString().trim();
       if (headerGodown.isNotEmpty && !headerGodown.contains(',')) {
         _defaultGodown = headerGodown;
+        _mobExpandBooking = false;
       }
+      _mobExpandParties = false;
       if (goods != null && goods.isNotEmpty) {
         for (final r in _itemRows) {
           r.dispose();
@@ -1266,6 +1268,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _showSenderPhone = false;
       _showReceiverPhone = false;
       _isTranshipment = false;
+      _mobExpandBooking = true;
+      _mobExpandParties = true;
+      _mobExpandRoute = false;
       _date = DateTime.now();
       _time = TimeOfDay.now();
       _invoiceDate = DateTime.now();
@@ -2582,6 +2587,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   final prev = _defaultGodown;
                                   setState(() {
                                     _defaultGodown = next;
+                                    if (next.trim().isNotEmpty) _mobExpandBooking = false;
                                     for (final row in _itemRows) {
                                       final cur = row.godownController.text.trim();
                                       if (cur.isEmpty || cur == prev) {
@@ -2682,7 +2688,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   ? '${_defaultGodown.trim()} · ${_formatDate(_date)} · $_type'
                                   : 'Select Godown & Date (${_formatDate(_date)})',
                               isComplete: hasGodown,
-                              isExpanded: _mobExpandBooking || !hasGodown,
+                              isExpanded: _mobExpandBooking,
                               onToggle: () => setState(() => _mobExpandBooking = !_mobExpandBooking),
                               child: bookingCard,
                             );
@@ -2750,6 +2756,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                               setState(() {
                                                 _selectedConsignor = selection;
                                                 _senderPhoneController.text = selection.phone ?? '';
+                                                if (_selectedConsignee != null) _mobExpandParties = false;
                                               });
                                             },
                                             fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
@@ -3020,6 +3027,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                               setState(() {
                                                 _selectedConsignee = selection;
                                                 _receiverPhoneController.text = selection.phone ?? '';
+                                                if (_selectedConsignor != null) _mobExpandParties = false;
                                               });
                                             },
                                             fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
@@ -3242,7 +3250,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 title: bothSelected ? 'PARTIES (READY)' : 'PARTIES',
                                 summary: partySummary,
                                 isComplete: bothSelected,
-                                isExpanded: _mobExpandParties || !bothSelected,
+                                isExpanded: _mobExpandParties,
                                 onToggle: () => setState(() => _mobExpandParties = !_mobExpandParties),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4624,33 +4632,43 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4, left: 2, right: 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                  color: kIndigo600,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              if (isComplete)
-                InkWell(
-                  onTap: onToggle,
-                  borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      'Done ▴',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    isComplete ? '✓ $title' : title,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      color: isComplete ? const Color(0xFF059669) : kIndigo600,
+                      letterSpacing: 0.6,
                     ),
                   ),
-                ),
-            ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isComplete ? const Color(0xFFECFDF5) : const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      isComplete ? 'Done ▴' : 'Hide ▴',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: isComplete ? const Color(0xFF059669) : kIndigo600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         child,
