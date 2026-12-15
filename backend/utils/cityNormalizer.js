@@ -2,21 +2,21 @@
 // Standardizes city names across Consignors, Consignees, GCs, GDMs, E-Way Bills & GSTIN lookups.
 
 const DEFAULT_CITIES = [
-  // Karnataka (Official Names + Traditional Aliases)
-  { name: 'HUBBALLI', state: 'Karnataka', aliases: 'HUBLI, HBL, HUBBALI, HUBALI', isHub: true },
+  // Karnataka (Official Names + Traditional Aliases & Common Typos)
+  { name: 'HUBBALLI', state: 'Karnataka', aliases: 'HUBLI, HBL, HUBBALI, HUBALI, OLD HUBBALLI, BIDNAL HUBLI', isHub: true },
   { name: 'BENGALURU', state: 'Karnataka', aliases: 'BANGALORE, BLR, BNG, BANGALURU, BENGALORE', isHub: true },
-  { name: 'MANGALURU', state: 'Karnataka', aliases: 'MANGALORE, MGLR, MANGLORE', isHub: true },
-  { name: 'BELAGAVI', state: 'Karnataka', aliases: 'BELGAUM, BELGAVI, BELGAUN, BGM', isHub: true },
+  { name: 'MANGALURU', state: 'Karnataka', aliases: 'MANGALORE, MGLR, MANGLORE, MANGALOR', isHub: true },
+  { name: 'BELAGAVI', state: 'Karnataka', aliases: 'BELGAUM, BELGAVI, BELGAUN, BALGAUM, BGM', isHub: true },
   { name: 'SHIVAMOGGA', state: 'Karnataka', aliases: 'SHIMOGA, SHIVAMOGA', isHub: true },
   { name: 'MYSURU', state: 'Karnataka', aliases: 'MYSORE, MYS', isHub: true },
-  { name: 'VIJAYAPURA', state: 'Karnataka', aliases: 'BIJAPUR, VIJAYAPUR, BJP', isHub: false },
-  { name: 'BALLARI', state: 'Karnataka', aliases: 'BELLARY, BALARI', isHub: false },
+  { name: 'VIJAYAPURA', state: 'Karnataka', aliases: 'BIJAPUR, VIJAYAPUR, VIJAYPURA, BJP', isHub: false },
+  { name: 'BALLARI', state: 'Karnataka', aliases: 'BELLARY, BELLARI, BALARI', isHub: false },
   { name: 'KALABURAGI', state: 'Karnataka', aliases: 'GULBARGA, GULBURGA', isHub: false },
   { name: 'TUMAKURU', state: 'Karnataka', aliases: 'TUMKUR, TUMAKUR', isHub: false },
-  { name: 'HOSAPETE', state: 'Karnataka', aliases: 'HOSPET, HOSPETE', isHub: false },
-  { name: 'DAVANAGERE', state: 'Karnataka', aliases: 'DAVANGERE, DVG', isHub: true },
+  { name: 'HOSAPETE', state: 'Karnataka', aliases: 'HOSPET, HOSPETE, HOSEPT', isHub: false },
+  { name: 'DAVANAGERE', state: 'Karnataka', aliases: 'DAVANGERE, DAVANGER, DVG', isHub: true },
   { name: 'BAGALKOTE', state: 'Karnataka', aliases: 'BAGALKOT', isHub: false },
-  { name: 'CHIKKAMAGALURU', state: 'Karnataka', aliases: 'CHIKMAGALUR, CHIKKAMAGALUR', isHub: false },
+  { name: 'CHIKKAMAGALURU', state: 'Karnataka', aliases: 'CHIKMAGALUR, CHIKKAMAGALUR, CHICKMANGALORE, CHICKMNAGALORE, BESIDE ANJANEYA TEMPLE CHIKMAGALUR', isHub: false },
   { name: 'CHIKKABALLAPURA', state: 'Karnataka', aliases: 'CHIKBALLAPUR, CHIKKABALLAPUR', isHub: false },
   { name: 'UDUPI', state: 'Karnataka', aliases: 'UDAPI', isHub: true },
   { name: 'MANIPAL', state: 'Karnataka', aliases: '', isHub: false },
@@ -27,10 +27,10 @@ const DEFAULT_CITIES = [
   { name: 'GADAG', state: 'Karnataka', aliases: 'GADAG BETAGERI, GADAG-BETAGERI', isHub: false },
   { name: 'HAVERI', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'RANEBENNUR', state: 'Karnataka', aliases: 'RANIBENNUR', isHub: false },
-  { name: 'CHITRADURGA', state: 'Karnataka', aliases: 'CHITRADURG', isHub: false },
+  { name: 'CHITRADURGA', state: 'Karnataka', aliases: 'CHITRADURG, CHITRDURGA', isHub: false },
   { name: 'HARIHAR', state: 'Karnataka', aliases: 'HARIHARA', isHub: false },
   { name: 'RAICHUR', state: 'Karnataka', aliases: '', isHub: false },
-  { name: 'GANGAVATHI', state: 'Karnataka', aliases: 'GANGAVATI', isHub: false },
+  { name: 'GANGAVATHI', state: 'Karnataka', aliases: 'GANGAVATI, GANGAWATI', isHub: false },
   { name: 'KOPPAL', state: 'Karnataka', aliases: 'KOPPALA', isHub: false },
   { name: 'BIDAR', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'YADGIR', state: 'Karnataka', aliases: 'YADGIRI', isHub: false },
@@ -38,22 +38,63 @@ const DEFAULT_CITIES = [
   { name: 'NIPPANI', state: 'Karnataka', aliases: 'NIPANI', isHub: false },
   { name: 'ATHANI', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'ILKAL', state: 'Karnataka', aliases: '', isHub: false },
-  { name: 'JAMKHANDI', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'JAMKHANDI', state: 'Karnataka', aliases: 'JHAMKHANDI, JHAMKHNDI, TQ JAMKHANDI', isHub: false },
   { name: 'MUDHOL', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'NAVALGUND', state: 'Karnataka', aliases: '', isHub: false },
-  { name: 'SIRSI', state: 'Karnataka', aliases: 'SIRISI', isHub: false },
-  { name: 'KARWAR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SIRSI', state: 'Karnataka', aliases: 'SIRISI, SRISI', isHub: false },
+  { name: 'KARWAR', state: 'Karnataka', aliases: 'KARWAD', isHub: false },
   { name: 'ANKOLA', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'KUMTA', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'HONNAVAR', state: 'Karnataka', aliases: 'HONAVAR', isHub: false },
   { name: 'BHATKAL', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'SAGAR', state: 'Karnataka', aliases: 'SAGARA', isHub: false },
-  { name: 'BHADRAVATHI', state: 'Karnataka', aliases: 'BHADRAVATI', isHub: false },
+  { name: 'BHADRAVATHI', state: 'Karnataka', aliases: 'BHADRAVATI, BHATHRAVATHI', isHub: false },
   { name: 'TARIKERE', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'HASSAN', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'MADIKERI', state: 'Karnataka', aliases: 'MERCARA, COORG', isHub: false },
   { name: 'MANDYA', state: 'Karnataka', aliases: '', isHub: false },
   { name: 'KOLAR', state: 'Karnataka', aliases: '', isHub: false },
+  // Additional Karnataka Towns from Live Consignee Master
+  { name: 'SULLIA', state: 'Karnataka', aliases: 'SULLAI', isHub: false },
+  { name: 'HIRIYUR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'DANDELI', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SANDUR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SIRUGUPPA', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SINDAGI', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'CHIKODI', state: 'Karnataka', aliases: 'CHIKKODI', isHub: false },
+  { name: 'SHIKARIPUR', state: 'Karnataka', aliases: 'SHIKARIPURA', isHub: false },
+  { name: 'SORAB', state: 'Karnataka', aliases: 'SORABA', isHub: false },
+  { name: 'RON', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'GAURIBIDANUR', state: 'Karnataka', aliases: 'GOWRIBIDANUR', isHub: false },
+  { name: 'GAJENDRAGAD', state: 'Karnataka', aliases: 'GAJENDRAGARH', isHub: false },
+  { name: 'HAGARIBOMMANAHALLI', state: 'Karnataka', aliases: 'HAGRIBOMMANAHALLI, OLD HAGARIBOMMANAHALLI, BOMMANAHALII', isHub: false },
+  { name: 'HOSANAGARA', state: 'Karnataka', aliases: 'HOSANAGAR, HOSANAGARA TALUK', isHub: false },
+  { name: 'BELLARE', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'HIREKERUR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'KUKANOOR', state: 'Karnataka', aliases: 'KUKNOOR', isHub: false },
+  { name: 'KATAPADI', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'HOLALKERE', state: 'Karnataka', aliases: 'HOLALKERE R S', isHub: false },
+  { name: 'KURUGODU', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'LAKSHMESHWAR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SHAHAPUR', state: 'Karnataka', aliases: 'SHAHPUR', isHub: false },
+  { name: 'KUNDGOL', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SEDAM', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'HANGAL', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'KADUR', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'SHAHABAD', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'RAYBAG', state: 'Karnataka', aliases: 'RAIBAG', isHub: false },
+  { name: 'HUNGUND', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'GULEDGUDD', state: 'Karnataka', aliases: 'GULEDGUDDA', isHub: false },
+  { name: 'AMINGAD', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'MULGUND', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'TORANGALLU', state: 'Karnataka', aliases: 'TORANAGALLU', isHub: false },
+  { name: 'BANTWAL', state: 'Karnataka', aliases: 'BANTWALA', isHub: false },
+  { name: 'YELLAPUR', state: 'Karnataka', aliases: 'YELLAPURA', isHub: false },
+  { name: 'CHINTAMANI', state: 'Karnataka', aliases: '', isHub: false },
+  { name: 'NANJANGUD', state: 'Karnataka', aliases: 'NANJANAGUDU', isHub: false },
+  { name: 'SAKLESHPUR', state: 'Karnataka', aliases: 'SAKKALESHPUR, SAKALESHPURA', isHub: false },
+  { name: 'K.R. NAGAR', state: 'Karnataka', aliases: 'K.R.NAGAR, KR NAGAR', isHub: false },
+  { name: 'BAIKAMPADY', state: 'Karnataka', aliases: '', isHub: false },
 
   // Tamil Nadu
   { name: 'SIVAKASI', state: 'Tamil Nadu', aliases: 'SVKS', isHub: true },
@@ -74,7 +115,7 @@ const DEFAULT_CITIES = [
   { name: 'PUDUCHERRY', state: 'Puducherry', aliases: 'PONDICHERRY, PONDY', isHub: false },
 
   // Goa (North Goa & South Goa)
-  { name: 'GOA', state: 'Goa', aliases: '', isHub: true },
+  { name: 'GOA', state: 'Goa', aliases: 'NORTHGOA, NORTH GOA, SOUTH GOA, BEREDEZ GOA', isHub: true },
   { name: 'PANAJI', state: 'Goa', aliases: 'PANJIM, PONJE', isHub: true },
   { name: 'MAPUSA', state: 'Goa', aliases: 'MAPUCA, MAPSA', isHub: true },
   { name: 'PONDA', state: 'Goa', aliases: 'PHONDA', isHub: true },
@@ -82,7 +123,10 @@ const DEFAULT_CITIES = [
   { name: 'PERNEM', state: 'Goa', aliases: 'PEDNE', isHub: false },
   { name: 'SANQUELIM', state: 'Goa', aliases: 'SANKHALI, SANQUELI', isHub: false },
   { name: 'VALPOI', state: 'Goa', aliases: 'VALPOY', isHub: false },
-  { name: 'PORVORIM', state: 'Goa', aliases: 'ALTO PORVORIM', isHub: false },
+  { name: 'PORVORIM', state: 'Goa', aliases: 'ALTO PORVORIM, ALTO PRVORIM, PRVORIM, PRVORIUM', isHub: false },
+  { name: 'SIOLIM', state: 'Goa', aliases: '', isHub: false },
+  { name: 'ASSANORA', state: 'Goa', aliases: '', isHub: false },
+  { name: 'ASSOLDA', state: 'Goa', aliases: '', isHub: false },
   { name: 'CALANGUTE', state: 'Goa', aliases: '', isHub: false },
   { name: 'CANDOLIM', state: 'Goa', aliases: '', isHub: false },
   { name: 'OLD GOA', state: 'Goa', aliases: 'VELHA GOA', isHub: false },
@@ -106,12 +150,17 @@ const DEFAULT_CITIES = [
   { name: 'MUMBAI', state: 'Maharashtra', aliases: 'BOMBAY', isHub: true },
   { name: 'NASHIK', state: 'Maharashtra', aliases: 'NASIK', isHub: false },
   { name: 'NAGPUR', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'AKOLA', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KHAMGAON', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'ARONDA', state: 'Maharashtra', aliases: '', isHub: false },
 
   // 1. Kolhapur District
   { name: 'KOLHAPUR', state: 'Maharashtra', aliases: 'KOLAPUR, KOP', isHub: true },
-  { name: 'ICHALKARANJI', state: 'Maharashtra', aliases: 'ICHALKARANJ', isHub: false },
+  { name: 'ICHALKARANJI', state: 'Maharashtra', aliases: 'ICHALKARANJ, ICHALKARANJI TAL HATKANAGALE', isHub: false },
   { name: 'JAYSINGPUR', state: 'Maharashtra', aliases: 'JAISINGPUR, JAYSINGHPUR', isHub: false },
-  { name: 'GADHINGLAJ', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'GADHINGLAJ', state: 'Maharashtra', aliases: 'TAL- GADHINGLAJ', isHub: false },
+  { name: 'PETH VADGAON', state: 'Maharashtra', aliases: 'PETHVADGAON', isHub: false },
+  { name: 'UCHGAON', state: 'Maharashtra', aliases: 'UNCHGAO', isHub: false },
   { name: 'KAGAL', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'KURUNDWAD', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'MALKAPUR', state: 'Maharashtra', aliases: '', isHub: false },
@@ -121,6 +170,9 @@ const DEFAULT_CITIES = [
   // 2. Sangli District
   { name: 'SANGLI', state: 'Maharashtra', aliases: 'SANGALI, SGL', isHub: true },
   { name: 'MIRAJ', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'MADHAVNAGAR', state: 'Maharashtra', aliases: 'MADHAVANAGAR', isHub: false },
+  { name: 'KADEGAON', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'SHIRALA', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'ISLAMPUR', state: 'Maharashtra', aliases: 'URAN ISLAMPUR', isHub: false },
   { name: 'VITA', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'TASGAON', state: 'Maharashtra', aliases: '', isHub: false },
@@ -164,7 +216,7 @@ const DEFAULT_CITIES = [
   // 6. Ratnagiri District (South Konkan)
   { name: 'RATNAGIRI', state: 'Maharashtra', aliases: 'RTN', isHub: false },
   { name: 'CHIPLUN', state: 'Maharashtra', aliases: '', isHub: false },
-  { name: 'KHED', state: 'Maharashtra', aliases: '', isHub: false },
+  { name: 'KHED', state: 'Maharashtra', aliases: 'BAZARPETH KHED', isHub: false },
   { name: 'RAJAPUR', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'LANJA', state: 'Maharashtra', aliases: '', isHub: false },
   { name: 'DAPOLI', state: 'Maharashtra', aliases: '', isHub: false },
@@ -204,6 +256,10 @@ const DEFAULT_CITIES = [
   { name: 'HYDERABAD', state: 'Telangana', aliases: 'HYD, SECUNDERABAD', isHub: true },
   { name: 'VIJAYAWADA', state: 'Andhra Pradesh', aliases: 'BZA', isHub: true },
   { name: 'VISAKHAPATNAM', state: 'Andhra Pradesh', aliases: 'VIZAG', isHub: false },
+
+  // Rajasthan
+  { name: 'JAIPUR', state: 'Rajasthan', aliases: '', isHub: true },
+  { name: 'UDAIPUR', state: 'Rajasthan', aliases: '', isHub: false },
 ];
 
 // In-memory alias lookup: UPPER_ALIAS -> CANONICAL_NAME
@@ -249,6 +305,13 @@ function normalizeCitySync(raw) {
   const upper = s.toUpperCase();
   if (_aliasMap.has(upper)) {
     return _aliasMap.get(upper);
+  }
+  // Handle "LOCALITY, CITY" strings e.g. "SHEREWAD ,HUBLI" or "SALAGAME ROAD,HASSAN"
+  if (upper.includes(',')) {
+    const tail = upper.split(',').pop().trim();
+    if (tail && _aliasMap.has(tail)) {
+      return _aliasMap.get(tail);
+    }
   }
   return upper;
 }
