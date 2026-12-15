@@ -1127,6 +1127,61 @@ class _GcListScreenState extends State<GcListScreen> {
                       ),
                     ],
                   ),
+                if (isMobile) ...[
+                  const SizedBox(height: 7),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildR1QuickChip(
+                          label: 'All',
+                          selected: _selectedFilter == 'ALL' && _selectedCompany == 'ALL' && _selectedDateFilter == 'ALL',
+                          onTap: () => setState(() {
+                            _selectedFilter = 'ALL';
+                            _selectedCompany = 'ALL';
+                            _selectedDateFilter = 'ALL';
+                          }),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'Today',
+                          selected: _selectedDateFilter == 'TODAY',
+                          onTap: () => setState(() => _selectedDateFilter = _selectedDateFilter == 'TODAY' ? 'ALL' : 'TODAY'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'AP',
+                          selected: _selectedCompany == 'AP',
+                          onTap: () => setState(() => _selectedCompany = _selectedCompany == 'AP' ? 'ALL' : 'AP'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'BELL',
+                          selected: _selectedCompany == 'BELL',
+                          onTap: () => setState(() => _selectedCompany = _selectedCompany == 'BELL' ? 'ALL' : 'BELL'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'To Pay',
+                          selected: _selectedFilter == 'TO_PAY',
+                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'TO_PAY' ? 'ALL' : 'TO_PAY'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'Paid',
+                          selected: _selectedFilter == 'PAID',
+                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'PAID' ? 'ALL' : 'PAID'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildR1QuickChip(
+                          label: 'TBB',
+                          selected: _selectedFilter == 'TBB',
+                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'TBB' ? 'ALL' : 'TBB'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (!isMobile || _showMobileGcFilters) ...[
                   if (isMobile) const SizedBox(height: 8),
                   // Row 1: Search (desktop) + Company Toggle + Date Filter + Export CSV
@@ -1471,69 +1526,7 @@ class _GcListScreenState extends State<GcListScreen> {
                           itemCount: filteredList.length,
                         itemBuilder: (context, index) {
                           final item = filteredList[index];
-                          final paymentColor = _getPaymentColor(item.paymentType);
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () => _showGcDetailModal(item),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          '${item.gcNumber}  •  ${item.date.split('T').first}',
-                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: Color(0xFF1D4ED8)),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: paymentColor.withValues(alpha: 0.1),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Text(
-                                            item.paymentType.replaceAll('_', ' '),
-                                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: paymentColor),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '${item.consignorName} → ${item.consigneeName} (${item.toLocation})',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          item.godownNames.isNotEmpty ? 'Godown: ${item.godownNames.join(', ')}' : '',
-                                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF0F766E), fontWeight: FontWeight.w700),
-                                        ),
-                                        Text(
-                                          '₹${item.freightTotal.toStringAsFixed(0)}',
-                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF0F172A)),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
+                          return _buildR1MobileGcCard(item);
                         },
                       ),
                       );
@@ -2525,6 +2518,283 @@ class _GcListScreenState extends State<GcListScreen> {
                         ),
         ),
       ],
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE R1: LEDGER CARDS + QUICK FILTER CHIPS + 1-TAP ACTION STRIP
+  // ===========================================================================
+  Widget _buildR1QuickChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF0F172A) : Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: selected ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildR1MobileGcCard(Gc item) {
+    final bool isAp = item.gcNumber.toUpperCase().startsWith('AP-');
+    final bool isRet = item.gcNumber.toUpperCase().startsWith('RET-');
+    final Color accentColor = isAp
+        ? const Color(0xFF10B981)
+        : isRet
+            ? const Color(0xFFEA580C)
+            : const Color(0xFF2563EB);
+    final Color gcNumColor = isAp
+        ? const Color(0xFF047857)
+        : isRet
+            ? const Color(0xFFC2410C)
+            : const Color(0xFF1D4ED8);
+
+    final bool isDispatched = item.gdmId != null;
+    final String gdmNo = _gdmNumberForGc(item) ?? '';
+    final int totalPkgs = _totalPkgsForGc(item);
+    final String dateShort = item.date.split('T').first;
+    final Color paymentColor = _getPaymentColor(item.paymentType);
+    final String payShort = item.paymentType.toUpperCase().contains('TO')
+        ? 'TP'
+        : item.paymentType.toUpperCase().contains('PAID')
+            ? 'PAID'
+            : 'TBB';
+    final String destDisplay = item.isTranshipment && (item.transhipmentHub?.isNotEmpty == true)
+        ? '${item.toLocation} (via ${item.transhipmentHub})'
+        : item.toLocation;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 4px Company Color Accent Bar
+            Container(width: 4, color: accentColor),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => _showGcDetailModal(item),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Row 1: GC No + Date | VIA HUB + Status Pill
+                          Row(
+                            children: [
+                              Text(
+                                item.gcNumber,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13.5,
+                                  color: gcNumColor,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                dateShort,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                              const Spacer(),
+                              if (item.isTranshipment && (item.transhipmentHub?.isNotEmpty == true)) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Text(
+                                    'VIA HUB',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: isDispatched
+                                      ? const Color(0xFFD1FAE5)
+                                      : const Color(0xFFDBEAFE),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  isDispatched
+                                      ? (gdmNo.isNotEmpty ? gdmNo : 'DISPATCHED')
+                                      : 'BOOKED',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDispatched
+                                        ? const Color(0xFF047857)
+                                        : const Color(0xFF1D4ED8),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          // Row 2: Consignor → Consignee
+                          Text(
+                            '${item.consignorName} → ${item.consigneeName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          // Row 3: Pkgs · Destination | Freight + Payment Tag
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '$totalPkgs Pkgs · $destDisplay',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '₹${item.freightTotal.toStringAsFixed(0)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                payShort,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: paymentColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Bottom 3-Button Quick Action Bar (Print | Details | Edit)
+                  Container(
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFAFBFF),
+                      border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _printGcsList([item]),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.print_rounded, size: 14, color: Color(0xFF334155)),
+                                  SizedBox(width: 5),
+                                  Text('Print', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(width: 1, height: 22, color: const Color(0xFFF1F5F9)),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _showGcDetailModal(item),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.visibility_outlined, size: 14, color: Color(0xFF059669)),
+                                  SizedBox(width: 5),
+                                  Text('Details', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(width: 1, height: 22, color: const Color(0xFFF1F5F9)),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _openEditGc(item),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 14, color: Color(0xFF4F46E5)),
+                                  SizedBox(width: 5),
+                                  Text('Edit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF4F46E5))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

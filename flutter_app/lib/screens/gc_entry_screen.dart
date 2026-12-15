@@ -89,6 +89,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   bool _showReceiverPhone = false;
   bool _isTranshipment = false;
 
+  // Mobile E2 Smart Accordion state (auto-collapses completed sections on phone)
+  bool _mobExpandBooking = false;
+  bool _mobExpandParties = true;
+  bool _mobExpandRoute = false;
+
   // Core GC Details
   String _financialYear = '2026-2027';
   String _companyMode = 'A'; // AP by default
@@ -628,6 +633,13 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         _selectedConsignor = matchedCnor;
         _selectedConsignee = matchedCnee;
         _partyAutocompleteEpoch++;
+
+        // Mobile E2 Smart Accordion: auto-collapse completed sections after EWB fetch
+        if (_defaultGodown.trim().isNotEmpty) _mobExpandBooking = false;
+        if (matchedCnor != null && matchedCnee != null) {
+          _mobExpandParties = false;
+          _mobExpandRoute = false;
+        }
 
         // Keep Goods rows untouched (matching React ERP): EWB itemList contains raw invoice
         // product lines (PCS/PKT) rather than physical transport parcels (Cases of Fireworks).
@@ -2094,8 +2106,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       endDrawer: _buildHistoryDrawer(),
       body: Column(
         children: [
-          // 1. Header Ribbon
-          // 1. Header Ribbon
+          // 1. Header Ribbon (E2 Compact Top Bar on mobile, full ribbon on desktop)
+          if (isMobile)
+            _buildMobileE2Header()
+          else
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             decoration: BoxDecoration(
@@ -2521,8 +2535,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Card 1: Compact Booking Strip (Godown first on left for natural eye flow)
-                        _buildSwissCard(
+                        if (isMobile) _buildMobileE2EwbHero(),
+
+                        // Card 1: Compact Booking Strip (Smart Accordion on mobile, full strip on desktop)
+                        Builder(
+                          builder: (_) {
+                            final bookingCard = _buildSwissCard(
                           padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 14, vertical: 10),
                           child: Builder(
                             builder: (_) {
@@ -2655,9 +2673,23 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               );
                             },
                           ),
+                        );
+                            if (!isMobile) return bookingCard;
+                            final hasGodown = _defaultGodown.trim().isNotEmpty;
+                            return _buildMobileAccordionSection(
+                              title: 'BOOKING & GODOWN',
+                              summary: hasGodown
+                                  ? '${_defaultGodown.trim()} · ${_formatDate(_date)} · $_type'
+                                  : 'Select Godown & Date (${_formatDate(_date)})',
+                              isComplete: hasGodown,
+                              isExpanded: _mobExpandBooking || !hasGodown,
+                              onToggle: () => setState(() => _mobExpandBooking = !_mobExpandBooking),
+                              child: bookingCard,
+                            );
+                          },
                         ),
 
-                        // Card 2: Consignor & Consignee (Stacked on mobile, Side-by-Side on desktop)
+                        // Card 2: Consignor & Consignee (Smart Accordion on mobile, Side-by-Side on desktop)
                         Builder(
                           builder: (_) {
                             final consignorCard = _buildSwissCard(
@@ -3200,12 +3232,25 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 ),
                               );
                             if (isMobile) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  consignorCard,
-                                  consigneeCard,
-                                ],
+                              final bothSelected = _selectedConsignor != null && _selectedConsignee != null;
+                              final partySummary = bothSelected
+                                  ? '${_selectedConsignor!.name} → ${_selectedConsignee!.name}'
+                                  : _selectedConsignor != null
+                                      ? '${_selectedConsignor!.name} → Select Consignee'
+                                      : 'Select Consignor & Consignee';
+                              return _buildMobileAccordionSection(
+                                title: bothSelected ? 'PARTIES (READY)' : 'PARTIES',
+                                summary: partySummary,
+                                isComplete: bothSelected,
+                                isExpanded: _mobExpandParties || !bothSelected,
+                                onToggle: () => setState(() => _mobExpandParties = !_mobExpandParties),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    consignorCard,
+                                    consigneeCard,
+                                  ],
+                                ),
                               );
                             }
                             return Row(
@@ -3233,7 +3278,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 ? (hubText.isNotEmpty ? hubText : 'ENTER HUB')
                                 : toCity;
 
-                            return Container(
+                            final routeStrip = Container(
                               width: double.infinity,
                               margin: const EdgeInsets.only(bottom: 14),
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -3413,6 +3458,19 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   ),
                                 ],
                               ),
+                            );
+                            if (!isMobile) return routeStrip;
+                            final routeComplete = _selectedConsignee != null &&
+                                (!_isTranshipment || hubText.isNotEmpty);
+                            return _buildMobileAccordionSection(
+                              title: 'ROUTE & HUB',
+                              summary: _isTranshipment
+                                  ? '$fromCity → $toCity (VIA ${hubText.isNotEmpty ? hubText : 'HUB'})'
+                                  : '$fromCity → $toCity (Direct)',
+                              isComplete: routeComplete,
+                              isExpanded: _mobExpandRoute,
+                              onToggle: () => setState(() => _mobExpandRoute = !_mobExpandRoute),
+                              child: routeStrip,
                             );
                           },
                         ),
@@ -4134,19 +4192,53 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(child: remarksField),
-                              const SizedBox(width: 8),
-                              _buildTallyItem('PKGS', _tallyTotal.toString(), kIndigo600, Icons.inventory_2_rounded),
-                            ],
-                          ),
+                          remarksField,
                           const SizedBox(height: 8),
                           Row(
                             children: [
-                              clearBtn,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'TOTAL (${_freightType.toUpperCase()}) · $_tallyTotal PKGS',
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF64748B),
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                  Text(
+                                    '₹${_calculatedTotalFreight.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ],
+                              ),
                               const SizedBox(width: 8),
-                              previewBtn,
+                              IconButton(
+                                onPressed: _clearForm,
+                                tooltip: 'Clear Form',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                icon: const Icon(Icons.refresh_rounded, size: 19, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                onPressed: _showPreviewDialog,
+                                tooltip: 'Preview GC',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFEEF2FF),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                icon: const Icon(Icons.visibility_outlined, size: 19, color: kIndigo600),
+                              ),
                               const SizedBox(width: 8),
                               Expanded(child: saveBtn),
                             ],
@@ -4194,6 +4286,375 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       ),
         ),
       ),
+    );
+  }
+
+  // ===========================================================================
+  // MOBILE E2: SMART ACCORDION HEADER, EWB HERO & COLLAPSIBLE SECTIONS
+  // ===========================================================================
+  Widget _buildMobileE2Header() {
+    final bool isAp = _companyMode == 'A';
+    final String prefix = isAp ? 'AP-' : 'BELL-';
+    final String displayGc = (_gcNumber.startsWith('AP-') ||
+            _gcNumber.startsWith('BELL-') ||
+            _gcNumber.startsWith('RET-') ||
+            _gcNumber == 'Loading...' ||
+            _gcNumber == 'ERROR')
+        ? _gcNumber
+        : '$prefix$_gcNumber';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      displayGc,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: isAp ? kIndigo700 : const Color(0xFF047857),
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isAp ? kIndigo50 : const Color(0xFFD1FAE5),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        isAp ? 'AP' : 'BELL',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: isAp ? kIndigo700 : const Color(0xFF047857),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${_formatDate(_date)} · FY $_financialYear',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+          if (!_isEditing)
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final opt in const [('A', 'AP'), ('B', 'BELL')])
+                    InkWell(
+                      onTap: () {
+                        if (_companyMode == opt.$1) return;
+                        if (_fetchedEwbDetails != null) {
+                          _showEwbCompanyMismatchDialog(
+                            ewbCompany: opt.$1 == 'A' ? 'BELL' : 'AP',
+                            targetCompany: opt.$2,
+                          );
+                          return;
+                        }
+                        setState(() {
+                          _companyMode = opt.$1;
+                          _fetchNextGcNumber();
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _companyMode == opt.$1 ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          opt.$2,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: _companyMode == opt.$1 ? kIndigo700 : const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Recent GCs',
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: const EdgeInsets.all(6),
+            style: IconButton.styleFrom(
+              backgroundColor: const Color(0xFFF8FAFC),
+              side: const BorderSide(color: Color(0xFFE2E8F0)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            icon: const Icon(Icons.history_rounded, size: 17, color: kIndigo600),
+            onPressed: () {
+              _loadRecentGcs();
+              _scaffoldKey.currentState?.openEndDrawer();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileE2EwbHero() {
+    final bool hasEwb = _fetchedEwbDetails != null;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1E1B4B), Color(0xFF312E81), Color(0xFF4338CA)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF312E81).withValues(alpha: 0.22),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasEwb ? 'E-Way Bill Applied ✓' : 'Scan / Fetch E-Way Bill',
+                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900),
+                    ),
+                    Text(
+                      hasEwb
+                          ? 'EWB ${_ewbNumberController.text.trim()} · Parties auto-filled'
+                          : 'Auto-fills Parties, Route & Invoice',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Color(0xFFC7D2FE), fontSize: 10.5, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: () async {
+                  final scanned = await BarcodeScannerModal.show(
+                    context,
+                    title: 'Scan E-Way Bill',
+                    subtitle: 'Scan 12-digit EWB barcode or QR code',
+                  );
+                  if (scanned != null && scanned.isNotEmpty && mounted) {
+                    _ewbNumberController.text = scanned;
+                    _fetchEwbDetails();
+                  }
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'SCAN',
+                    style: TextStyle(color: Color(0xFF312E81), fontSize: 11, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: TextFormField(
+                    controller: _ewbNumberController,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      hintText: 'Enter 12-digit EWB No…',
+                      hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                    ),
+                    onFieldSubmitted: (_) => _fetchEwbDetails(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              SizedBox(
+                height: 36,
+                child: ElevatedButton(
+                  onPressed: _fetchEwbDetails,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF38BDF8),
+                    foregroundColor: const Color(0xFF0F172A),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: const Text('Fetch', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileAccordionSection({
+    required String title,
+    required String summary,
+    required bool isComplete,
+    required bool isExpanded,
+    required VoidCallback onToggle,
+    required Widget child,
+  }) {
+    if (!isExpanded) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: isComplete ? const Color(0xFFF0FDF4) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isComplete ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isComplete ? '✓ $title' : title,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                            color: isComplete ? const Color(0xFF059669) : const Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: const Text(
+                      'Edit',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: kIndigo600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4, left: 2, right: 2),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                  color: kIndigo600,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              if (isComplete)
+                InkWell(
+                  onTap: onToggle,
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      'Done ▴',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        child,
+      ],
     );
   }
 }
