@@ -9,6 +9,7 @@ import '../models/gc.dart';
 import '../services/api_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
+import '../widgets/city_autocomplete_field.dart';
 
 class RetailGcEntryScreen extends StatefulWidget {
   const RetailGcEntryScreen({super.key});
@@ -1093,12 +1094,15 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               flex: 2,
-                              child: _buildInput(
+                              child: CityAutocompleteField(
                                 controller: _senderCityController,
-                                label: 'From City',
-                                hint: 'SIVAKASI',
-                                icon: Icons.location_city_rounded,
-                                textCapitalization: TextCapitalization.characters,
+                                decoration: const InputDecoration(
+                                  labelText: 'From City',
+                                  hintText: 'SIVAKASI',
+                                  prefixIcon: Icon(Icons.location_city_rounded, size: 18),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
                               ),
                             ),
                           ],
@@ -1155,12 +1159,16 @@ class _RetailGcEntryScreenState extends State<RetailGcEntryScreen> {
                           textCapitalization: TextCapitalization.characters,
                         ),
                         const SizedBox(height: 10),
-                        _buildInput(
+                        CityAutocompleteField(
                           controller: _destinationCityController,
-                          label: 'Destination City *',
-                          hint: 'e.g. CHENNAI, BENGALURU, MADURAI',
-                          icon: Icons.place_rounded,
-                          textCapitalization: TextCapitalization.characters,
+                          onSelected: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Destination City *',
+                            hintText: 'e.g. CHENNAI, BENGALURU, HUBBALLI',
+                            prefixIcon: Icon(Icons.place_rounded, size: 18),
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Wrap(

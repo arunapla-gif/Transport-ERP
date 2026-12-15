@@ -1350,6 +1350,54 @@ class ApiService {
     _unitsCache = null;
   }
 
+  // --- CITIES / STATIONS MASTER ---
+  static List<Map<String, dynamic>>? _citiesCache;
+  static DateTime? _citiesCacheTime;
+
+  static Future<List<Map<String, dynamic>>> getCities({bool forceRefresh = false}) async {
+    if (!forceRefresh && _citiesCache != null && _isCacheValid(_citiesCacheTime)) {
+      return List<Map<String, dynamic>>.from(_citiesCache!);
+    }
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/cities');
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      final List rawList = decoded is List ? decoded : (decoded['data'] ?? []);
+      final list = rawList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      _citiesCache = list;
+      _citiesCacheTime = DateTime.now();
+      return List<Map<String, dynamic>>.from(list);
+    }
+    return _citiesCache != null ? List<Map<String, dynamic>>.from(_citiesCache!) : [];
+  }
+
+  static Future<Map<String, dynamic>> createCity(
+    String name, {
+    String? state,
+    String? aliases,
+    bool isHub = false,
+  }) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/cities');
+    final response = await _client.post(
+      uri,
+      headers: _headers,
+      body: jsonEncode({
+        'name': name,
+        if (state != null && state.isNotEmpty) 'state': state,
+        if (aliases != null && aliases.isNotEmpty) 'aliases': aliases,
+        'isHub': isHub,
+      }),
+    );
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      _citiesCache = null;
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {'name': name.toUpperCase()};
+    }
+    throw Exception('Failed to save city');
+  }
+
   // --- ADMIN & SESSIONS ---
   static Future<List<dynamic>> getAdminUsers() async {
     await _ensureAuth();

@@ -13,6 +13,7 @@ import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/barcode_scanner_modal.dart';
 import '../widgets/desktop_scroll_widgets.dart';
+import '../widgets/city_autocomplete_field.dart';
 
 class _GdmGcRow {
   final Gc gc;
@@ -3013,8 +3014,9 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
               const SizedBox(width: 10),
               Expanded(
                 flex: 2,
-                child: TextFormField(
+                child: CityAutocompleteField(
                   controller: _deliveryAtController,
+                  hubsFirst: true,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Delivery At (City / Hub)'),
                 ),

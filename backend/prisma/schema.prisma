@@ -549,3 +549,16 @@ model SystemHealthLog {
 
   @@index([createdAt])
 }
+
+model City {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  state     String?
+  aliases   String?  // Comma-separated alternate/old spellings e.g. "HUBLI, HBL"
+  isHub     Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive])
+  @@index([isHub])
+}

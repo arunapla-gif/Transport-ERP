@@ -3,6 +3,7 @@ const router = express.Router();
 const prisma = require('../../db');
 const { cacheMiddleware, invalidateCache } = require('../../middleware/cache');
 const { enrichPartyWithGstVerification } = require('../../utils/gstAutoVerify');
+const { normalizeCitySync } = require('../../utils/cityNormalizer');
 
 router.use((req, res, next) => {
   if (req.method !== 'GET') {
@@ -245,7 +246,7 @@ router.post('/', async (req, res) => {
           const patch = {};
           if (!existingByGstin.phone && rest.phone) patch.phone = rest.phone;
           if (!existingByGstin.address && rest.address) patch.address = rest.address;
-          if (!existingByGstin.city && rest.city) patch.city = rest.city;
+          if (!existingByGstin.city && rest.city) patch.city = normalizeCitySync(rest.city);
           if (!existingByGstin.pincode && rest.pincode) patch.pincode = rest.pincode;
           if (!existingByGstin.state && rest.state) patch.state = rest.state;
           if (!existingByGstin.stateCode && stateCode) patch.stateCode = stateCode;
@@ -265,6 +266,7 @@ router.post('/', async (req, res) => {
     const finalName = enriched.name;
     const finalStateCode = enriched.stateCode;
     const finalRest = enriched.rest;
+    if (finalRest.city) finalRest.city = normalizeCitySync(finalRest.city);
 
     const consignee = isEwbAutoCreate
       ? await prisma.consignee.upsert({
@@ -337,6 +339,9 @@ router.put('/:id', async (req, res) => {
           stateCode: enriched.stateCode || stateCode || existing.stateCode
         };
       }
+    }
+    if (updateData.city !== undefined && updateData.city !== null && String(updateData.city).trim() !== '') {
+      updateData.city = normalizeCitySync(updateData.city);
     }
 
     const consignee = await prisma.consignee.update({

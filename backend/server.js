@@ -227,7 +227,7 @@ app.use('/api', (req, res, next) => {
     return next();
   }
   // Allow automated backup & maintenance endpoints with valid x-backup-key header
-  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify' || req.path === '/admin/send-backup-email') && hasValidBackupKey(req)) {
+  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify' || req.path === '/admin/send-backup-email' || req.path === '/admin/normalize-cities') && hasValidBackupKey(req)) {
     req.user = { id: 0, username: 'automated-backup', role: 'admin' };
     return next();
   }
@@ -327,6 +327,10 @@ app.use('/api/fastag', paidApiLimiter, fastagRoutes);
 
 const whatsappRoutes = require('./routes/whatsapp');
 app.use('/api/whatsapp', whatsappRoutes);
+const citiesRoutes = require('./routes/masters/cities');
+app.use('/api/cities', citiesRoutes(prisma));
+const { normalizeCitySync, seedDefaultCities, cleanupExistingCities } = require('./utils/cityNormalizer');
+seedDefaultCities(prisma).catch((err) => console.warn('[CityMaster] Startup seed skipped:', err.message));
 const os = require('os');
 
 
@@ -1394,10 +1398,10 @@ app.post('/api/gdms', async (req, res) => {
         transportThrough: transportThrough === 'Lorry Supplier' ? 'Lorry Supplier' : 'Direct',
         supplierName: transportThrough === 'Lorry Supplier' ? ((supplierName || '').toString().trim() || null) : null,
         supplierPhone: transportThrough === 'Lorry Supplier' ? ((supplierPhone || '').toString().trim() || null) : null,
-        destination: destination || null,
-        fromLocation: fromLocation || null,
+        destination: destination ? normalizeCitySync(destination) : null,
+        fromLocation: fromLocation ? normalizeCitySync(fromLocation) : null,
         toName: toName || null,
-        deliveryAt: deliveryAt || null,
+        deliveryAt: deliveryAt ? normalizeCitySync(deliveryAt) : null,
         memoAmount: memoAmount !== undefined && memoAmount !== "" ? parseFloat(memoAmount) : null,
         advanceAmount: advanceAmount !== undefined && advanceAmount !== "" ? parseFloat(advanceAmount) : null,
         balanceAmount: balanceAmount !== undefined && balanceAmount !== "" ? parseFloat(balanceAmount) : null,
@@ -1486,10 +1490,10 @@ app.put('/api/gdms/:id', async (req, res) => {
         transportThrough: transportThrough === 'Lorry Supplier' ? 'Lorry Supplier' : 'Direct',
         supplierName: transportThrough === 'Lorry Supplier' ? ((supplierName || '').toString().trim() || null) : null,
         supplierPhone: transportThrough === 'Lorry Supplier' ? ((supplierPhone || '').toString().trim() || null) : null,
-        destination: destination || null,
-        fromLocation: fromLocation || null,
+        destination: destination ? normalizeCitySync(destination) : null,
+        fromLocation: fromLocation ? normalizeCitySync(fromLocation) : null,
         toName: toName || null,
-        deliveryAt: deliveryAt || null,
+        deliveryAt: deliveryAt ? normalizeCitySync(deliveryAt) : null,
         memoAmount: memoAmount !== undefined && memoAmount !== "" ? parseFloat(memoAmount) : null,
         advanceAmount: advanceAmount !== undefined && advanceAmount !== "" ? parseFloat(advanceAmount) : null,
         balanceAmount: balanceAmount !== undefined && balanceAmount !== "" ? parseFloat(balanceAmount) : null,
@@ -3942,6 +3946,16 @@ app.post('/api/admin/send-backup-email', authorizeAdminOrBackupKey, async (req, 
   } catch (error) {
     console.error('Manual Backup Email Error:', error);
     res.status(500).json({ error: error.message || 'Failed to send backup email' });
+  }
+});
+
+app.post('/api/admin/normalize-cities', authorizeAdminOrBackupKey, async (req, res) => {
+  try {
+    const result = await cleanupExistingCities(prisma);
+    res.json({ status: 'ok', ...result });
+  } catch (error) {
+    console.error('Normalize Cities Error:', error);
+    res.status(500).json({ error: error.message || 'Failed to normalize cities' });
   }
 });
 

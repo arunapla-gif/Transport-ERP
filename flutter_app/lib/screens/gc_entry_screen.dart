@@ -16,6 +16,7 @@ import 'package:printing/printing.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/desktop_scroll_widgets.dart';
+import '../widgets/city_autocomplete_field.dart';
 
 class GcEntryItemRow {
   TextEditingController articlesController = TextEditingController();
@@ -1972,14 +1973,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: CityAutocompleteField(
                           controller: cityCtrl,
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'City',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
+                          labelText: 'City',
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -3386,10 +3383,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                         const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFFD97706)),
                                         SizedBox(
                                           width: 190,
-                                          child: TextFormField(
+                                          child: CityAutocompleteField(
                                             controller: _transhipmentHubController,
-                                            textCapitalization: TextCapitalization.characters,
+                                            hubsFirst: true,
                                             onChanged: (_) => setState(() {}),
+                                            onSelected: (_) => setState(() {}),
                                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                                             decoration: const InputDecoration(
                                               hintText: 'Via Hub * (e.g. HUBBALLI)',

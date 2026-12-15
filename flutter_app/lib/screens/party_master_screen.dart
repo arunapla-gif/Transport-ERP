@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/consignor.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/city_autocomplete_field.dart';
 
 const Map<String, String> _stateNameToCode = {
   'jammu and kashmir': '01',
@@ -1336,9 +1337,11 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                        child: _denseField(
-                            label: 'City$urpStar',
-                            controller: _cityController)),
+                      child: CityAutocompleteField(
+                        controller: _cityController,
+                        labelText: 'City$urpStar',
+                      ),
+                    ),
                     const SizedBox(width: 18),
                     Expanded(
                         child: _denseField(
@@ -1349,7 +1352,10 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                   ],
                 )
               else ...[
-                _denseField(label: 'City$urpStar', controller: _cityController),
+                CityAutocompleteField(
+                  controller: _cityController,
+                  labelText: 'City$urpStar',
+                ),
                 const SizedBox(height: 12),
                 _denseField(label: 'District', controller: _districtController),
                 const SizedBox(height: 12),
