@@ -196,6 +196,9 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 750;
+    if (isMobile) return _buildMobileLayout(context);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -1237,6 +1240,561 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
             onPressed: onClose,
           ),
         ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MOBILE LAYOUT (< 750px) — Freight Valuation & Entry
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  Widget _buildMobileLayout(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
+      body: Column(
+        children: [
+          // Slim Top Search & Company Prefix Bar
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    // AP / BELL Prefix Switch
+                    Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildMobilePrefixBtn('A', 'AP'),
+                          _buildMobilePrefixBtn('B', 'BELL'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: TextField(
+                          controller: _searchGcController,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _handleSearch(),
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                          decoration: InputDecoration(
+                            hintText: 'GC No. (e.g. 1234)',
+                            hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5)),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 38,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _handleSearch,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F172A),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                        child: _isLoading
+                            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : const Text('Find', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // Body
+          Expanded(
+            child: RefreshIndicator(
+              color: const Color(0xFF10B981),
+              onRefresh: _fetchRecentActivities,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                children: [
+                  if (_errorMessage != null) ...[
+                    _buildAlertBox(
+                      icon: Icons.error_outline_rounded,
+                      message: _errorMessage!,
+                      color: const Color(0xFFBE123C),
+                      bg: const Color(0xFFFFF1F2),
+                      border: const Color(0xFFFECDD3),
+                      onClose: () => setState(() => _errorMessage = null),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_successMessage != null) ...[
+                    _buildAlertBox(
+                      icon: Icons.check_circle_outline_rounded,
+                      message: _successMessage!,
+                      color: const Color(0xFF047857),
+                      bg: const Color(0xFFECFDF5),
+                      border: const Color(0xFFA7F3D0),
+                      onClose: () => setState(() => _successMessage = null),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  // Active GC Loaded View
+                  if (_activeGc != null) ...[
+                    // Dark Navy GC Summary Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  (_activeGc!['gcNumber'] ?? '').toString(),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF34D399)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '$_totalArticles PKGS',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFFE2E8F0)),
+                                ),
+                              ),
+                              const Spacer(),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () => setState(() {
+                                  _activeGc = null;
+                                  _searchGcController.clear();
+                                }),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text('Clear', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white70)),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            '${_activeGc!['consignor']?['name'] ?? _activeGc!['consignorName'] ?? '-'}  →  ${_activeGc!['consignee']?['name'] ?? _activeGc!['consigneeName'] ?? '-'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white, height: 1.3),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_activeGc!['fromLocation'] ?? '-'}  →  ${_activeGc!['toLocation'] ?? '-'}',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8)),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Valuation Form Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('VALUATION METHOD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildMobileFreightChip(
+                                  'Per Article (× $_totalArticles)',
+                                  _freightFixed == 'No',
+                                  () => setState(() => _freightFixed = 'No'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _buildMobileFreightChip(
+                                  'Fixed Lumpsum',
+                                  _freightFixed == 'Yes',
+                                  () => setState(() => _freightFixed = 'Yes'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          const Text('PAYMENT TERMS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: ['To Pay', 'Paid', 'T.B.B.'].map((term) {
+                              return Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(right: term == 'T.B.B.' ? 0 : 6),
+                                  child: _buildMobileFreightChip(
+                                    term,
+                                    _freightType == term,
+                                    () => setState(() => _freightType = term),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _freightFixed == 'Yes' ? 'FIXED TOTAL FREIGHT (₹)' : 'RATE PER ARTICLE (₹)',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: _freightRateController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                            decoration: InputDecoration(
+                              prefixText: '₹ ',
+                              prefixStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF059669)),
+                              hintText: '0.00',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.8)),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text('ADVANCE PAID (₹)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: _advancePaidController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                            decoration: InputDecoration(
+                              prefixText: '₹ ',
+                              hintText: '0.00',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.6)),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text('FREIGHT NOTE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: _freightNoteController,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(
+                              hintText: 'Optional billing note...',
+                              filled: true,
+                              fillColor: const Color(0xFFF8FAFC),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Recently Priced GCs Feed (when no GC loaded)
+                  if (_activeGc == null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8, left: 2),
+                      child: Row(
+                        children: [
+                          const Text(
+                            'RECENTLY PRICED CONSIGNMENTS',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF475569), letterSpacing: 0.6),
+                          ),
+                          const Spacer(),
+                          Text(
+                            'Tap to edit',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.blueGrey.shade400),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_recentActivities.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            'Search a GC Number above to enter or update freight.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                        ),
+                      )
+                    else
+                      ..._recentActivities.map((gc) {
+                        final gcNo = (gc['gcNumber'] ?? '').toString();
+                        final cnee = (gc['consignee']?['name'] ?? gc['consigneeName'] ?? '-').toString();
+                        final total = double.tryParse((gc['freightTotal'] ?? 0).toString()) ?? 0.0;
+                        final advance = double.tryParse((gc['advancePaid'] ?? 0).toString()) ?? 0.0;
+                        final balance = double.tryParse((gc['balanceFreight'] ?? (total - advance)).toString()) ?? 0.0;
+                        final type = (gc['freightType'] ?? 'To Pay').toString();
+                        final isBell = gcNo.toUpperCase().startsWith('BELL');
+                        final accent = isBell ? const Color(0xFFD97706) : const Color(0xFF4F46E5);
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              final isFixed = (gc['freightFixed'] ?? 'No').toString() == 'Yes';
+                              final rateOrTotal = isFixed
+                                  ? (gc['freightTotal'] ?? gc['freightRate'] ?? '')
+                                  : (gc['freightRate'] ?? '');
+                              setState(() {
+                                _activeGc = gc;
+                                _freightRateController.text = rateOrTotal.toString();
+                                _advancePaidController.text = (gc['advancePaid'] ?? '').toString();
+                                _freightNoteController.text = (gc['freightNote'] ?? '').toString();
+                                _freightType = type;
+                                _freightFixed = (gc['freightFixed'] ?? 'No').toString();
+                              });
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Container(width: 4, color: accent),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  gcNo,
+                                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: accent),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: type == 'Paid'
+                                                        ? const Color(0xFFECFDF5)
+                                                        : type == 'T.B.B.'
+                                                            ? const Color(0xFFF5F3FF)
+                                                            : const Color(0xFFFFFBEB),
+                                                    borderRadius: BorderRadius.circular(5),
+                                                  ),
+                                                  child: Text(
+                                                    type,
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: type == 'Paid'
+                                                          ? const Color(0xFF047857)
+                                                          : type == 'T.B.B.'
+                                                              ? const Color(0xFF6D28D9)
+                                                              : const Color(0xFFB45309),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const Spacer(),
+                                                Text(
+                                                  '₹${total.toStringAsFixed(0)}',
+                                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    cnee,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'Bal: ₹${balance.toStringAsFixed(0)}',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: balance > 0 ? const Color(0xFFB45309) : const Color(0xFF059669),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          // Sticky Bottom Save Bar when a GC is active
+          if (_activeGc != null)
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, -3))],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'TOTAL: ₹${_calculatedTotalFreight.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B)),
+                          ),
+                          Text(
+                            'Bal: ₹${_calculatedBalance.toStringAsFixed(2)}',
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _isSaving ? null : _handleSave,
+                      icon: _isSaving
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : const Icon(Icons.check_rounded, size: 18),
+                      label: Text(_isSaving ? 'Saving...' : 'Update Freight', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobilePrefixBtn(String mode, String label) {
+    final active = _companyMode == mode;
+    final col = mode == 'A' ? const Color(0xFF4F46E5) : const Color(0xFFD97706);
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: () => setState(() => _companyMode = mode),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? col : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w900,
+            color: active ? Colors.white : const Color(0xFF64748B),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileFreightChip(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            color: active ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
       ),
     );
   }

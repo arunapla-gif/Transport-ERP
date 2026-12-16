@@ -303,6 +303,9 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
     final balance = hire - advance;
     final double advancePercent = hire > 0 ? ((advance / hire) * 100).clamp(0, 100) : 0;
 
+    final isMobile = MediaQuery.of(context).size.width < 750;
+    if (isMobile) return _buildMobileLayout(context, hire, advance, commission, balance, advancePercent);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SingleChildScrollView(
@@ -730,6 +733,467 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MOBILE LAYOUT (< 750px) — Lorry Hire Agreement
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  Widget _buildMobileLayout(
+    BuildContext context,
+    double hire,
+    double advance,
+    double commission,
+    double balance,
+    double advancePercent,
+  ) {
+    final netBalance = (hire - commission - advance).clamp(0, double.infinity);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
+      body: Column(
+        children: [
+          // Slim Top Header Bar
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.handshake_rounded, size: 14, color: Color(0xFFD97706)),
+                      const SizedBox(width: 6),
+                      Text(
+                        _tripNumber,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'monospace',
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => setState(() => _generateTripNumber()),
+                  icon: const Icon(Icons.refresh_rounded, size: 15),
+                  label: const Text('New Trip #', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF475569),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Scrollable Form
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Vehicle & Sourcing Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '1. VEHICLE & SOURCING',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: _themePrimary, letterSpacing: 0.7),
+                        ),
+                        const SizedBox(height: 10),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: _showMobileVehiclePicker,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _selectedVehicle != null ? _themePrimary.withValues(alpha: 0.6) : const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.local_shipping_rounded,
+                                  size: 18,
+                                  color: _selectedVehicle != null ? _themePrimary : const Color(0xFF64748B),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _selectedVehicle != null
+                                        ? '${_selectedVehicle!.vehicleNumber}  •  ${_selectedVehicle!.type ?? 'Standard'}'
+                                        : 'Tap to select Fleet Vehicle *',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: _selectedVehicle != null ? FontWeight.w800 : FontWeight.w600,
+                                      color: _selectedVehicle != null ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF64748B)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_selectedVehicle != null) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF0FDF4),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFBBF7D0)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF10B981)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Owner: ${_selectedVehicle!.ownerName ?? 'Direct'} • Ph: ${_selectedVehicle!.ownerPhone ?? '-'}',
+                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        const Text('SOURCING CHANNEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildMobileChoice('Direct', _sourcedBy == 'Direct', () => setState(() => _sourcedBy = 'Direct')),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildMobileChoice('Broker / Party', _sourcedBy == 'Broker', () => setState(() => _sourcedBy = 'Broker')),
+                            ),
+                          ],
+                        ),
+                        if (_sourcedBy == 'Broker') ...[
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _brokerNameController,
+                            decoration: _inputDeco(labelText: 'BROKER / AGENCY NAME', prefixIcon: Icons.badge_outlined),
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        const Text('LOADING CHARGE BORNE BY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(child: _buildMobileChoice('Transport', _loadingPayer == 'Transport', () => setState(() => _loadingPayer = 'Transport'))),
+                            const SizedBox(width: 6),
+                            Expanded(child: _buildMobileChoice('Lorry Owner', _loadingPayer == 'Lorry Owner', () => setState(() => _loadingPayer = 'Lorry Owner'))),
+                            const SizedBox(width: 6),
+                            Expanded(child: _buildMobileChoice('Consignor', _loadingPayer == 'Consignor', () => setState(() => _loadingPayer = 'Consignor'))),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _loadingChargeController,
+                          decoration: _inputDeco(labelText: 'LOADING CHARGE (₹)', prefixText: '₹ '),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 2. Financial Settlement Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Text(
+                              '2. FINANCIAL SETTLEMENT',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFB45309), letterSpacing: 0.7),
+                            ),
+                            const Spacer(),
+                            if (hire > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: advancePercent >= 50 ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '${advancePercent.toStringAsFixed(0)}% Adv',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: advancePercent >= 50 ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _lorryHireController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                          decoration: _inputDeco(labelText: 'TOTAL AGREED LORRY HIRE *', prefixText: '₹ ').copyWith(fillColor: Colors.white),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _advancePaidController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF059669)),
+                          decoration: _inputDeco(labelText: 'IMMEDIATE ADVANCE PAID', prefixText: '₹ ').copyWith(fillColor: Colors.white),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: TextFormField(
+                                controller: _commissionDetailsController,
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                decoration: _inputDeco(labelText: 'COMMISSION / DEDUCTION').copyWith(fillColor: Colors.white),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 4,
+                              child: TextFormField(
+                                controller: _commissionAmountController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                decoration: _inputDeco(labelText: 'AMT (₹)', prefixText: '₹ ').copyWith(fillColor: Colors.white),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 3. Remarks Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: TextFormField(
+                      controller: _remarksController,
+                      maxLines: 2,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      decoration: _inputDeco(
+                        labelText: 'TRANSIT REMARKS / DETENTION CLAUSES',
+                        hintText: 'Route, toll allowances, notes...',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Sticky Bottom Action Bar
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, -3)),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('NET BALANCE DUE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
+                        Text(
+                          '₹ ${netBalance.toStringAsFixed(2)}',
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: _isSaving ? null : _handleSaveHire,
+                    icon: _isSaving
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Icon(Icons.lock_rounded, size: 17),
+                    label: Text(_isSaving ? 'Saving...' : 'Lock & Save', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _themePrimary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileChoice(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+        decoration: BoxDecoration(
+          color: active ? _themePrimary : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            color: active ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showMobileVehiclePicker() {
+    String query = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = query.isEmpty
+              ? _vehicles
+              : _vehicles.where((v) {
+                  final q = query.toLowerCase();
+                  return v.vehicleNumber.toLowerCase().contains(q) ||
+                      (v.ownerName?.toLowerCase().contains(q) ?? false);
+                }).toList();
+
+          return Container(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(
+                    children: [
+                      const Text('Select Fleet Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                      const Spacer(),
+                      Text('${filtered.length} lorries', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    autofocus: true,
+                    decoration: _inputDeco(hintText: 'Search vehicle no. or owner...', prefixIcon: Icons.search_rounded),
+                    onChanged: (v) => setModalState(() => query = v.trim()),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, i) {
+                      final v = filtered[i];
+                      final selected = _selectedVehicle?.id == v.id;
+                      return ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        tileColor: selected ? _themePrimary.withValues(alpha: 0.08) : null,
+                        title: Text(
+                          v.vehicleNumber,
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: selected ? _themePrimary : const Color(0xFF0F172A)),
+                        ),
+                        subtitle: Text(
+                          '${v.type ?? 'Standard'} • ${v.ownerName ?? 'Direct'}',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                        ),
+                        trailing: selected
+                            ? const Icon(Icons.check_circle_rounded, color: _themePrimary, size: 20)
+                            : const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8), size: 18),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          setState(() => _selectedVehicle = v);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
