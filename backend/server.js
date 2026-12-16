@@ -935,10 +935,45 @@ function recalculateAndValidateGcFinancials(gcData, goods) {
   return gcData;
 }
 
+function validateEwbCompanyMatch(gcNumber, ewbRawData) {
+  const num = String(gcNumber || '').trim().toUpperCase();
+  const gcCompany = num.startsWith('BELL-') ? 'BELL' : (num.startsWith('AP-') ? 'AP' : null);
+  if (!gcCompany || !ewbRawData || typeof ewbRawData !== 'object') return null;
+
+  const apGstin = (process.env.WHITEBOOKS_GSTIN || process.env.TRANSPORTER_GSTIN || '33AADHP9192F1Z0').trim().toUpperCase();
+  const bellGstin = (process.env.BELL_WHITEBOOKS_GSTIN || '33AGKPK2374D1ZN').trim().toUpperCase();
+
+  let ewbCompany = null;
+  const reassigned = String(ewbRawData.reassignedTo || '').trim().toUpperCase();
+  if (reassigned === 'AP' || reassigned === 'BELL') {
+    ewbCompany = reassigned;
+  } else {
+    const tId = String(ewbRawData.transporterId || '').trim().toUpperCase();
+    if (tId && tId === bellGstin) ewbCompany = 'BELL';
+    else if (tId && tId === apGstin) ewbCompany = 'AP';
+    else {
+      const det = String(ewbRawData.detectedCompany || ewbRawData.company || '').trim().toUpperCase();
+      if (det === 'B' || det === 'BELL') ewbCompany = 'BELL';
+      else if (det === 'A' || det === 'AP') ewbCompany = 'AP';
+    }
+  }
+
+  if (ewbCompany && ewbCompany !== gcCompany) {
+    return `E-Way Bill belongs to ${ewbCompany} (not ${gcCompany}). Switch GC company to ${ewbCompany} or Reassign Transporter to ${gcCompany} first.`;
+  }
+  return null;
+}
+
 app.post('/api/gcs', async (req, res) => {
   try {
     let { goods, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, branch = 'MAIN', ...gcData } = req.body;
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+
+    // Hard server-side guard: block saving a BELL EWB under AP (or vice versa)
+    const ewbMismatchErr = validateEwbCompanyMatch(gcData.gcNumber, gcData.ewbRawData);
+    if (ewbMismatchErr) {
+      return res.status(400).json({ error: ewbMismatchErr });
+    }
 
     // Enforce mandatory Godown (1-8 or FACTORY) on every new GC
     const topGodown = (gcData.godown || '').toString().trim();
@@ -1015,6 +1050,12 @@ app.post('/api/gcs', async (req, res) => {
 app.put('/api/gcs/:id', async (req, res) => {
   try {
     const { goods, consignorId, consigneeId, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, ...gcData } = req.body;
+
+    // Hard server-side guard: block saving a BELL EWB under AP (or vice versa)
+    const ewbMismatchErr = validateEwbCompanyMatch(gcData.gcNumber, gcData.ewbRawData);
+    if (ewbMismatchErr) {
+      return res.status(400).json({ error: ewbMismatchErr });
+    }
     
     const topGodown = (gcData.godown || '').toString().trim();
     const normalizedGoods = Array.isArray(goods) ? goods.map(item => ({

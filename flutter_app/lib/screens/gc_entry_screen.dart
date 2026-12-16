@@ -325,6 +325,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'companyMode': _companyMode,
         'type': _type,
         'ewbNumber': _ewbNumberController.text,
+        'ewbDetectedCompany': (_fetchedEwbDetails?['detectedCompany'] ?? _fetchedEwbDetails?['company'])?.toString(),
         'invoiceNumber': _invoiceNumberController.text,
         'privateMark': _privateMarkController.text,
         'invoiceValue': _invoiceValueController.text,
@@ -367,6 +368,13 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           _companyMode = draft['companyMode'] ?? 'A';
           _type = draft['type'] ?? 'Regular';
           _ewbNumberController.text = draft['ewbNumber'] ?? '';
+          final savedEwbComp = draft['ewbDetectedCompany']?.toString();
+          if (savedEwbComp != null && savedEwbComp.isNotEmpty && _ewbNumberController.text.trim().isNotEmpty) {
+            _fetchedEwbDetails = {
+              'detectedCompany': savedEwbComp,
+              'ewayBillNo': _ewbNumberController.text.trim(),
+            };
+          }
           _invoiceNumberController.text = draft['invoiceNumber'] ?? '';
           _privateMarkController.text = draft['privateMark'] ?? '';
           _invoiceValueController.text = draft['invoiceValue'] ?? '';
@@ -761,6 +769,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       
       setState(() {
         _fetchedEwbDetails!['detectedCompany'] = targetCompany;
+        _fetchedEwbDetails!['reassignedTo'] = targetCompanyStr;
+        if (_fetchedEwbDetails!['rawData'] is Map) {
+          (_fetchedEwbDetails!['rawData'] as Map)['reassignedTo'] = targetCompanyStr;
+        }
         _companyMode = targetCompany;
       });
       await _fetchNextGcNumber();
