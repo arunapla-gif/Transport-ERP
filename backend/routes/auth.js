@@ -39,8 +39,22 @@ router.post('/login', loginLimiter, async (req, res) => {
 
     // Fallback/Bootstrap Admin PIN from .env (in case DB is locked out)
     const adminPin = process.env.OWNER_PIN;
+    const ua = String(req.headers['user-agent'] || '').slice(0, 80);
+    const deviceLabel = /android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : /mozilla/i.test(ua) ? 'Web' : 'App';
+
     if (adminPin && pin === adminPin && (!userId || userId === 'admin')) {
-      const token = jwt.sign({ role: 'admin', branch: 'ALL' }, JWT_SECRET, { expiresIn: '7d' });
+      const token = jwt.sign({ username: 'Super Admin', role: 'admin', branch: 'ALL' }, JWT_SECRET, { expiresIn: '7d' });
+      prisma.auditLog.create({
+        data: {
+          username: 'Super Admin',
+          userRole: 'admin',
+          userBranch: 'ALL',
+          action: 'LOGIN_SUCCESS',
+          entity: 'AUTH',
+          entityId: 'Super Admin',
+          details: `Signed in via ${deviceLabel} (Owner PIN)`,
+        }
+      }).catch(() => {});
       return res.json({ token, role: 'admin', branch: 'ALL', username: 'Super Admin' });
     }
 
@@ -80,10 +94,21 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     if (!isValid) {
+      prisma.auditLog.create({
+        data: {
+          username: user.username,
+          userRole: user.role,
+          userBranch: user.branch,
+          action: 'LOGIN_FAILED',
+          entity: 'AUTH',
+          entityId: user.username,
+          details: `Invalid PIN attempt via ${deviceLabel}`,
+        }
+      }).catch(() => {});
       return res.status(401).json({ error: 'Invalid PIN code' });
     }
 
-    const token = jwt.sign({ userId: user.id, role: user.role, branch: user.branch }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id, username: user.username, role: user.role, branch: user.branch }, JWT_SECRET, { expiresIn: '7d' });
     
     // Create Session
     await prisma.session.create({
@@ -92,6 +117,18 @@ router.post('/login', loginLimiter, async (req, res) => {
         token: token
       }
     });
+
+    prisma.auditLog.create({
+      data: {
+        username: user.username,
+        userRole: user.role,
+        userBranch: user.branch,
+        action: 'LOGIN_SUCCESS',
+        entity: 'AUTH',
+        entityId: user.username,
+        details: `Signed in via ${deviceLabel}`,
+      }
+    }).catch(() => {});
 
     return res.json({ token, role: user.role, branch: user.branch, username: user.username, permissions: user.permissions });
   } catch (err) {

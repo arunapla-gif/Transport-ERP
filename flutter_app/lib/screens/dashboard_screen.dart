@@ -37,6 +37,7 @@ import 'legacy_rapid_entry_screen.dart';
 import 'legacy_viewer_screen.dart';
 import 'remote_scanner_screen.dart';
 import 'assigned_ewb_screen.dart';
+import 'ai_insights_screen.dart';
 import '../services/update_service.dart';
 import '../services/local_backup_service_stub.dart'
     if (dart.library.io) '../services/local_backup_service_io.dart';
@@ -243,6 +244,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'title': 'Warehouse Intelligence', 'screen': const WarehouseIntelligenceScreen()}, // 31
       {'title': 'Assigned EWBs (NIC)', 'screen': const AssignedEwbScreen()},             // 32
       {'title': 'Lorry Suppliers', 'screen': const LorrySupplierMasterScreen()},          // 33
+      {'title': 'AI Insights & Audit', 'screen': const AiInsightsScreen()},               // 34
     ];
   }
 
@@ -434,6 +436,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     ],
     'System': [
+      {
+        'title': 'AI Insights & Audit',
+        'desc': 'Operator audit, route BI & Ask ERP',
+        'index': 34,
+        'icon': Icons.auto_awesome_rounded,
+      },
       {
         'title': 'Admin Controls',
         'desc': 'Security & role permissions',

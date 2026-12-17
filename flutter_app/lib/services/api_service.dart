@@ -1686,4 +1686,70 @@ class ApiService {
       throw Exception(decoded['error'] ?? 'Failed to load warehouse intelligence (${response.statusCode})');
     }
   }
+
+  // --- AI Insights & Operator Audit (Admin Only) ---
+  static Future<Map<String, dynamic>> getAiInsightsSummary({int days = 7}) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ai-insights/summary?days=$days');
+    final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 25));
+    _handleUnauthorized(response.statusCode);
+    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    if (response.statusCode == 200 && decoded is Map) {
+      return Map<String, dynamic>.from(decoded);
+    } else {
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to load AI Insights (${response.statusCode})');
+    }
+  }
+
+  static Future<String> askAiInsights(String question, {int days = 30}) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ai-insights/ask');
+    final response = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({'question': question, 'days': days}),
+        )
+        .timeout(const Duration(seconds: 35));
+    _handleUnauthorized(response.statusCode);
+    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    if (response.statusCode == 200 && decoded is Map) {
+      return (decoded['answer'] ?? '').toString();
+    } else {
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'AI query failed (${response.statusCode})');
+    }
+  }
+
+  /// Fire-and-forget print/share audit logger (never blocks or throws UI errors)
+  static void logPrintEvent(String fileNameOrId, {String mode = 'PRINT'}) {
+    final upper = fileNameOrId.toUpperCase();
+    final isGdm = upper.contains('GDM');
+    final match = RegExp(r'(AP|BELL|RET)[-_]?(\d{3,6})').firstMatch(upper);
+    final entityId = match != null ? '${match.group(1)}-${match.group(2)}' : fileNameOrId.replaceAll('.pdf', '');
+    final entity = isGdm ? 'GDMS' : 'GCS';
+    () async {
+      try {
+        await _ensureAuth();
+        await _client.post(
+          Uri.parse('$baseUrl/audit/print-event'),
+          headers: _headers,
+          body: jsonEncode({'entity': entity, 'entityId': entityId, 'mode': mode}),
+        ).timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }();
+  }
+
+  /// Admin-only complete chronological lifeline of a GC
+  static Future<Map<String, dynamic>> getGcLifeline(String gcNumber) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/gcs/${Uri.encodeComponent(gcNumber)}/lifeline');
+    final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
+    _handleUnauthorized(response.statusCode);
+    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    if (response.statusCode == 200 && decoded is Map) {
+      return Map<String, dynamic>.from(decoded);
+    } else {
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to load GC lifeline (${response.statusCode})');
+    }
+  }
 }

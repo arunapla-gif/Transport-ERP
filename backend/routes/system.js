@@ -88,11 +88,11 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.116",
-      buildNumber: 117,
+      version: "1.0.117",
+      buildNumber: 118,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Mobile Phase 2 (Accounts on Phone): Native mobile layouts for Party Ledger, Daily Cashbook, Lorry Hire, Lorry Accounts & Freight Entry with searchable pickers, Bento KPIs & slide-up payment/voucher sheets"
+      releaseNotes: "• Admin AI Insights & Audit Hub (Operator Audit, Route BI & Ask My ERP)\n• Admin 1-tap GC Lifeline timeline viewer + Upgraded Audit Logs (Freight drops, Print/Share counts, Party diffs, Login & EWB/CEWB trail)\n• Automated 9:00 PM IST Daily Owner Pulse email"
     },
     windows: {
       version: winManifest.version,

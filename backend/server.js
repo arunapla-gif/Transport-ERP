@@ -227,7 +227,7 @@ app.use('/api', (req, res, next) => {
     return next();
   }
   // Allow automated backup & maintenance endpoints with valid x-backup-key header
-  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify' || req.path === '/admin/send-backup-email' || req.path === '/admin/normalize-cities') && hasValidBackupKey(req)) {
+  if ((req.path === '/admin/backup' || req.path === '/admin/backup-json' || req.path === '/admin/backfill-gst-verify' || req.path === '/admin/send-backup-email' || req.path === '/admin/normalize-cities' || req.path === '/ai-insights/daily-pulse') && hasValidBackupKey(req)) {
     req.user = { id: 0, username: 'automated-backup', role: 'admin' };
     return next();
   }
@@ -329,6 +329,8 @@ const whatsappRoutes = require('./routes/whatsapp');
 app.use('/api/whatsapp', whatsappRoutes);
 const citiesRoutes = require('./routes/masters/cities');
 app.use('/api/cities', citiesRoutes(prisma));
+const aiInsightsRoutes = require('./routes/aiInsights');
+app.use('/api/ai-insights', aiInsightsRoutes(prisma));
 const { normalizeCitySync, seedDefaultCities, cleanupExistingCities } = require('./utils/cityNormalizer');
 seedDefaultCities(prisma).catch((err) => console.warn('[CityMaster] Startup seed skipped:', err.message));
 const os = require('os');
@@ -359,9 +361,9 @@ const insertAuditLog = async (req, action, entity, entityId, details) => {
   }
 };
 
-// Generic Audit Log Middleware for all mutations
+// Generic Audit Log Middleware for all mutations (rich context + deleted snapshots)
 app.use((req, res, next) => {
-  if (['POST', 'PUT', 'DELETE'].includes(req.method) && req.path.startsWith('/api/') && !req.path.includes('login') && !req.path.includes('scanner')) {
+  if (['POST', 'PUT', 'DELETE'].includes(req.method) && req.path.startsWith('/api/') && !req.path.includes('login') && !req.path.includes('scanner') && !req.path.includes('ai-insights')) {
     const originalJson = res.json;
     res.json = function (body) {
       if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -372,21 +374,32 @@ app.use((req, res, next) => {
         if (req.method === 'POST') action = 'CREATE';
         if (req.method === 'DELETE') action = 'DELETE';
         
-        let entityId = body?.id || body?.gcNumber || body?.gdmNumber || body?.receiptNo || body?.tripNumber || req.body?.id || req.body?.gcNumber || 'N/A';
-        if (pathParts[2] && !isNaN(parseInt(pathParts[2]))) {
+        let entityId = body?.gcNumber || body?.gdmNumber || body?.tripNumber || body?.receiptNo || req.body?.gcNumber || req.body?.gdmNumber || body?.id || req.body?.id || 'N/A';
+        if (entityId === 'N/A' && pathParts[2] && !isNaN(parseInt(pathParts[2]))) {
            entityId = pathParts[2];
         }
 
         let details = `${action} on ${entityPart.toUpperCase()}`;
-        if (req.body) {
-          const diffs = [];
-          if (req.body.freightTotal !== undefined) diffs.push(`Freight: ₹${req.body.freightTotal}`);
-          if (req.body.articles !== undefined) diffs.push(`Articles: ${req.body.articles}`);
-          if (req.body.consignorName) diffs.push(`From: ${req.body.consignorName}`);
-          if (req.body.consigneeName) diffs.push(`To: ${req.body.consigneeName}`);
-          if (req.body.status) diffs.push(`Status: ${req.body.status}`);
-          if (diffs.length > 0) details += ` (${diffs.join(', ')})`;
-        }
+        const diffs = [];
+        const src = (req.method === 'DELETE' && body?.deleted && typeof body.deleted === 'object')
+          ? body.deleted
+          : (req.body && typeof req.body === 'object' ? req.body : {});
+
+        if (src.gcNumber) diffs.push(`GC: ${src.gcNumber}`);
+        if (src.gdmNumber) diffs.push(`GDM: ${src.gdmNumber}`);
+        if (src.type) diffs.push(`Type: ${src.type}`);
+        if (src.ewbNumber) diffs.push(`EWB: ${src.ewbNumber}`);
+        if (src.godown) diffs.push(`Godown: ${src.godown}`);
+        if (src.freightType) diffs.push(`Terms: ${src.freightType}`);
+        if (src.freightTotal !== undefined) diffs.push(`Freight: ₹${src.freightTotal}`);
+        if (src.amount !== undefined) diffs.push(`Amount: ₹${src.amount}`);
+        if (src.category) diffs.push(`Cat: ${src.category}`);
+        if (src.paymentMode) diffs.push(`Mode: ${src.paymentMode}`);
+        if (src.articles !== undefined) diffs.push(`Articles: ${src.articles}`);
+        if (src.consignorName) diffs.push(`From: ${src.consignorName}`);
+        if (src.consigneeName) diffs.push(`To: ${src.consigneeName}`);
+        if (src.status) diffs.push(`Status: ${src.status}`);
+        if (diffs.length > 0) details += ` (${diffs.join(', ')})`;
 
         insertAuditLog(req, action, entityPart.toUpperCase(), entityId, details);
       }
@@ -850,6 +863,11 @@ app.put('/api/gcs/:id/freight', async (req, res) => {
       bal = Math.max(0, total - adv);
     }
     
+    const existingGc = await prisma.gC.findUnique({
+      where: { id: parseInt(req.params.id) },
+      select: { gcNumber: true, freightTotal: true, freightType: true }
+    });
+
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
       data: {
@@ -862,6 +880,16 @@ app.put('/api/gcs/:id/freight', async (req, res) => {
         freightNote
       }
     });
+
+    if (existingGc) {
+      const oldTotal = parseFloat(existingGc.freightTotal || 0);
+      if (oldTotal > 0 && total < oldTotal) {
+        const drop = (oldTotal - total).toFixed(0);
+        insertAuditLog(req, 'FREIGHT_REDUCED', 'GCS', existingGc.gcNumber, `Freight reduced on ${existingGc.gcNumber}: ₹${oldTotal} → ₹${total} (-₹${drop})`);
+      } else if (oldTotal !== total) {
+        insertAuditLog(req, 'FREIGHT_UPDATED', 'GCS', existingGc.gcNumber, `Freight updated on ${existingGc.gcNumber}: ₹${oldTotal} → ₹${total} (${ft || existingGc.freightType})`);
+      }
+    }
     res.json(gc);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update GC Freight' });
@@ -972,6 +1000,7 @@ app.post('/api/gcs', async (req, res) => {
     // Hard server-side guard: block saving a BELL EWB under AP (or vice versa)
     const ewbMismatchErr = validateEwbCompanyMatch(gcData.gcNumber, gcData.ewbRawData);
     if (ewbMismatchErr) {
+      insertAuditLog(req, 'BLOCKED_EWB_MISMATCH', 'GCS', gcData.gcNumber || 'NEW', `${ewbMismatchErr} (EWB: ${gcData.ewbNumber || 'N/A'})`);
       return res.status(400).json({ error: ewbMismatchErr });
     }
 
@@ -1054,6 +1083,7 @@ app.put('/api/gcs/:id', async (req, res) => {
     // Hard server-side guard: block saving a BELL EWB under AP (or vice versa)
     const ewbMismatchErr = validateEwbCompanyMatch(gcData.gcNumber, gcData.ewbRawData);
     if (ewbMismatchErr) {
+      insertAuditLog(req, 'BLOCKED_EWB_MISMATCH', 'GCS', gcData.gcNumber || 'NEW', `${ewbMismatchErr} (EWB: ${gcData.ewbNumber || 'N/A'})`);
       return res.status(400).json({ error: ewbMismatchErr });
     }
     
@@ -1085,6 +1115,11 @@ app.put('/api/gcs/:id', async (req, res) => {
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
+    const prevGc = await prisma.gC.findUnique({
+      where: { id: parseInt(req.params.id) },
+      select: { gcNumber: true, freightTotal: true, type: true }
+    });
+
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
       data: {
@@ -1111,6 +1146,14 @@ app.put('/api/gcs/:id', async (req, res) => {
         consignee: true
       }
     });
+    if (prevGc) {
+      const oldTotal = parseFloat(prevGc.freightTotal || 0);
+      const newTotal = parseFloat(gc.freightTotal || 0);
+      if (oldTotal > 0 && newTotal < oldTotal) {
+        const drop = (oldTotal - newTotal).toFixed(0);
+        insertAuditLog(req, 'FREIGHT_REDUCED', 'GCS', prevGc.gcNumber, `Freight reduced on ${prevGc.gcNumber}: ₹${oldTotal} → ₹${newTotal} (-₹${drop})`);
+      }
+    }
     res.json(gc);
   } catch (error) {
     console.error("Error updating GC:", error);
@@ -2818,9 +2861,12 @@ app.post('/api/ewaybill/update-part-b', paidApiLimiter, async (req, res) => {
 
     const { response, data } = await whitebooksRequest(companyStr, updUrl, { method: 'POST', body: payload });
     if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
-      throw new Error(parseNICError(data, "Failed to update Part B"));
+      const errMsg = parseNICError(data, "Failed to update Part B");
+      insertAuditLog(req, 'EWB_PARTB_FAILED', 'EWAYBILL', String(ewbNo || ''), `Part-B failed (${companyStr}, ${vehicleNo || '-'}): ${errMsg}`);
+      throw new Error(errMsg);
     }
 
+    insertAuditLog(req, 'EWB_PARTB_UPDATED', 'EWAYBILL', String(ewbNo || ''), `Part-B updated (${companyStr}) → Vehicle ${vehicleNo || '-'}`);
     res.json({ success: true, ewayBillNo: ewbNo, data: data.data || data, status: 'Updated' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2871,9 +2917,12 @@ app.post('/api/ewaybill/reassign', paidApiLimiter, async (req, res) => {
       }
     });
     if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
-       throw new Error(parseNICError(data, "Failed to reassign transporter"));
+       const errMsg = parseNICError(data, "Failed to reassign transporter");
+       insertAuditLog(req, 'EWB_REASSIGN_FAILED', 'EWAYBILL', String(ewbNo || ''), `Reassign ${currentCompany} → ${targetCompany} failed: ${errMsg}`);
+       throw new Error(errMsg);
     }
 
+    insertAuditLog(req, 'EWB_REASSIGNED', 'EWAYBILL', String(ewbNo || ''), `Reassigned transporter ${currentCompany} → ${targetCompany}`);
     res.json({ success: true, message: `Successfully reassigned to ${targetCompany}` });
 
   } catch (error) {
@@ -2927,12 +2976,131 @@ app.post('/api/ewaybill/cewb', paidApiLimiter, async (req, res) => {
       body: cewbPayload
     });
     if (!response.ok || cewbData.status_cd === "0" || cewbData.status_cd === 0) {
-       throw new Error(parseNICError(cewbData, "Failed to generate CEWB"));
+       const errMsg = parseNICError(cewbData, "Failed to generate CEWB");
+       insertAuditLog(req, 'CEWB_FAILED', 'EWAYBILL', String(transDocNo || vehicleNo || 'CEWB'), `CEWB failed (${isBell ? 'BELL' : 'AP'}, ${(ewbNos || []).length} EWBs): ${errMsg}`);
+       throw new Error(errMsg);
     }
-    
-    res.json(cewbData.data || cewbData);
+
+    const outCewb = cewbData.data || cewbData;
+    const cewbNo = outCewb?.cEwbNo || outCewb?.cewbNo || outCewb?.tripSheetNo || 'GENERATED';
+    insertAuditLog(req, 'CEWB_GENERATED', 'EWAYBILL', String(cewbNo), `CEWB #${cewbNo} generated (${isBell ? 'BELL' : 'AP'}) for ${vehicleNo || '-'} with ${(ewbNos || []).length} EWBs`);
+    res.json(outCewb);
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Log GC/GDM Print or Share events (for reprint tracking & full GC lifeline)
+app.post('/api/audit/print-event', async (req, res) => {
+  try {
+    const entity = String(req.body?.entity || 'GCS').toUpperCase();
+    const entityId = String(req.body?.entityId || '').trim();
+    const mode = String(req.body?.mode || 'PRINT').toUpperCase(); // PRINT or SHARE
+    if (!entityId) return res.status(400).json({ error: 'entityId required' });
+    await insertAuditLog(req, mode === 'SHARE' ? 'PDF_SHARED' : 'PDF_PRINTED', entity, entityId, `${mode === 'SHARE' ? 'Shared' : 'Printed'} ${entity} PDF for ${entityId}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to log print event' });
+  }
+});
+
+// Complete chronological lifeline for any GC (Admin-Only: Booking → Edits → Freight → Prints → EWB/CEWB → GDM Dispatch → Delivery)
+app.get('/api/gcs/:gcNumber/lifeline', async (req, res) => {
+  try {
+    if (String(req.user?.role || '').toLowerCase() !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required to view GC Lifeline.' });
+    }
+    const rawParam = String(req.params.gcNumber || '').trim();
+    const isNumericId = /^\d+$/.test(rawParam);
+    const gc = await prisma.gC.findFirst({
+      where: isNumericId
+        ? { id: parseInt(rawParam, 10) }
+        : { gcNumber: { equals: rawParam, mode: 'insensitive' } },
+      include: {
+        consignor: { select: { name: true, city: true } },
+        consignee: { select: { name: true, city: true } },
+        goods: true,
+        gdm: { include: { vehicle: { select: { vehicleNumber: true } } } },
+        trackingLogs: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!gc) return res.status(404).json({ error: 'GC not found' });
+
+    const idCandidates = [gc.gcNumber, String(gc.id)];
+    if (gc.ewbNumber) idCandidates.push(String(gc.ewbNumber));
+    if (gc.gdm?.gdmNumber) idCandidates.push(gc.gdm.gdmNumber);
+    if (gc.gdm?.cewbNumber) idCandidates.push(gc.gdm.cewbNumber);
+
+    const auditLogs = await prisma.auditLog.findMany({
+      where: {
+        OR: [
+          { entityId: { in: idCandidates } },
+          { details: { contains: gc.gcNumber, mode: 'insensitive' } },
+          ...(gc.ewbNumber ? [{ details: { contains: String(gc.ewbNumber), mode: 'insensitive' } }] : []),
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+
+    const timeline = [];
+    // 1. Booking event
+    timeline.push({
+      timestamp: gc.date,
+      stage: 'BOOKED',
+      actor: 'ERP',
+      title: `GC ${gc.gcNumber} Created (${gc.type || 'Regular'})`,
+      details: `${gc.consignor?.name || '-'} → ${gc.consignee?.name || '-'} (${gc.consignee?.city || '-'}) • Godown ${gc.godown || '-'} • ${gc.freightType || 'To Pay'} ₹${gc.freightTotal || 0}`,
+    });
+
+    // 2. TrackingLogs (EWB fetched, status changes)
+    for (const tl of gc.trackingLogs || []) {
+      timeline.push({
+        timestamp: tl.createdAt,
+        stage: tl.actionType || 'TRACKING',
+        actor: 'System',
+        title: tl.actionType || 'Tracking Update',
+        details: tl.description || '',
+      });
+    }
+
+    // 3. AuditLogs (Creates, Edits, Freight Drops, Prints, Shares, EWB Reassign/Part-B/CEWB)
+    for (const al of auditLogs) {
+      timeline.push({
+        timestamp: al.createdAt,
+        stage: al.action,
+        actor: al.username || al.userRole || 'System',
+        title: `${al.action} (${al.entity})`,
+        details: al.details || '',
+      });
+    }
+
+    // 4. GDM Dispatch event
+    if (gc.gdm) {
+      timeline.push({
+        timestamp: gc.gdm.date,
+        stage: 'DISPATCHED',
+        actor: gc.gdm.driverName || 'Dispatch',
+        title: `Loaded & Dispatched on GDM ${gc.gdm.gdmNumber}`,
+        details: `Lorry ${gc.gdm.vehicle?.vehicleNumber || '-'} • Driver ${gc.gdm.driverName || '-'} • CEWB: ${gc.gdm.cewbNumber || 'Not Generated'}`,
+      });
+    }
+
+    timeline.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+    res.json({
+      gcNumber: gc.gcNumber,
+      status: gc.status,
+      ewbNumber: gc.ewbNumber,
+      gdmNumber: gc.gdm?.gdmNumber || null,
+      printCount: auditLogs.filter((a) => a.action === 'PDF_PRINTED').length,
+      shareCount: auditLogs.filter((a) => a.action === 'PDF_SHARED').length,
+      eventCount: timeline.length,
+      timeline,
+    });
+  } catch (err) {
+    console.error('[GC Lifeline] Error:', err);
+    res.status(500).json({ error: 'Failed to load GC lifeline' });
   }
 });
 

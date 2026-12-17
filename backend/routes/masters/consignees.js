@@ -355,6 +355,28 @@ router.put('/:id', async (req, res) => {
       where: { id },
       data: updateData,
     });
+
+    // Log Before → After diffs for key fields (Name, GSTIN, Phone, City)
+    const changes = [];
+    for (const [k, label] of [['name', 'Name'], ['gstin', 'GSTIN'], ['phone', 'Phone'], ['city', 'City']]) {
+      const oldV = String(existing[k] || '').trim();
+      const newV = String(consignee[k] || '').trim();
+      if (oldV !== newV) changes.push(`${label}: "${oldV || '-'}" → "${newV || '-'}"`);
+    }
+    if (changes.length > 0) {
+      prisma.auditLog.create({
+        data: {
+          username: req.user?.username || req.user?.role || 'System',
+          userRole: req.user?.role || 'System',
+          userBranch: req.user?.branch || consignee.branch || 'MAIN',
+          action: 'PARTY_EDITED',
+          entity: 'CONSIGNEES',
+          entityId: consignee.name || String(id),
+          details: `Consignee ${consignee.name}: ${changes.join(' | ')}`,
+        }
+      }).catch(() => {});
+    }
+
     res.json(consignee);
   } catch (error) {
     console.error("Error updating consignee:", error);

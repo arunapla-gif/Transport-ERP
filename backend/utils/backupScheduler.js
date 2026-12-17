@@ -1,9 +1,11 @@
 let lastTriggeredSlotKey = null;
+let lastPulseSlotKey = null;
 let isTriggering = false;
 
 const GITHUB_OWNER = 'arunapla-gif';
 const GITHUB_REPO = 'Transport-ERP';
 const WORKFLOW_FILE = 'daily_db_backup.yml';
+const PULSE_WORKFLOW_FILE = 'daily_owner_pulse.yml';
 
 function getIstParts(date = new Date()) {
   const fmt = new Intl.DateTimeFormat('en-CA', {
@@ -81,12 +83,40 @@ function startBackupScheduler(prisma) {
     console.log('[Auto-Backup] Scheduler active: exact 2:00 AM IST & 2:00 PM IST -> GitHub Actions HTTPS dispatch (Gmail + 90-day Archive)');
   }
 
-  // Exact IST clock check every 30s: triggers at 02:00 AM IST and 02:00 PM IST
+  // Exact IST clock check every 30s: triggers backups at 02:00 & 14:00 IST, and Owner Pulse email at 21:00 (9 PM) IST
   const TARGET_HOURS_IST = new Set([2, 14]);
   const timer = setInterval(async () => {
     try {
       const ist = getIstParts();
-      if (!TARGET_HOURS_IST.has(ist.hour24) || ist.minute !== 0) return;
+      if (ist.minute !== 0) return;
+
+      // 9:00 PM IST Daily Owner Pulse Email
+      if (ist.hour24 === 21 && lastPulseSlotKey !== ist.slotKey) {
+        lastPulseSlotKey = ist.slotKey;
+        const ghToken = (process.env.GITHUB_BACKUP_TOKEN || '').trim();
+        if (ghToken) {
+          const pulseUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/actions/workflows/${PULSE_WORKFLOW_FILE}/dispatches`;
+          const resp = await fetch(pulseUrl, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${ghToken}`,
+              Accept: 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28',
+              'User-Agent': 'Transport-ERP-Pulse-Scheduler',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ref: 'main' }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (resp.status === 204) {
+            console.log(`[Owner-Pulse] Triggered 9 PM IST Daily Owner Pulse at ${ist.label}`);
+          } else {
+            console.warn(`[Owner-Pulse] Dispatch HTTP ${resp.status}`);
+          }
+        }
+      }
+
+      if (!TARGET_HOURS_IST.has(ist.hour24)) return;
       if (lastTriggeredSlotKey === ist.slotKey) return;
       lastTriggeredSlotKey = ist.slotKey;
 

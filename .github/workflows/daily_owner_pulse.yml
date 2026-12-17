@@ -1,0 +1,44 @@
+name: Daily 9 PM IST Owner Pulse Email
+
+on:
+  # Triggered at exact 9:00 PM IST by 24/7 Railway backend via workflow_dispatch (and manually testable)
+  workflow_dispatch:
+
+jobs:
+  daily-pulse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch 9 PM Daily Owner Pulse from Transport-ERP Backend
+        env:
+          BACKUP_SECRET_KEY: ${{ secrets.BACKUP_SECRET_KEY }}
+          BACKUP_EMAIL_USER: ${{ secrets.BACKUP_EMAIL_USER }}
+          BACKUP_EMAIL_PASS: ${{ secrets.BACKUP_EMAIL_PASS }}
+          BACKUP_EMAIL_TO: ${{ secrets.BACKUP_EMAIL_TO }}
+          ERP_API_BASE: https://transport-erp-production.up.railway.app/api
+        run: |
+          if [ -z "$BACKUP_SECRET_KEY" ] || [ -z "$BACKUP_EMAIL_USER" ] || [ -z "$BACKUP_EMAIL_PASS" ] || [ -z "$BACKUP_EMAIL_TO" ]; then
+            echo "Email/Backup secrets not fully configured; skipping."
+            exit 0
+          fi
+          DATE_LABEL=$(TZ="Asia/Kolkata" date "+%d %b %Y, %I:%M %p IST")
+          echo "PULSE_LABEL=$DATE_LABEL" >> $GITHUB_ENV
+
+          curl -fSL --retry 3 --max-time 60 \
+            -H "x-backup-key: $BACKUP_SECRET_KEY" \
+            "$ERP_API_BASE/ai-insights/daily-pulse" \
+            -o pulse.txt
+          cat pulse.txt
+
+      - name: Email Daily Owner Pulse to Admin Gmail
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.BACKUP_EMAIL_USER }}
+          password: ${{ secrets.BACKUP_EMAIL_PASS }}
+          subject: "AP.BELL ERP 9 PM Owner Pulse — ${{ env.PULSE_LABEL }}"
+          to: ${{ secrets.BACKUP_EMAIL_TO }}
+          from: "AP.BELL ERP AI Insights <${{ secrets.BACKUP_EMAIL_USER }}>"
+          body: file://pulse.txt
+

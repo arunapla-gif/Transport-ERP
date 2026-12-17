@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'error_reporter.dart';
+import 'api_service.dart';
 import 'macos_cups_printer_stub.dart'
     if (dart.library.io) 'macos_cups_printer_io.dart';
 
@@ -33,6 +34,7 @@ class PrintHelper {
     PdfPageFormat format = PdfPageFormat.a4,
     bool directPrint = false,
   }) async {
+    ApiService.logPrintEvent(fileName, mode: 'PRINT');
     // Web & Mobile use browser / OS print preview dialog directly
     if (!isDesktop) {
       try {

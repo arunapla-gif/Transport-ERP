@@ -407,9 +407,30 @@ class _GcListScreenState extends State<GcListScreen> {
                       ),
                     ],
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (AuthService.isAdmin)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _showGcLifelineSheet(item.gcNumber),
+                            icon: const Icon(Icons.timeline_rounded, size: 15, color: Color(0xFF4F46E5)),
+                            label: const Text('Lifeline', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF4F46E5))),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFFC7D2FE)),
+                              backgroundColor: const Color(0xFFEEF2FF),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -2917,6 +2938,7 @@ class _GcListScreenState extends State<GcListScreen> {
         ['CONSIGNOR COPY', 'CONSIGNEE COPY'],
         paperMode: 'a5',
       );
+      ApiService.logPrintEvent('${item.gcNumber}.pdf', mode: 'SHARE');
       await Printing.sharePdf(
         bytes: pdfBytes,
         filename: '${item.gcNumber}.pdf',
@@ -3066,6 +3088,30 @@ class _GcListScreenState extends State<GcListScreen> {
                                   ],
                                 ),
                               ),
+                              if (AuthService.isAdmin)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () => _showGcLifelineSheet(item.gcNumber),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEEF2FF),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFC7D2FE)),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.timeline_rounded, size: 14, color: Color(0xFF4F46E5)),
+                                          SizedBox(width: 4),
+                                          Text('Lifeline', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF4F46E5))),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               IconButton(
                                 onPressed: () => Navigator.pop(ctx),
                                 style: IconButton.styleFrom(
@@ -3497,6 +3543,7 @@ class _GcListScreenState extends State<GcListScreen> {
     final gdmNo = (full['gdmNumber'] ?? 'Manifest').toString();
     try {
       final bytes = await PdfService.generateGdmsPdf([full], format: 'gdm');
+      ApiService.logPrintEvent('GDM_$gdmNo.pdf', mode: 'SHARE');
       await Printing.sharePdf(
         bytes: bytes,
         filename: 'GDM_$gdmNo.pdf',
@@ -4092,6 +4139,181 @@ class _GcListScreenState extends State<GcListScreen> {
                   ),
                 );
               },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showGcLifelineSheet(String gcNumber) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.5,
+          maxChildSize: 0.94,
+          expand: false,
+          builder: (_, scrollCtrl) {
+            return Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+              ),
+              child: FutureBuilder<Map<String, dynamic>>(
+                future: ApiService.getGcLifeline(gcNumber),
+                builder: (context, snap) {
+                  final data = snap.data;
+                  final timeline = (data?['timeline'] as List?) ?? [];
+                  final printCount = data?['printCount'] ?? 0;
+                  final shareCount = data?['shareCount'] ?? 0;
+
+                  return Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.timeline_rounded, color: Color(0xFF4F46E5), size: 22),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'GC Lifeline • $gcNumber',
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                  ),
+                                  if (data != null)
+                                    Text(
+                                      'Printed: ${printCount}x  •  Shared: ${shareCount}x  •  ${timeline.length} events',
+                                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                              onPressed: () => Navigator.pop(ctx),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      Expanded(
+                        child: snap.connectionState == ConnectionState.waiting
+                            ? const Center(child: CircularProgressIndicator(color: Color(0xFF4F46E5)))
+                            : snap.hasError
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(20),
+                                      child: Text(
+                                        'Could not load lifeline: ${snap.error}',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    controller: scrollCtrl,
+                                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                                    itemCount: timeline.length,
+                                    itemBuilder: (_, i) {
+                                      final ev = timeline[i] as Map;
+                                      final stage = (ev['stage'] ?? '').toString().toUpperCase();
+                                      final isRed = stage.contains('REDUCED') || stage.contains('FAILED') || stage.contains('BLOCKED') || stage.contains('DELETE');
+                                      final isGreen = stage.contains('BOOKED') || stage.contains('DISPATCHED') || stage.contains('CEWB_GENERATED') || stage.contains('REASSIGNED');
+                                      final dotCol = isRed
+                                          ? const Color(0xFFEF4444)
+                                          : isGreen
+                                              ? const Color(0xFF10B981)
+                                              : const Color(0xFF4F46E5);
+                                      final tsRaw = (ev['timestamp'] ?? '').toString();
+                                      final tsParsed = DateTime.tryParse(tsRaw)?.toLocal();
+                                      final tsLabel = tsParsed != null
+                                          ? '${tsParsed.year}-${tsParsed.month.toString().padLeft(2, '0')}-${tsParsed.day.toString().padLeft(2, '0')} ${tsParsed.hour.toString().padLeft(2, '0')}:${tsParsed.minute.toString().padLeft(2, '0')}'
+                                          : tsRaw;
+
+                                      return IntrinsicHeight(
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            SizedBox(
+                                              width: 22,
+                                              child: Column(
+                                                children: [
+                                                  Container(
+                                                    width: 11,
+                                                    height: 11,
+                                                    margin: const EdgeInsets.only(top: 4),
+                                                    decoration: BoxDecoration(color: dotCol, shape: BoxShape.circle),
+                                                  ),
+                                                  if (i < timeline.length - 1)
+                                                    Expanded(
+                                                      child: Container(width: 2, color: const Color(0xFFE2E8F0)),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Container(
+                                                margin: const EdgeInsets.only(bottom: 12),
+                                                padding: const EdgeInsets.all(11),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFFF8FAFC),
+                                                  borderRadius: BorderRadius.circular(11),
+                                                  border: Border.all(color: isRed ? const Color(0xFFFECACA) : const Color(0xFFE2E8F0)),
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Text(
+                                                            (ev['title'] ?? '').toString(),
+                                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: isRed ? const Color(0xFFB91C1C) : const Color(0xFF0F172A)),
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          tsLabel,
+                                                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    if ((ev['details'] ?? '').toString().isNotEmpty) ...[
+                                                      const SizedBox(height: 3),
+                                                      Text(
+                                                        (ev['details'] ?? '').toString(),
+                                                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), height: 1.35),
+                                                      ),
+                                                    ],
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                      'By: ${ev['actor'] ?? 'System'}',
+                                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF6366F1)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             );
           },
         );
