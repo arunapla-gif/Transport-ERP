@@ -1,8 +1,21 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-module.exports = function createAiInsightsRouter(prisma) {
+module.exports = function createAiInsightsRouter(prisma, connectedDevices = new Map()) {
   const router = express.Router();
+
+  function getLatestBuildNumber() {
+    try {
+      const vPath = path.join(__dirname, '../public/version.json');
+      if (fs.existsSync(vPath)) {
+        const parsed = JSON.parse(fs.readFileSync(vPath, 'utf8'));
+        return parseInt(parsed.build_number, 10) || 118;
+      }
+    } catch (_) {}
+    return 118;
+  }
 
   // Admin-only guard (or valid x-backup-key for automated 9 PM Daily Owner Pulse email)
   router.use((req, res, next) => {
@@ -485,7 +498,17 @@ ${JSON.stringify({
         }
       }
 
-      res.json({ ...analytics, coachingSummary });
+      const latestBuild = getLatestBuildNumber();
+      const devices = [...connectedDevices.values()]
+        .map((d) => ({
+          ...d,
+          latestBuildNumber: latestBuild,
+          buildsBehind: d.buildNumber > 0 ? Math.max(0, latestBuild - d.buildNumber) : null,
+          isUpToDate: d.buildNumber >= latestBuild,
+        }))
+        .sort((a, b) => new Date(b.lastSeen) - new Date(a.lastSeen));
+
+      res.json({ ...analytics, coachingSummary, devices });
     } catch (error) {
       console.error('[AI Insights] Summary error:', error);
       res.status(500).json({ error: error.message || 'Failed to compute AI Insights' });

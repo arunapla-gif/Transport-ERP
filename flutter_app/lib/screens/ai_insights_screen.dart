@@ -396,6 +396,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     final missingCewb = (audit['missingCewbGdms'] as List?) ?? [];
     final redLogs = (audit['redFlagLogs'] as List?) ?? [];
     final operators = (audit['operatorScorecards'] as List?) ?? [];
+    final devices = (_data?['devices'] as List?) ?? [];
     final coaching = (_data?['coachingSummary'] ?? '').toString();
 
     final scoreColor = score >= 85
@@ -593,6 +594,74 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text('$opScore / 100', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: col)),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+
+        const SizedBox(height: 14),
+
+        // Connected Devices & App Versions
+        _buildSectionCard(
+          title: 'CONNECTED DEVICES & APP VERSIONS',
+          child: devices.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Text('Devices appear here automatically as operators log in and use the ERP.', style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5)),
+                )
+              : Column(
+                  children: devices.map((d) {
+                    final isUpToDate = d['isUpToDate'] == true;
+                    final behind = d['buildsBehind'];
+                    final statusText = isUpToDate
+                        ? 'Up to date'
+                        : (behind != null ? '$behind behind' : 'Outdated');
+                    final badgeCol = isUpToDate ? const Color(0xFF059669) : const Color(0xFFD97706);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            d['platform'] == 'Android'
+                                ? Icons.phone_android_rounded
+                                : d['platform'] == 'Web'
+                                    ? Icons.language_rounded
+                                    : Icons.laptop_mac_rounded,
+                            size: 18,
+                            color: const Color(0xFF475569),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${d['username']} • ${d['platform']} (${d['branch']})',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                ),
+                                Text(
+                                  'v${d['version']}${(d['buildNumber'] ?? 0) > 0 ? ' (b${d['buildNumber']})' : ''}',
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: badgeCol.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(statusText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: badgeCol)),
                           ),
                         ],
                       ),

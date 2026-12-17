@@ -79,17 +79,21 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
   ]);
   const webVersion = getPublishedWebVersion();
 
+  const MIN_SUPPORTED_BUILD = 112; // Devices older than b112 get non-dismissible Update Required
+
   res.json({
     status: 'ok',
     web: {
       version: webVersion.version,
       buildNumber: webVersion.buildNumber,
+      minBuildNumber: MIN_SUPPORTED_BUILD,
       forceUpdate: false,
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
       version: "1.0.117",
       buildNumber: 118,
+      minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
       releaseNotes: "• Admin AI Insights & Audit Hub (Operator Audit, Route BI & Ask My ERP)\n• Admin 1-tap GC Lifeline timeline viewer + Upgraded Audit Logs (Freight drops, Print/Share counts, Party diffs, Login & EWB/CEWB trail)\n• Automated 9:00 PM IST Daily Owner Pulse email"
@@ -97,6 +101,7 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
     windows: {
       version: winManifest.version,
       buildNumber: winManifest.buildNumber,
+      minBuildNumber: MIN_SUPPORTED_BUILD,
       builtAt: winManifest.builtAt,
       downloadUrl: `${GH_LATEST_BASE}/TransportERP-Windows-Release.zip`,
       forceUpdate: false,
@@ -105,6 +110,7 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
     macos: {
       version: macManifest.version,
       buildNumber: macManifest.buildNumber,
+      minBuildNumber: MIN_SUPPORTED_BUILD,
       builtAt: macManifest.builtAt,
       downloadUrl: `${GH_LATEST_BASE}/TransportERP-macOS.dmg`,
       zipUrl: `${GH_LATEST_BASE}/TransportERP-macOS.zip`,

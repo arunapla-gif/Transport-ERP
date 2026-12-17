@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'update_service.dart';
 import '../models/consignor.dart';
 import '../models/consignee.dart';
 import '../models/vehicle.dart';
@@ -134,9 +135,27 @@ class ApiService {
     }
   }
 
+  static String get _platformLabel {
+    if (kIsWeb) return 'Web';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'Android';
+      case TargetPlatform.macOS:
+        return 'macOS';
+      case TargetPlatform.windows:
+        return 'Windows';
+      case TargetPlatform.iOS:
+        return 'iOS';
+      default:
+        return 'Desktop';
+    }
+  }
+
   static Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         'x-branch-id': activeBranch,
+        'x-app-version': '${UpdateService.appVersion}+${UpdateService.appBuildNumber}',
+        'x-app-platform': _platformLabel,
         if (authToken != null) 'Authorization': 'Bearer $authToken',
       };
 

@@ -329,8 +329,31 @@ const whatsappRoutes = require('./routes/whatsapp');
 app.use('/api/whatsapp', whatsappRoutes);
 const citiesRoutes = require('./routes/masters/cities');
 app.use('/api/cities', citiesRoutes(prisma));
+const connectedDevices = new Map();
+app.use('/api', (req, res, next) => {
+  if (req.user && req.user.username && req.user.username !== 'automated-backup') {
+    const rawVer = String(req.headers['x-app-version'] || '').trim();
+    const rawPlat = String(req.headers['x-app-platform'] || '').trim();
+    const ua = String(req.headers['user-agent'] || '');
+    const platform = rawPlat || (/android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : 'Web');
+    const [verPart, buildPart] = rawVer.split('+');
+    const buildNumber = parseInt(buildPart, 10) || 0;
+    const key = `${req.user.username}::${platform}`;
+    connectedDevices.set(key, {
+      username: req.user.username,
+      role: req.user.role || 'worker',
+      branch: req.user.branch || 'MAIN',
+      platform,
+      version: verPart || 'Legacy (<1.0.118)',
+      buildNumber,
+      lastSeen: new Date().toISOString(),
+    });
+  }
+  next();
+});
+
 const aiInsightsRoutes = require('./routes/aiInsights');
-app.use('/api/ai-insights', aiInsightsRoutes(prisma));
+app.use('/api/ai-insights', aiInsightsRoutes(prisma, connectedDevices));
 const { normalizeCitySync, seedDefaultCities, cleanupExistingCities } = require('./utils/cityNormalizer');
 seedDefaultCities(prisma).catch((err) => console.warn('[CityMaster] Startup seed skipped:', err.message));
 const os = require('os');

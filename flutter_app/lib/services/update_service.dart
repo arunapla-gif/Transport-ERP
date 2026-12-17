@@ -60,10 +60,12 @@ class UpdateService {
       }
 
       final latestBuildNumber = platformConfig['buildNumber'] as int? ?? 1;
+      final minBuildNumber = platformConfig['minBuildNumber'] as int? ?? 0;
       final latestVersion = platformConfig['version'] as String? ?? '1.0.0';
       final downloadUrl = platformConfig['downloadUrl'] as String? ?? '';
       final zipUrl = platformConfig['zipUrl'] as String? ?? '';
-      final forceUpdate = platformConfig['forceUpdate'] as bool? ?? false;
+      final forceUpdate = (platformConfig['forceUpdate'] as bool? ?? false) ||
+          (minBuildNumber > 0 && currentBuildNumber < minBuildNumber);
       final releaseNotes = platformConfig['releaseNotes'] as String? ??
           'New features, bug fixes, and performance improvements.';
 
