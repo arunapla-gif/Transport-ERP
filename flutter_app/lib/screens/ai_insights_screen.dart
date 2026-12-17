@@ -604,9 +604,9 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
 
         const SizedBox(height: 14),
 
-        // Connected Devices & App Versions
+        // Connected Devices & App Versions (Persisted 14-day view + Platform-accurate versions + Force Logout)
         _buildSectionCard(
-          title: 'CONNECTED DEVICES & APP VERSIONS',
+          title: 'CONNECTED DEVICES & APP VERSIONS (14D)',
           child: devices.isEmpty
               ? const Padding(
                   padding: EdgeInsets.all(10),
@@ -618,8 +618,27 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                     final behind = d['buildsBehind'];
                     final statusText = isUpToDate
                         ? 'Up to date'
-                        : (behind != null ? '$behind behind' : 'Outdated');
+                        : (behind != null ? '$behind behind' : 'Legacy');
                     final badgeCol = isUpToDate ? const Color(0xFF059669) : const Color(0xFFD97706);
+
+                    final mins = (d['minutesAgo'] as num?)?.toInt() ?? 0;
+                    final devStatus = (d['status'] ?? 'INACTIVE').toString();
+                    final dotCol = devStatus == 'ONLINE'
+                        ? const Color(0xFF10B981)
+                        : devStatus == 'TODAY'
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF94A3B8);
+                    final seenLabel = mins < 1
+                        ? 'Just now'
+                        : mins < 60
+                            ? '${mins}m ago'
+                            : mins < 1440
+                                ? '${(mins / 60).floor()}h ago'
+                                : '${(mins / 1440).floor()}d ago';
+                    final devId = (d['deviceId'] ?? '').toString();
+                    final shortDevId = devId.contains('::') ? '' : devId;
+                    final uname = (d['username'] ?? '').toString();
+
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(11),
@@ -630,38 +649,87 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            d['platform'] == 'Android'
-                                ? Icons.phone_android_rounded
-                                : d['platform'] == 'Web'
-                                    ? Icons.language_rounded
-                                    : Icons.laptop_mac_rounded,
-                            size: 18,
-                            color: const Color(0xFF475569),
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                d['platform'] == 'Android'
+                                    ? Icons.phone_android_rounded
+                                    : d['platform'] == 'Web'
+                                        ? Icons.language_rounded
+                                        : Icons.laptop_mac_rounded,
+                                size: 20,
+                                color: const Color(0xFF475569),
+                              ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: dotCol,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 1.4),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  '${d['username']} • ${d['platform']} (${d['branch']})',
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        '$uname • ${d['platform']} (${d['branch']})',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                      ),
+                                    ),
+                                    if (shortDevId.isNotEmpty) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFE2E8F0),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          shortDevId,
+                                          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, fontFamily: 'monospace', color: Color(0xFF475569)),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
+                                const SizedBox(height: 2),
                                 Text(
-                                  'v${d['version']}${(d['buildNumber'] ?? 0) > 0 ? ' (b${d['buildNumber']})' : ''}',
+                                  'v${d['version']}${(d['buildNumber'] ?? 0) > 0 ? ' (b${d['buildNumber']})' : ''}  •  $seenLabel',
                                   style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
                           ),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                             decoration: BoxDecoration(
                               color: badgeCol.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(7),
                             ),
-                            child: Text(statusText, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: badgeCol)),
+                            child: Text(statusText, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: badgeCol)),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Force Logout $uname',
+                            icon: const Icon(Icons.logout_rounded, size: 17, color: Color(0xFFEF4444)),
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(),
+                            onPressed: () => _confirmRevokeDevice(uname, devId),
                           ),
                         ],
                       ),
@@ -1098,6 +1166,63 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmRevokeDevice(String username, String deviceId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.logout_rounded, color: Color(0xFFEF4444), size: 22),
+            SizedBox(width: 8),
+            Text('Force Logout Device?', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          ],
+        ),
+        content: Text(
+          'Revoke all active login sessions for "$username"? They will be signed out on their next action and must enter their PIN again.',
+          style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Force Logout', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await ApiService.revokeDeviceSession(username, deviceId: deviceId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Active sessions revoked for $username.'),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
+        _loadInsights();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to revoke session: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
   }
 }
 

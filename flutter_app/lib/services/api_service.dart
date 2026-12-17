@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,6 +51,24 @@ class ApiService {
   static const String _defaultAndroidEmulatorUrl = 'http://10.0.2.2:5005/api';
 
   static String baseUrl = _defaultLocalUrl;
+  static String deviceId = '';
+
+  static Future<void> _ensureDeviceId() async {
+    if (deviceId.isNotEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing = prefs.getString('erp_device_id');
+      if (existing != null && existing.trim().isNotEmpty) {
+        deviceId = existing.trim();
+        return;
+      }
+      final prefix = _platformLabel.substring(0, _platformLabel.length >= 3 ? 3 : _platformLabel.length).toUpperCase();
+      final rnd = math.Random();
+      final hex = List.generate(6, (_) => rnd.nextInt(16).toRadixString(16).toUpperCase()).join();
+      deviceId = '$prefix-$hex';
+      await prefs.setString('erp_device_id', deviceId);
+    } catch (_) {}
+  }
 
   /// Fired whenever a GC's freight is saved/updated so mounted screens (e.g. GDM Entry)
   /// automatically refresh their linked GC freight amounts without manual reloads.
@@ -57,6 +76,7 @@ class ApiService {
 
   /// Initialize Base URL based on platform or stored user preference
   static Future<void> initBaseUrl() async {
+    await _ensureDeviceId();
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedUrl = prefs.getString('custom_api_base_url');
@@ -156,6 +176,7 @@ class ApiService {
         'x-branch-id': activeBranch,
         'x-app-version': '${UpdateService.appVersion}+${UpdateService.appBuildNumber}',
         'x-app-platform': _platformLabel,
+        if (deviceId.isNotEmpty) 'x-device-id': deviceId,
         if (authToken != null) 'Authorization': 'Bearer $authToken',
       };
 
@@ -1769,6 +1790,24 @@ class ApiService {
       return Map<String, dynamic>.from(decoded);
     } else {
       throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to load GC lifeline (${response.statusCode})');
+    }
+  }
+
+  /// Admin-only remote force-logout for a user/device
+  static Future<void> revokeDeviceSession(String username, {String? deviceId}) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ai-insights/revoke-device');
+    final response = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({'username': username, 'deviceId': deviceId}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _handleUnauthorized(response.statusCode);
+    if (response.statusCode != 200) {
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to revoke session (${response.statusCode})');
     }
   }
 }

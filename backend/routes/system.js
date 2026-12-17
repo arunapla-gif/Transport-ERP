@@ -628,4 +628,18 @@ router.get(['/system/client-errors', '/client-errors'], async (req, res) => {
   }
 });
 
+router.getLatestPlatformBuilds = async function getLatestPlatformBuilds() {
+  const [macManifest, winManifest] = await Promise.all([
+    getPublishedDesktopManifest('macos'),
+    getPublishedDesktopManifest('windows'),
+  ]);
+  const webVersion = getPublishedWebVersion();
+  return {
+    Web: webVersion.buildNumber,
+    Android: 119,
+    Windows: winManifest.buildNumber,
+    macOS: macManifest.buildNumber,
+  };
+};
+
 module.exports = router;

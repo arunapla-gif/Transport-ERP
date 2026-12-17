@@ -2,19 +2,64 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const systemRoutes = require('./system');
 
 module.exports = function createAiInsightsRouter(prisma, connectedDevices = new Map()) {
   const router = express.Router();
 
-  function getLatestBuildNumber() {
-    try {
-      const vPath = path.join(__dirname, '../public/version.json');
-      if (fs.existsSync(vPath)) {
-        const parsed = JSON.parse(fs.readFileSync(vPath, 'utf8'));
-        return parseInt(parsed.build_number, 10) || 118;
-      }
-    } catch (_) {}
-    return 118;
+  async function buildMergedDeviceList() {
+    const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const [persistedLogs, platformBuilds] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: { action: 'DEVICE_SEEN', createdAt: { gte: fourteenDaysAgo } },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }).catch(() => []),
+      typeof systemRoutes.getLatestPlatformBuilds === 'function'
+        ? systemRoutes.getLatestPlatformBuilds()
+        : Promise.resolve({ Web: 119, Android: 119, Windows: 119, macOS: 119 }),
+    ]);
+
+    const merged = new Map();
+    // 1. Seed from DB (newest first, keep first/latest per deviceId)
+    for (const row of persistedLogs) {
+      const devId = String(row.entityId || '').trim();
+      if (!devId || merged.has(devId)) continue;
+      let meta = {};
+      try { meta = JSON.parse(row.details || '{}'); } catch (_) {}
+      merged.set(devId, {
+        deviceId: devId,
+        userId: meta.userId || null,
+        username: row.username || 'Operator',
+        role: row.userRole || 'worker',
+        branch: row.userBranch || 'MAIN',
+        platform: meta.platform || 'Web',
+        version: meta.version || 'Legacy',
+        buildNumber: parseInt(meta.buildNumber, 10) || 0,
+        lastSeen: row.createdAt.toISOString(),
+      });
+    }
+    // 2. Overlay live in-memory heartbeats (always freshest!)
+    for (const [devId, live] of connectedDevices.entries()) {
+      merged.set(devId, live);
+    }
+
+    const nowMs = Date.now();
+    return [...merged.values()]
+      .map((d) => {
+        const platLatest = platformBuilds[d.platform] || platformBuilds.Web || 119;
+        const minutesAgo = Math.max(0, Math.round((nowMs - new Date(d.lastSeen).getTime()) / 60000));
+        const status = minutesAgo <= 15 ? 'ONLINE' : (minutesAgo <= 1440 ? 'TODAY' : 'INACTIVE');
+        return {
+          ...d,
+          latestBuildNumber: platLatest,
+          buildsBehind: d.buildNumber > 0 ? Math.max(0, platLatest - d.buildNumber) : null,
+          isUpToDate: d.buildNumber >= platLatest,
+          minutesAgo,
+          status,
+        };
+      })
+      .sort((a, b) => new Date(b.lastSeen) - new Date(a.lastSeen));
   }
 
   // Admin-only guard (or valid x-backup-key for automated 9 PM Daily Owner Pulse email)
@@ -348,6 +393,8 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
     const opMap = new Map();
     const redFlagLogs = [];
     for (const log of auditLogs) {
+      const act = String(log.action || '').toUpperCase();
+      if (act === 'DEVICE_SEEN') continue;
       const user = (log.username || log.userRole || 'System').trim();
       if (user === 'System') continue;
       const entry = opMap.get(user) || {
@@ -360,7 +407,6 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         freightReduced: 0,
         ewbBlocked: 0,
       };
-      const act = String(log.action || '').toUpperCase();
       if (act === 'CREATE') entry.creates++;
       else if (act === 'UPDATE' || act === 'FREIGHT_UPDATED') entry.updates++;
       else if (act === 'DELETE') entry.deletes++;
@@ -498,15 +544,7 @@ ${JSON.stringify({
         }
       }
 
-      const latestBuild = getLatestBuildNumber();
-      const devices = [...connectedDevices.values()]
-        .map((d) => ({
-          ...d,
-          latestBuildNumber: latestBuild,
-          buildsBehind: d.buildNumber > 0 ? Math.max(0, latestBuild - d.buildNumber) : null,
-          isUpToDate: d.buildNumber >= latestBuild,
-        }))
-        .sort((a, b) => new Date(b.lastSeen) - new Date(a.lastSeen));
+      const devices = await buildMergedDeviceList();
 
       res.json({ ...analytics, coachingSummary, devices });
     } catch (error) {
@@ -624,6 +662,39 @@ OWNER QUESTION: ${question}`;
     } catch (err) {
       console.error('[AI Insights] Daily pulse error:', err);
       res.status(500).type('text/plain').send(`Failed to generate daily pulse: ${err.message}`);
+    }
+  });
+
+  // POST /api/ai-insights/revoke-device (Admin Remote Force-Logout for a user/device)
+  router.post('/revoke-device', async (req, res) => {
+    try {
+      const username = String(req.body?.username || '').trim();
+      const deviceId = String(req.body?.deviceId || '').trim();
+      if (!username) {
+        return res.status(400).json({ error: 'username is required' });
+      }
+      const user = await prisma.user.findUnique({ where: { username } });
+      let deletedSessions = 0;
+      if (user) {
+        const del = await prisma.session.deleteMany({ where: { userId: user.id } });
+        deletedSessions = del.count;
+      }
+      if (deviceId) connectedDevices.delete(deviceId);
+      await prisma.auditLog.create({
+        data: {
+          username: req.user?.username || 'Admin',
+          userRole: req.user?.role || 'admin',
+          userBranch: req.user?.branch || 'ALL',
+          action: 'DEVICE_FORCE_LOGOUT',
+          entity: 'AUTH',
+          entityId: deviceId || username,
+          details: `Remote force-logout triggered for ${username} (${deletedSessions} active session(s) revoked)`,
+        },
+      }).catch(() => {});
+      res.json({ ok: true, username, deletedSessions });
+    } catch (err) {
+      console.error('[AI Insights] Revoke device error:', err);
+      res.status(500).json({ error: err.message || 'Failed to revoke device session' });
     }
   });
 

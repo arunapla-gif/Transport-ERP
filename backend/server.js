@@ -330,24 +330,57 @@ app.use('/api/whatsapp', whatsappRoutes);
 const citiesRoutes = require('./routes/masters/cities');
 app.use('/api/cities', citiesRoutes(prisma));
 const connectedDevices = new Map();
+const deviceLastPersisted = new Map(); // deviceId -> { ts, sig }
+
 app.use('/api', (req, res, next) => {
   if (req.user && req.user.username && req.user.username !== 'automated-backup') {
     const rawVer = String(req.headers['x-app-version'] || '').trim();
     const rawPlat = String(req.headers['x-app-platform'] || '').trim();
+    const rawDevId = String(req.headers['x-device-id'] || '').trim().slice(0, 40);
     const ua = String(req.headers['user-agent'] || '');
     const platform = rawPlat || (/android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : 'Web');
     const [verPart, buildPart] = rawVer.split('+');
     const buildNumber = parseInt(buildPart, 10) || 0;
-    const key = `${req.user.username}::${platform}`;
-    connectedDevices.set(key, {
+    const deviceId = rawDevId || `${req.user.username}::${platform}`;
+    const nowIso = new Date().toISOString();
+
+    const record = {
+      deviceId,
+      userId: req.user.userId || null,
       username: req.user.username,
       role: req.user.role || 'worker',
       branch: req.user.branch || 'MAIN',
       platform,
-      version: verPart || 'Legacy (<1.0.118)',
+      version: verPart || 'Legacy',
       buildNumber,
-      lastSeen: new Date().toISOString(),
-    });
+      lastSeen: nowIso,
+    };
+    connectedDevices.set(deviceId, record);
+
+    // Persist heartbeat to AuditLog once every 30 min OR immediately on version/user change (survives Railway restarts)
+    const sig = `${record.username}|${record.platform}|${record.version}|${record.buildNumber}|${record.branch}`;
+    const prev = deviceLastPersisted.get(deviceId);
+    const nowMs = Date.now();
+    if (!prev || prev.sig !== sig || (nowMs - prev.ts) > 30 * 60 * 1000) {
+      deviceLastPersisted.set(deviceId, { ts: nowMs, sig });
+      prisma.auditLog.create({
+        data: {
+          username: record.username,
+          userRole: record.role,
+          userBranch: record.branch,
+          action: 'DEVICE_SEEN',
+          entity: 'DEVICE',
+          entityId: deviceId,
+          details: JSON.stringify({
+            deviceId,
+            userId: record.userId,
+            platform: record.platform,
+            version: record.version,
+            buildNumber: record.buildNumber,
+          }),
+        },
+      }).catch(() => {});
+    }
   }
   next();
 });
