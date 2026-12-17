@@ -8,6 +8,10 @@ on:
       - 'flutter_app/**'
       - '.github/workflows/build_macos_app.yml'
 
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-macos:
     runs-on: macos-latest
