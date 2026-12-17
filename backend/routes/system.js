@@ -91,12 +91,12 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.117",
-      buildNumber: 118,
+      version: "1.0.118",
+      buildNumber: 119,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Admin AI Insights & Audit Hub (Operator Audit, Route BI & Ask My ERP)\n• Admin 1-tap GC Lifeline timeline viewer + Upgraded Audit Logs (Freight drops, Print/Share counts, Party diffs, Login & EWB/CEWB trail)\n• Automated 9:00 PM IST Daily Owner Pulse email"
+      releaseNotes: "• Live Connected Devices & App Versions monitor in Admin AI Insights\n• Smart minBuildNumber force-update guard for outdated devices\n• Admin AI Insights & Audit Hub, 1-tap GC Lifeline & Upgraded Audit Logs"
     },
     windows: {
       version: winManifest.version,
