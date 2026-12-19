@@ -165,7 +165,7 @@ const authenticate = async (req, res, next) => {
     try {
       const session = await prisma.session.findUnique({
         where: { token },
-        include: { user: { select: { permissions: true, status: true } } }
+        include: { user: { select: { username: true, permissions: true, status: true } } }
       });
       if (!session) {
         return res.status(403).json({ error: 'Session revoked. Please log in again.' });
@@ -182,7 +182,11 @@ const authenticate = async (req, res, next) => {
         }).catch(() => {});
       }
 
-      req.user = { ...decoded, permissions: session.user.permissions };
+      req.user = {
+        ...decoded,
+        username: decoded.username || session.user?.username || (decoded.role === 'admin' ? 'Super Admin' : 'Operator'),
+        permissions: session.user.permissions
+      };
       next();
     } catch (dbErr) {
       return res.status(500).json({ error: 'Session verification failed' });
@@ -333,21 +337,22 @@ const connectedDevices = new Map();
 const deviceLastPersisted = new Map(); // deviceId -> { ts, sig }
 
 app.use('/api', (req, res, next) => {
-  if (req.user && req.user.username && req.user.username !== 'automated-backup') {
+  if (req.user && req.user.role && req.user.username !== 'automated-backup') {
+    const uname = req.user.username || (req.user.role === 'admin' ? 'Super Admin' : `User-${req.user.userId || '0'}`);
     const rawVer = String(req.headers['x-app-version'] || '').trim();
     const rawPlat = String(req.headers['x-app-platform'] || '').trim();
     const rawDevId = String(req.headers['x-device-id'] || '').trim().slice(0, 40);
     const ua = String(req.headers['user-agent'] || '');
-    const platform = rawPlat || (/android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : 'Web');
+    const platform = rawPlat || (/android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : /dart\//i.test(ua) ? 'Desktop/Mobile (Legacy)' : 'Web');
     const [verPart, buildPart] = rawVer.split('+');
     const buildNumber = parseInt(buildPart, 10) || 0;
-    const deviceId = rawDevId || `${req.user.username}::${platform}`;
+    const deviceId = rawDevId || `${uname}::${platform}`;
     const nowIso = new Date().toISOString();
 
     const record = {
       deviceId,
       userId: req.user.userId || null,
-      username: req.user.username,
+      username: uname,
       role: req.user.role || 'worker',
       branch: req.user.branch || 'MAIN',
       platform,
