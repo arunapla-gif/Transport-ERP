@@ -183,6 +183,7 @@ class AuthService {
 
   /// Logout and clear saved preferences
   static Future<void> logout() async {
+    await ApiService.logoutServer();
     _token = null;
     _activeBranch = 'MAIN';
     _assignedBranch = 'MAIN';

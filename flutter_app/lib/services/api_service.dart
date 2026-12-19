@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'update_service.dart';
 import '../models/consignor.dart';
 import '../models/consignee.dart';
@@ -52,22 +53,50 @@ class ApiService {
 
   static String baseUrl = _defaultLocalUrl;
   static String deviceId = '';
+  static String deviceModel = '';
+  static String deviceOs = '';
 
   static Future<void> _ensureDeviceId() async {
-    if (deviceId.isNotEmpty) return;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final existing = prefs.getString('erp_device_id');
-      if (existing != null && existing.trim().isNotEmpty) {
-        deviceId = existing.trim();
-        return;
-      }
-      final prefix = _platformLabel.substring(0, _platformLabel.length >= 3 ? 3 : _platformLabel.length).toUpperCase();
-      final rnd = math.Random();
-      final hex = List.generate(6, (_) => rnd.nextInt(16).toRadixString(16).toUpperCase()).join();
-      deviceId = '$prefix-$hex';
-      await prefs.setString('erp_device_id', deviceId);
-    } catch (_) {}
+    if (deviceId.isEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final existing = prefs.getString('erp_device_id');
+        if (existing != null && existing.trim().isNotEmpty) {
+          deviceId = existing.trim();
+        } else {
+          final prefix = _platformLabel.substring(0, _platformLabel.length >= 3 ? 3 : _platformLabel.length).toUpperCase();
+          final rnd = math.Random();
+          final hex = List.generate(6, (_) => rnd.nextInt(16).toRadixString(16).toUpperCase()).join();
+          deviceId = '$prefix-$hex';
+          await prefs.setString('erp_device_id', deviceId);
+        }
+      } catch (_) {}
+    }
+
+    if (deviceModel.isEmpty) {
+      try {
+        final info = DeviceInfoPlugin();
+        if (kIsWeb) {
+          final w = await info.webBrowserInfo;
+          final browser = w.browserName.name;
+          final bCap = browser.isNotEmpty ? '${browser[0].toUpperCase()}${browser.substring(1)}' : 'Browser';
+          deviceModel = '$bCap (${w.platform ?? 'Web'})';
+          deviceOs = 'Web';
+        } else if (defaultTargetPlatform == TargetPlatform.android) {
+          final a = await info.androidInfo;
+          deviceModel = '${a.brand.toUpperCase()} ${a.model}'.trim();
+          deviceOs = 'Android ${a.version.release}';
+        } else if (defaultTargetPlatform == TargetPlatform.macOS) {
+          final m = await info.macOsInfo;
+          deviceModel = '${m.model} (${m.computerName})'.trim();
+          deviceOs = 'macOS ${m.osRelease}';
+        } else if (defaultTargetPlatform == TargetPlatform.windows) {
+          final w = await info.windowsInfo;
+          deviceModel = w.computerName.trim();
+          deviceOs = w.productName.trim();
+        }
+      } catch (_) {}
+    }
   }
 
   /// Fired whenever a GC's freight is saved/updated so mounted screens (e.g. GDM Entry)
@@ -177,6 +206,8 @@ class ApiService {
         'x-app-version': '${UpdateService.appVersion}+${UpdateService.appBuildNumber}',
         'x-app-platform': _platformLabel,
         if (deviceId.isNotEmpty) 'x-device-id': deviceId,
+        if (deviceModel.isNotEmpty) 'x-device-model': deviceModel,
+        if (deviceOs.isNotEmpty) 'x-device-os': deviceOs,
         if (authToken != null) 'Authorization': 'Bearer $authToken',
       };
 
@@ -1808,6 +1839,49 @@ class ApiService {
     if (response.statusCode != 200) {
       final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
       throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to revoke session (${response.statusCode})');
+    }
+  }
+
+  /// Lightweight Connected Devices list for Admin Controls
+  static Future<List<dynamic>> getConnectedDevices() async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ai-insights/devices');
+    final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
+    _handleUnauthorized(response.statusCode);
+    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    if (response.statusCode == 200 && decoded is Map) {
+      return List<dynamic>.from(decoded['devices'] ?? []);
+    } else {
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to load connected devices (${response.statusCode})');
+    }
+  }
+
+  /// Best-effort server-side session cleanup on logout
+  static Future<void> logoutServer() async {
+    if (authToken == null) return;
+    try {
+      final uri = Uri.parse('$baseUrl/logout');
+      await _client.post(uri, headers: _headers).timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Best-effort only; local logout always proceeds
+    }
+  }
+
+  /// Admin-only custom nickname for any device
+  static Future<void> renameDevice(String targetDeviceId, String nickname) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/ai-insights/rename-device');
+    final response = await _client
+        .post(
+          uri,
+          headers: _headers,
+          body: jsonEncode({'deviceId': targetDeviceId, 'nickname': nickname}),
+        )
+        .timeout(const Duration(seconds: 15));
+    _handleUnauthorized(response.statusCode);
+    if (response.statusCode != 200) {
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to rename device (${response.statusCode})');
     }
   }
 }

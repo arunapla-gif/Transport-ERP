@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../widgets/connected_devices_list.dart';
 import '../services/local_backup_service_stub.dart'
     if (dart.library.io) '../services/local_backup_service_io.dart';
 
@@ -15,6 +16,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   late TabController _tabController;
   List<dynamic> _users = [];
   List<dynamic> _sessions = [];
+  List<dynamic> _devices = [];
   bool _isLoading = true;
   String? _errorMessage;
   String _searchQuery = '';
@@ -63,11 +65,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       final results = await Future.wait([
         ApiService.getAdminUsers(),
         ApiService.getAdminSessions(),
+        ApiService.getConnectedDevices().catchError((_) => <dynamic>[]),
       ]);
       if (mounted) {
         setState(() {
           _users = results[0];
           _sessions = results[1];
+          _devices = results[2];
         });
       }
     } catch (e) {
@@ -498,7 +502,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                       ),
                       const SizedBox(height: 3),
                       const Text(
-                        'Manage staff credentials, PIN codes, granular permissions, branch routing, and active 24h user sessions',
+                        'Manage staff credentials, PIN codes, granular permissions, branch routing, and active 30m user sessions & connected devices',
                         style: TextStyle(
                           fontSize: 12,
                           color: Color(0xFF94A3B8),
@@ -1062,6 +1066,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   }
 
   Widget _buildSessionsTable(bool isDark) {
+    final filteredDevices = _devices.where((d) {
+      if (_searchQuery.isEmpty) return true;
+      final hay = [
+        d['username'],
+        d['nickname'],
+        d['branch'],
+        d['platform'],
+        d['model'],
+        d['os'],
+        d['ip'],
+        d['deviceId'],
+      ].map((e) => (e ?? '').toString().toLowerCase()).join(' ');
+      return hay.contains(_searchQuery);
+    }).toList();
+
     final filtered = _sessions.where((s) {
       if (_searchQuery.isEmpty) return true;
       final user = s['user'] ?? {};
@@ -1071,26 +1090,76 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       return name.contains(_searchQuery) || branch.contains(_searchQuery) || role.contains(_searchQuery);
     }).toList();
 
-    if (filtered.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(60),
-        child: Center(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.sensors_off_rounded, size: 48, color: Color(0xFF94A3B8)),
+              Row(
+                children: [
+                  Icon(Icons.devices_rounded, size: 17, color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5)),
+                  const SizedBox(width: 8),
+                  Text(
+                    'CONNECTED DEVICES & APP VERSIONS (14D) • ${filteredDevices.length}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                      color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
-              Text(
-                _searchQuery.isEmpty ? 'No active user sessions recorded in the last 24 hours.' : 'No sessions matching "$_searchQuery"',
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 14),
+              ConnectedDevicesList(
+                devices: filteredDevices,
+                onChanged: _fetchCurrentTabData,
+                isDark: isDark,
               ),
             ],
           ),
         ),
-      );
-    }
-
-    return SingleChildScrollView(
+        Divider(height: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          child: Row(
+            children: [
+              Icon(Icons.sensors_rounded, size: 17, color: isDark ? const Color(0xFF34D399) : const Color(0xFF059669)),
+              const SizedBox(width: 8),
+              Text(
+                'LIVE LOGIN SESSIONS (LAST 30M) • ${filtered.length}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                  color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(40),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.sensors_off_rounded, size: 40, color: Color(0xFF94A3B8)),
+                  const SizedBox(height: 10),
+                  Text(
+                    _searchQuery.isEmpty ? 'No active user sessions recorded in the last 30 minutes.' : 'No sessions matching "$_searchQuery"',
+                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
         horizontalMargin: 20,
@@ -1247,6 +1316,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           );
         }).toList(),
       ),
+    ),
+      ],
     );
   }
 }

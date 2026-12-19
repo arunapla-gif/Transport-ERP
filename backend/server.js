@@ -342,6 +342,10 @@ app.use('/api', (req, res, next) => {
     const rawVer = String(req.headers['x-app-version'] || '').trim();
     const rawPlat = String(req.headers['x-app-platform'] || '').trim();
     const rawDevId = String(req.headers['x-device-id'] || '').trim().slice(0, 40);
+    const rawModel = String(req.headers['x-device-model'] || '').trim().slice(0, 80);
+    const rawOs = String(req.headers['x-device-os'] || '').trim().slice(0, 50);
+    const fwdIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const clientIp = (fwdIp || req.ip || '').replace(/^::ffff:/, '').slice(0, 45);
     const ua = String(req.headers['user-agent'] || '');
     const platform = rawPlat || (/android/i.test(ua) ? 'Android' : /darwin|mac/i.test(ua) ? 'macOS' : /windows/i.test(ua) ? 'Windows' : /dart\//i.test(ua) ? 'Desktop/Mobile (Legacy)' : 'Web');
     const [verPart, buildPart] = rawVer.split('+');
@@ -356,14 +360,17 @@ app.use('/api', (req, res, next) => {
       role: req.user.role || 'worker',
       branch: req.user.branch || 'MAIN',
       platform,
+      model: rawModel || '',
+      os: rawOs || '',
+      ip: clientIp,
       version: verPart || 'Legacy',
       buildNumber,
       lastSeen: nowIso,
     };
     connectedDevices.set(deviceId, record);
 
-    // Persist heartbeat to AuditLog once every 30 min OR immediately on version/user change (survives Railway restarts)
-    const sig = `${record.username}|${record.platform}|${record.version}|${record.buildNumber}|${record.branch}`;
+    // Persist heartbeat to AuditLog once every 30 min OR immediately on version/user/model/IP change (survives Railway restarts)
+    const sig = `${record.username}|${record.platform}|${record.version}|${record.buildNumber}|${record.branch}|${record.model}|${record.ip}`;
     const prev = deviceLastPersisted.get(deviceId);
     const nowMs = Date.now();
     if (!prev || prev.sig !== sig || (nowMs - prev.ts) > 30 * 60 * 1000) {
@@ -380,6 +387,9 @@ app.use('/api', (req, res, next) => {
             deviceId,
             userId: record.userId,
             platform: record.platform,
+            model: record.model,
+            os: record.os,
+            ip: record.ip,
             version: record.version,
             buildNumber: record.buildNumber,
           }),
@@ -4093,12 +4103,29 @@ app.delete('/api/admin/users/:id', authorizeAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/logout', authenticate, async (req, res) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token) {
+      await prisma.session.deleteMany({ where: { token } }).catch(() => {});
+    }
+    const deviceId = String(req.headers['x-device-id'] || '').trim();
+    if (deviceId) {
+      connectedDevices.delete(deviceId);
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to logout cleanly' });
+  }
+});
+
 app.get('/api/admin/sessions', authorizeAdmin, async (req, res) => {
   try {
-    // Only get sessions active in the last 24 hours to clean up view
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // Only get sessions active in the last 30 minutes (matching the 30m inactivity timeout)
+    const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000);
     const sessions = await prisma.session.findMany({
-      where: { lastActive: { gte: yesterday } },
+      where: { lastActive: { gte: thirtyMinsAgo } },
       include: {
         user: { select: { username: true, role: true, branch: true } }
       },

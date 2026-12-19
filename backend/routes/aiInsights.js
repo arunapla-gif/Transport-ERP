@@ -9,16 +9,28 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
 
   async function buildMergedDeviceList() {
     const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
-    const [persistedLogs, platformBuilds] = await Promise.all([
+    const [persistedLogs, renameLogs, platformBuilds] = await Promise.all([
       prisma.auditLog.findMany({
         where: { action: 'DEVICE_SEEN', createdAt: { gte: fourteenDaysAgo } },
         orderBy: { createdAt: 'desc' },
         take: 300,
       }).catch(() => []),
+      prisma.auditLog.findMany({
+        where: { action: 'DEVICE_RENAME' },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }).catch(() => []),
       typeof systemRoutes.getLatestPlatformBuilds === 'function'
         ? systemRoutes.getLatestPlatformBuilds()
-        : Promise.resolve({ Web: 119, Android: 119, Windows: 119, macOS: 119 }),
+        : Promise.resolve({ Web: 121, Android: 121, Windows: 121, macOS: 121 }),
     ]);
+
+    const nicknameMap = new Map();
+    for (const r of renameLogs) {
+      const devId = String(r.entityId || '').trim();
+      if (!devId || nicknameMap.has(devId)) continue;
+      nicknameMap.set(devId, String(r.details || '').trim());
+    }
 
     const merged = new Map();
     // 1. Seed from DB (newest first, keep first/latest per deviceId)
@@ -34,6 +46,9 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         role: row.userRole || 'worker',
         branch: row.userBranch || 'MAIN',
         platform: meta.platform || 'Web',
+        model: meta.model || '',
+        os: meta.os || '',
+        ip: meta.ip || '',
         version: meta.version || 'Legacy',
         buildNumber: parseInt(meta.buildNumber, 10) || 0,
         lastSeen: row.createdAt.toISOString(),
@@ -47,11 +62,12 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
     const nowMs = Date.now();
     return [...merged.values()]
       .map((d) => {
-        const platLatest = platformBuilds[d.platform] || platformBuilds.Web || 119;
+        const platLatest = platformBuilds[d.platform] || platformBuilds.Web || 121;
         const minutesAgo = Math.max(0, Math.round((nowMs - new Date(d.lastSeen).getTime()) / 60000));
         const status = minutesAgo <= 15 ? 'ONLINE' : (minutesAgo <= 1440 ? 'TODAY' : 'INACTIVE');
         return {
           ...d,
+          nickname: nicknameMap.get(d.deviceId) || '',
           latestBuildNumber: platLatest,
           buildsBehind: d.buildNumber > 0 ? Math.max(0, platLatest - d.buildNumber) : null,
           isUpToDate: d.buildNumber >= platLatest,
@@ -695,6 +711,43 @@ OWNER QUESTION: ${question}`;
     } catch (err) {
       console.error('[AI Insights] Revoke device error:', err);
       res.status(500).json({ error: err.message || 'Failed to revoke device session' });
+    }
+  });
+
+  // GET /api/ai-insights/devices (Lightweight Connected Devices endpoint for Admin Controls)
+  router.get('/devices', async (req, res) => {
+    try {
+      const devices = await buildMergedDeviceList();
+      res.json({ devices });
+    } catch (err) {
+      console.error('[AI Insights] Devices error:', err);
+      res.status(500).json({ error: err.message || 'Failed to fetch connected devices' });
+    }
+  });
+
+  // POST /api/ai-insights/rename-device (Admin-only custom nickname for any device)
+  router.post('/rename-device', async (req, res) => {
+    try {
+      const deviceId = String(req.body?.deviceId || '').trim().slice(0, 60);
+      const nickname = String(req.body?.nickname || '').trim().slice(0, 40);
+      if (!deviceId || !nickname) {
+        return res.status(400).json({ error: 'deviceId and nickname are required' });
+      }
+      await prisma.auditLog.create({
+        data: {
+          username: req.user?.username || 'Admin',
+          userRole: req.user?.role || 'admin',
+          userBranch: req.user?.branch || 'ALL',
+          action: 'DEVICE_RENAME',
+          entity: 'DEVICE',
+          entityId: deviceId,
+          details: nickname,
+        },
+      });
+      res.json({ ok: true, deviceId, nickname });
+    } catch (err) {
+      console.error('[AI Insights] Rename device error:', err);
+      res.status(500).json({ error: err.message || 'Failed to rename device' });
     }
   });
 
