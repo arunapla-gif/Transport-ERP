@@ -24,3 +24,9 @@
 ### ⚙️ API & Error Handling Standards:
 - All Express API endpoints in `backend/server.js` and `backend/routes/` must return structured JSON `{ success: boolean, data?: any, error?: string }`.
 - WhiteBooks OAuth tokens must auto-refresh upon HTTP 401 response without throwing unhandled exceptions.
+
+### ⚡ Quota & Token Efficiency Workflow:
+- **Search Before Reading:** Locate exact functions/lines with `grep` / `rg` first, then read only the relevant 50–150 line slice instead of whole multi-thousand-line files.
+- **Targeted Verification Only:** During edits, run `node -c <changed_file>` and `flutter analyze --no-pub <changed_files>` instead of full-repo scans or full `flutter build` on every step. Run full Web/APK builds only when explicitly requested for a release.
+- **Keep Context Lean:** Avoid spawning subagents for single-file or straightforward edits; handle them directly.
+- **Model & Task-Splitting Guidance:** At the start of any large or multi-module request, proactively suggest (1) whether to break it into smaller 1-by-1 pieces, and (2) which model/thinking level fits best (e.g., Hydrogen Low/Medium for UI/CRUD/builds, Hydrogen High / Carbon for multi-file logic, Neon High for complex math/schema/audits).

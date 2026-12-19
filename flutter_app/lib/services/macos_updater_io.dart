@@ -300,43 +300,66 @@ Future<String?> runWindowsInAppUpdate({
 
     onProgress(0.96, 'Installing & relaunching...');
 
-    final procName = exeName.toLowerCase().endsWith('.exe')
-        ? exeName.substring(0, exeName.length - 4)
-        : exeName;
-    final scriptFile = File('${tmpDir.path}\\apply_update.ps1');
-    final script = '''
-\$ErrorActionPreference = 'SilentlyContinue'
-Start-Sleep -Milliseconds 900
-# Close any other open instances so Windows releases all .exe/.dll locks
-Get-Process -Name ${psQuote(procName)} | Stop-Process -Force
-for (\$i = 0; \$i -lt 25; \$i++) {
-  if (-not (Get-Process -Name ${psQuote(procName)})) { break }
-  Start-Sleep -Milliseconds 300
-}
-Start-Sleep -Milliseconds 400
-& robocopy ${psQuote(stageDir.path)} ${psQuote(appDir)} /E /IS /IT /R:10 /W:1 | Out-Null
-Start-Sleep -Milliseconds 300
-Start-Process -FilePath ${psQuote(exePath)} -WorkingDirectory ${psQuote(appDir)}
-Start-Sleep -Seconds 2
-Remove-Item -LiteralPath ${psQuote(tmpDir.path)} -Recurse -Force
-''';
-    await scriptFile.writeAsString(script);
+    // Check if install directory is writable (e.g. %LOCALAPPDATA% vs Program Files)
+    bool isAppDirWritable = false;
+    try {
+      final probe = File('$appDir\\.erp_write_test_${DateTime.now().millisecondsSinceEpoch}');
+      await probe.writeAsString('ok');
+      await probe.delete();
+      isAppDirWritable = true;
+    } catch (_) {
+      isAppDirWritable = false;
+    }
 
-    await Process.start(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
-        scriptFile.path,
-      ],
-      mode: ProcessStartMode.detached,
-      runInShell: false,
-    );
+    final logFile = '$tempRoot\\transport_erp_update.log';
+    final batFile = File('${tmpDir.path}\\apply_update.bat');
+    final bat = '''@echo off
+setlocal enabledelayedexpansion
+echo [%date% %time%] Starting update to b$expectedBuildNumber > "$logFile"
+timeout /t 1 /nobreak >nul
+taskkill /F /IM "$exeName" >nul 2>&1
+for /L %%i in (1,1,20) do (
+  tasklist /FI "IMAGENAME eq $exeName" 2>nul | find /I "$exeName" >nul
+  if errorlevel 1 goto :ready
+  timeout /t 1 /nobreak >nul
+)
+:ready
+echo [%date% %time%] Copying files to "$appDir" >> "$logFile"
+robocopy "${stageDir.path}" "$appDir" /E /IS /IT /R:15 /W:1 >> "$logFile" 2>&1
+if errorlevel 8 (
+  echo [%date% %time%] robocopy failed with errorlevel !errorlevel! >> "$logFile"
+) else (
+  echo [%date% %time%] robocopy succeeded >> "$logFile"
+)
+echo [%date% %time%] Relaunching "$exePath" >> "$logFile"
+start "" /D "$appDir" "$exePath"
+timeout /t 2 /nobreak >nul
+rmdir /S /Q "${tmpDir.path}" >nul 2>&1
+''';
+    await batFile.writeAsString(bat.replaceAll('\n', '\r\n'));
+
+    if (isAppDirWritable) {
+      await Process.start(
+        'cmd.exe',
+        ['/c', 'start', '', '/min', 'cmd.exe', '/c', batFile.path],
+        mode: ProcessStartMode.detached,
+        runInShell: false,
+      );
+    } else {
+      // Program Files / protected folder: request UAC elevation once so robocopy succeeds
+      String psBatQuote(String s) => "'${s.replaceAll("'", "''")}'";
+      await Process.start(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'Start-Process cmd.exe -ArgumentList ${psBatQuote('/c "${batFile.path}"')} -Verb RunAs -WindowStyle Hidden',
+        ],
+        mode: ProcessStartMode.detached,
+        runInShell: false,
+      );
+    }
 
     exit(0);
   } catch (e) {
