@@ -104,6 +104,7 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       minBuildNumber: MIN_SUPPORTED_BUILD,
       builtAt: winManifest.builtAt,
       downloadUrl: `${GH_LATEST_BASE}/TransportERP-Windows-Release.zip`,
+      installerUrl: `${GH_LATEST_BASE}/TransportERP-Windows-Setup.exe`,
       forceUpdate: false,
       releaseNotes: `• Verified Windows Desktop build (v${winManifest.version} b${winManifest.buildNumber}) — ready to download`
     },

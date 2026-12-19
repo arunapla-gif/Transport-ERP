@@ -177,7 +177,8 @@ Future<String?> runWindowsInAppUpdate({
   final appDir = File(exePath).parent.path;
   final tempRoot = Platform.environment['TEMP'] ?? Directory.systemTemp.path;
   final tmpDir = Directory('$tempRoot\\transport_erp_update_${DateTime.now().millisecondsSinceEpoch}');
-  final zipFile = File('${tmpDir.path}\\update.zip');
+  final isInstallerExe = zipUrl.toLowerCase().split('?').first.endsWith('.exe');
+  final zipFile = File('${tmpDir.path}\\${isInstallerExe ? 'TransportERP-Windows-Setup.exe' : 'update.zip'}');
   final stageDir = Directory('${tmpDir.path}\\stage');
 
   try {
@@ -253,6 +254,37 @@ Future<String?> runWindowsInAppUpdate({
         }
       }
       onProgress(0.80, 'Download complete.');
+    }
+
+    if (isInstallerExe) {
+      if (!await zipFile.exists() || await zipFile.length() < 5000000) {
+        return 'Downloaded installer is incomplete. Please retry.';
+      }
+      onProgress(0.96, 'Running silent installer & relaunching...');
+      final exeName = exePath.split('\\').last;
+      final setupLog = '$tempRoot\\transport_erp_setup.log';
+      final batFile = File('${tmpDir.path}\\run_setup.bat');
+      final bat = '''@echo off
+timeout /t 1 /nobreak >nul
+taskkill /F /IM "$exeName" >nul 2>&1
+for /L %%i in (1,1,20) do (
+  tasklist /FI "IMAGENAME eq $exeName" 2>nul | find /I "$exeName" >nul
+  if errorlevel 1 goto :runsetup
+  timeout /t 1 /nobreak >nul
+)
+:runsetup
+"${zipFile.path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /LOG="$setupLog"
+timeout /t 2 /nobreak >nul
+rmdir /S /Q "${tmpDir.path}" >nul 2>&1
+''';
+      await batFile.writeAsString(bat.replaceAll('\n', '\r\n'));
+      await Process.start(
+        'cmd.exe',
+        ['/c', 'start', '', '/min', 'cmd.exe', '/c', batFile.path],
+        mode: ProcessStartMode.detached,
+        runInShell: false,
+      );
+      exit(0);
     }
 
     onProgress(0.85, 'Extracting update...');

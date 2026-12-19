@@ -63,7 +63,12 @@ class UpdateService {
       final minBuildNumber = platformConfig['minBuildNumber'] as int? ?? 0;
       final latestVersion = platformConfig['version'] as String? ?? '1.0.0';
       final downloadUrl = platformConfig['downloadUrl'] as String? ?? '';
+      final installerUrl = platformConfig['installerUrl'] as String? ?? '';
       final zipUrl = platformConfig['zipUrl'] as String? ?? '';
+      final effectiveWinUrl =
+          (defaultTargetPlatform == TargetPlatform.windows && installerUrl.isNotEmpty)
+              ? installerUrl
+              : downloadUrl;
       final forceUpdate = (platformConfig['forceUpdate'] as bool? ?? false) ||
           (minBuildNumber > 0 && currentBuildNumber < minBuildNumber);
       final releaseNotes = platformConfig['releaseNotes'] as String? ??
@@ -77,7 +82,7 @@ class UpdateService {
           latestVersion: latestVersion,
           latestBuildNumber: latestBuildNumber,
           releaseNotes: releaseNotes,
-          downloadUrl: downloadUrl,
+          downloadUrl: effectiveWinUrl,
           zipUrl: zipUrl,
           forceUpdate: forceUpdate,
         );
