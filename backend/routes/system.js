@@ -91,12 +91,12 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.121",
-      buildNumber: 122,
+      version: "1.0.122",
+      buildNumber: 123,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Connected Devices & App Versions: Phone/PC Model, OS, IP, 1-Tap Rename & Force Logout in both Admin Controls and AI Insights\n• Clean 30-Minute Session Tracking & Server Logout Cleanup"
+      releaseNotes: "• Fixed sign-in HTTP header error on devices with curly quotes / non-ASCII computer names (e.g. macOS 'Arun’s MacBook Air')\n• Connected Devices & 30-Minute Session Cleanup"
     },
     windows: {
       version: winManifest.version,
@@ -637,7 +637,7 @@ router.getLatestPlatformBuilds = async function getLatestPlatformBuilds() {
   const webVersion = getPublishedWebVersion();
   return {
     Web: webVersion.buildNumber,
-    Android: 122,
+    Android: 123,
     Windows: winManifest.buildNumber,
     macOS: macManifest.buildNumber,
   };

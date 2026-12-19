@@ -3,13 +3,13 @@ const MANIFEST = 'flutter-app-manifest';
 const TEMP = 'flutter-temp-cache';
 const CACHE_NAME = 'flutter-app-cache';
 
-const RESOURCES = {"flutter_bootstrap.js": "53e4a0734f41e373941d60134507735b",
+const RESOURCES = {"flutter_bootstrap.js": "2d10d03cc7fd5a155b5ee200679b5ad8",
 "favicon%202.png": "5dcef449791fa27946b3d35ad8803796",
-"version.json": "d44b900b07fee1f00c7e314dd33c16e2",
+"version.json": "50da160c946c140d7aed6c24ab0b27b6",
 "index.html": "3016ce4bbfc7d344cdc47a60547309e1",
 "/": "3016ce4bbfc7d344cdc47a60547309e1",
 "flutter%202.js": "24bc71911b75b5f8135c949e27a2984e",
-"main.dart.js": "c48cce7235657a2cb4d5c68f0bb0e5d1",
+"main.dart.js": "a7b33c1198614681599c0c478f58901f",
 "flutter.js": "24bc71911b75b5f8135c949e27a2984e",
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "icons/Icon-maskable-192%202.png": "c457ef57daa1d16f64b27b786ec2ea3c",

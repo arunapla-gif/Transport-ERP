@@ -95,8 +95,23 @@ class ApiService {
           deviceModel = w.computerName.trim();
           deviceOs = w.productName.trim();
         }
+        deviceModel = _sanitizeHeaderValue(deviceModel);
+        deviceOs = _sanitizeHeaderValue(deviceOs);
       } catch (_) {}
     }
+    deviceId = _sanitizeHeaderValue(deviceId);
+  }
+
+  /// Strip non-ASCII / control characters (e.g. macOS curly apostrophe ’ in "Arun’s MacBook")
+  /// so dart:io HttpClient and Web fetch never throw FormatException on HTTP headers.
+  static String _sanitizeHeaderValue(String value) {
+    return value
+        .replaceAll('\u2018', "'")
+        .replaceAll('\u2019', "'")
+        .replaceAll('\u201C', '"')
+        .replaceAll('\u201D', '"')
+        .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
+        .trim();
   }
 
   /// Fired whenever a GC's freight is saved/updated so mounted screens (e.g. GDM Entry)
@@ -213,7 +228,7 @@ class ApiService {
 
   // Auth: Login with User ID (int or 'admin') and PIN
   static Future<Map<String, dynamic>> login(dynamic userId, String pin) async {
-    final response = await http
+    final response = await _client
         .post(
           Uri.parse('$baseUrl/login'),
           headers: _headers,
