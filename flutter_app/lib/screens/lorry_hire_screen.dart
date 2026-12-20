@@ -917,6 +917,7 @@ class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProv
               Expanded(
                 flex: 2,
                 child: DropdownButtonFormField<Vehicle>(
+                  key: ValueKey('veh-${_selectedVehicle?.id}'),
                   initialValue: _selectedVehicle,
                   decoration: _inputDeco(label: 'Lorry / Vehicle', prefixIcon: Icons.local_shipping_outlined),
                   items: _vehicles.map((v) => DropdownMenuItem(value: v, child: Text(v.vehicleNumber, style: const TextStyle(fontWeight: FontWeight.w700)))).toList(),
@@ -949,6 +950,7 @@ class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProv
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  key: ValueKey('src-$_sourcedBy'),
                   initialValue: _sourcedBy,
                   decoration: _inputDeco(label: 'Sourced By'),
                   items: const [
@@ -1002,6 +1004,7 @@ class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProv
               const SizedBox(width: 12),
               Expanded(
                 child: DropdownButtonFormField<String>(
+                  key: ValueKey('payer-$_loadingPayer'),
                   initialValue: _loadingPayer,
                   decoration: _inputDeco(label: 'Loading Payer'),
                   items: const [

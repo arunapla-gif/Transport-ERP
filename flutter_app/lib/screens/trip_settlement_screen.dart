@@ -145,8 +145,8 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
     final hire = _selectedTrip!.lorryHire ?? 0.0;
     final adv = _selectedTrip!.advancePaid ?? 0.0;
     final comm = _selectedTrip!.commissionAmount ?? 0.0;
-    final add = double.tryParse(_additionsCtrl.text) ?? (_selectedTrip!.additions ?? 0.0);
-    final ded = double.tryParse(_deductionsCtrl.text) ?? (_selectedTrip!.deductions ?? 0.0);
+    final add = _additionsCtrl.text.trim().isEmpty ? 0.0 : (double.tryParse(_additionsCtrl.text) ?? 0.0);
+    final ded = _deductionsCtrl.text.trim().isEmpty ? 0.0 : (double.tryParse(_deductionsCtrl.text) ?? 0.0);
     return (hire + add - ded - comm - adv).clamp(0.0, double.infinity);
   }
 
