@@ -91,12 +91,12 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.124",
-      buildNumber: 125,
+      version: "1.0.125",
+      buildNumber: 126,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Fixed Lorry Hire dropdown refresh when switching Lorry Groups or editing a Trip\n• Fixed Trip Settlement clearing Halting / Deductions to ₹0 cleanly"
+      releaseNotes: "• Quick Add Party: 1-tap URP chip, duplicate detection, required City, 10-digit mobile validation & GSTIN state auto-fill"
     },
     windows: {
       version: winManifest.version,
@@ -637,7 +637,7 @@ router.getLatestPlatformBuilds = async function getLatestPlatformBuilds() {
   const webVersion = getPublishedWebVersion();
   return {
     Web: webVersion.buildNumber,
-    Android: 125,
+    Android: 126,
     Windows: winManifest.buildNumber,
     macOS: macManifest.buildNumber,
   };

@@ -1887,210 +1887,362 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     );
   }
 
+  static String? _normalizeIndianMobile(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return null;
+    if (digits.length == 12 && digits.startsWith('91')) return digits.substring(2);
+    if (digits.length == 11 && digits.startsWith('0')) return digits.substring(1);
+    return digits;
+  }
+
+  static bool _isValidIndianMobile(String? normalized) {
+    if (normalized == null || normalized.isEmpty) return true; // optional when blank
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(normalized);
+  }
+
   Future<void> _openQuickAddPartyDialog({required bool isConsignor}) async {
     final nameCtrl = TextEditingController();
     final gstinCtrl = TextEditingController();
     final cityCtrl = TextEditingController();
     final addrCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    String? detectedState;
+    String? detectedStateCode;
+    String? detectedPincode;
+    String? dialogError;
     bool isSaving = false;
     bool isVerifying = false;
+
+    dynamic findDuplicateMatch() {
+      final n = nameCtrl.text.trim().toLowerCase();
+      final g = gstinCtrl.text.trim().toUpperCase();
+      final p = _normalizeIndianMobile(phoneCtrl.text) ?? '';
+      final list = isConsignor ? _consignors : _consignees;
+      for (final item in list) {
+        final itemName = (isConsignor ? (item as Consignor).name : (item as Consignee).name).trim().toLowerCase();
+        final itemGstin = (isConsignor ? (item as Consignor).gstin : (item as Consignee).gstin)?.trim().toUpperCase() ?? '';
+        final itemPhone = _normalizeIndianMobile((isConsignor ? (item as Consignor).phone : (item as Consignee).phone) ?? '') ?? '';
+        if (g.length == 15 && g != 'URP' && itemGstin == g) return item;
+        if (p.length == 10 && itemPhone == p) return item;
+        if (n.length >= 4 && itemName == n) return item;
+      }
+      return null;
+    }
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Row(
-            children: [
-              Icon(
-                isConsignor ? Icons.factory_outlined : Icons.storefront_outlined,
-                color: const Color(0xFF2563EB),
+        builder: (ctx, setDialogState) {
+          final isUrp = gstinCtrl.text.trim().toUpperCase() == 'URP';
+          final dup = findDuplicateMatch();
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Row(
+              children: [
+                Icon(
+                  isConsignor ? Icons.factory_outlined : Icons.storefront_outlined,
+                  color: const Color(0xFF2563EB),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isConsignor ? 'Quick Add Consignor' : 'Quick Add Consignee',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 460,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (dialogError != null) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(dialogError!, style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                    if (dup != null) ...[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.info_outline_rounded, size: 17, color: Color(0xFFB45309)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Already in Master: ${isConsignor ? (dup as Consignor).name : (dup as Consignee).name} (${(isConsignor ? (dup as Consignor).city : (dup as Consignee).city) ?? '-'})',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                setState(() {
+                                  if (isConsignor) {
+                                    _selectedConsignor = dup as Consignor;
+                                    _senderPhoneController.text = dup.phone ?? '';
+                                  } else {
+                                    _selectedConsignee = dup as Consignee;
+                                    _receiverPhoneController.text = dup.phone ?? '';
+                                  }
+                                  _partyAutocompleteEpoch++;
+                                });
+                                Navigator.of(ctx).pop();
+                              },
+                              child: const Text('Use Existing', style: TextStyle(fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      onChanged: (_) => setDialogState(() => dialogError = null),
+                      decoration: InputDecoration(
+                        labelText: isConsignor ? 'Consignor Name *' : 'Consignee Name *',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: gstinCtrl,
+                            maxLength: 15,
+                            textCapitalization: TextCapitalization.characters,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (_) => setDialogState(() => dialogError = null),
+                            decoration: const InputDecoration(
+                              labelText: 'GSTIN (or tap URP)',
+                              counterText: '',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilterChip(
+                          label: const Text('URP', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          selected: isUrp,
+                          selectedColor: const Color(0xFFFEF3C7),
+                          checkmarkColor: const Color(0xFFB45309),
+                          onSelected: (sel) {
+                            setDialogState(() {
+                              dialogError = null;
+                              gstinCtrl.text = sel ? 'URP' : '';
+                            });
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          onPressed: (isVerifying || isUrp)
+                              ? null
+                              : () async {
+                                  final g = gstinCtrl.text.trim().toUpperCase();
+                                  if (g.length != 15) {
+                                    setDialogState(() => dialogError = 'Enter a 15-character GSTIN to verify (or tap URP).');
+                                    return;
+                                  }
+                                  setDialogState(() {
+                                    isVerifying = true;
+                                    dialogError = null;
+                                  });
+                                  try {
+                                    final res = await ApiService.verifyGST(g);
+                                    final info = res['taxpayerInfo'] ?? res;
+                                    final trade = (info['tradeNam'] ?? info['tradeName'] ?? info['lgnm'] ?? '').toString().trim();
+                                    final pradr = info['pradr']?['addr'] ?? {};
+                                    final loc = (pradr['loc'] ?? pradr['dst'] ?? info['city'] ?? '').toString().trim();
+                                    final addr = [pradr['bno'], pradr['bnm'], pradr['st'], pradr['loc']]
+                                        .where((e) => e != null && e.toString().trim().isNotEmpty)
+                                        .join(', ');
+                                    if (trade.isNotEmpty) nameCtrl.text = trade;
+                                    if (loc.isNotEmpty) cityCtrl.text = loc;
+                                    if (addr.isNotEmpty) addrCtrl.text = addr;
+                                    detectedState = (pradr['stcd'] ?? info['state'] ?? '').toString().trim();
+                                    detectedStateCode = g.substring(0, 2);
+                                    detectedPincode = (pradr['pncd'] ?? '').toString().trim();
+                                    if (ctx.mounted) setDialogState(() {});
+                                  } catch (e) {
+                                    if (ctx.mounted) {
+                                      setDialogState(() => dialogError = 'GST lookup failed: ${e.toString().replaceFirst('Exception: ', '')}');
+                                    }
+                                  } finally {
+                                    if (ctx.mounted) setDialogState(() => isVerifying = false);
+                                  }
+                                },
+                          child: isVerifying
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Text('Verify'),
+                        ),
+                      ],
+                    ),
+                    if (isUrp)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Unregistered (URP) — City & 10-digit mobile recommended for delivery/WhatsApp.',
+                          style: TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CityAutocompleteField(
+                            controller: cityCtrl,
+                            textInputAction: TextInputAction.next,
+                            labelText: 'City *',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: phoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (_) => setDialogState(() => dialogError = null),
+                            decoration: const InputDecoration(
+                              labelText: 'Mobile (10 digits)',
+                              hintText: '98XXXXXXXX',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: addrCtrl,
+                      maxLines: 2,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        labelText: 'Address (Optional)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                isConsignor ? 'Quick Add Consignor' : 'Quick Add Consignee',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
+                icon: isSaving
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.check_rounded, size: 16),
+                label: Text(isSaving ? 'Saving...' : 'Save & Select'),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final name = nameCtrl.text.trim();
+                        final city = cityCtrl.text.trim();
+                        final cleanPhone = _normalizeIndianMobile(phoneCtrl.text);
+                        if (name.isEmpty) {
+                          setDialogState(() => dialogError = 'Party Name is required.');
+                          return;
+                        }
+                        if (city.isEmpty) {
+                          setDialogState(() => dialogError = 'City is required so GDM destination is never blank.');
+                          return;
+                        }
+                        if (!_isValidIndianMobile(cleanPhone)) {
+                          setDialogState(() => dialogError = 'Enter a valid 10-digit Indian mobile number (starts with 6–9).');
+                          return;
+                        }
+                        setDialogState(() {
+                          isSaving = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final branch = ApiService.activeBranch == 'ALL' ? 'MAIN' : ApiService.activeBranch;
+                          final rawGstin = gstinCtrl.text.trim().toUpperCase();
+                          final payload = {
+                            'name': name,
+                            'gstin': rawGstin.isEmpty ? null : rawGstin,
+                            'city': city,
+                            if ((detectedState ?? '').isNotEmpty) 'state': detectedState,
+                            if ((detectedStateCode ?? '').isNotEmpty) 'stateCode': detectedStateCode,
+                            if ((detectedPincode ?? '').isNotEmpty) 'pincode': detectedPincode,
+                            'address': addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
+                            'phone': cleanPhone,
+                            'branch': branch,
+                            'isActive': true,
+                          };
+                          if (isConsignor) {
+                            final created = await ApiService.saveConsignor(payload);
+                            if (!mounted) return;
+                            setState(() {
+                              _consignors.insert(0, created);
+                              _selectedConsignor = created;
+                              _senderPhoneController.text = created.phone ?? '';
+                              _partyAutocompleteEpoch++;
+                            });
+                          } else {
+                            final created = await ApiService.saveConsignee(payload);
+                            if (!mounted) return;
+                            setState(() {
+                              _consignees.insert(0, created);
+                              _selectedConsignee = created;
+                              _receiverPhoneController.text = created.phone ?? '';
+                              if ((created.phone ?? '').isEmpty) _showReceiverPhone = true;
+                              _partyAutocompleteEpoch++;
+                            });
+                          }
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Added & selected "$name"'),
+                                backgroundColor: const Color(0xFF059669),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              isSaving = false;
+                              dialogError = e.toString().replaceFirst('Exception: ', '');
+                            });
+                          }
+                        }
+                      },
               ),
             ],
-          ),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: isConsignor ? 'Consignor Name *' : 'Consignee Name *',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: gstinCtrl,
-                          textCapitalization: TextCapitalization.characters,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'GSTIN (Optional)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: isVerifying
-                            ? null
-                            : () async {
-                                final g = gstinCtrl.text.trim().toUpperCase();
-                                if (g.length != 15) return;
-                                setDialogState(() => isVerifying = true);
-                                try {
-                                  final res = await ApiService.verifyGST(g);
-                                  final info = res['taxpayerInfo'] ?? res;
-                                  final trade = (info['tradeNam'] ?? info['tradeName'] ?? info['lgnm'] ?? '').toString().trim();
-                                  final pradr = info['pradr']?['addr'] ?? {};
-                                  final loc = (pradr['loc'] ?? pradr['dst'] ?? info['city'] ?? '').toString().trim();
-                                  final addr = [pradr['bno'], pradr['bnm'], pradr['st'], pradr['loc']]
-                                      .where((e) => e != null && e.toString().trim().isNotEmpty)
-                                      .join(', ');
-                                  if (trade.isNotEmpty) nameCtrl.text = trade;
-                                  if (loc.isNotEmpty) cityCtrl.text = loc;
-                                  if (addr.isNotEmpty) addrCtrl.text = addr;
-                                } catch (e) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('GST lookup note: $e'), backgroundColor: Colors.orange.shade800),
-                                    );
-                                  }
-                                } finally {
-                                  if (ctx.mounted) setDialogState(() => isVerifying = false);
-                                }
-                              },
-                        child: isVerifying
-                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Text('Verify'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CityAutocompleteField(
-                          controller: cityCtrl,
-                          textInputAction: TextInputAction.next,
-                          labelText: 'City',
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: addrCtrl,
-                    maxLines: 2,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      labelText: 'Address (Optional)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white),
-              icon: isSaving
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.check_rounded, size: 16),
-              label: Text(isSaving ? 'Saving...' : 'Save & Select'),
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      final name = nameCtrl.text.trim();
-                      if (name.isEmpty) return;
-                      setDialogState(() => isSaving = true);
-                      try {
-                        final branch = ApiService.activeBranch == 'ALL' ? 'MAIN' : ApiService.activeBranch;
-                        final payload = {
-                          'name': name,
-                          'gstin': gstinCtrl.text.trim().isEmpty ? null : gstinCtrl.text.trim().toUpperCase(),
-                          'city': cityCtrl.text.trim().isEmpty ? null : cityCtrl.text.trim(),
-                          'address': addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
-                          'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                          'branch': branch,
-                          'isActive': true,
-                        };
-                        if (isConsignor) {
-                          final created = await ApiService.saveConsignor(payload);
-                          if (!mounted) return;
-                          setState(() {
-                            _consignors.insert(0, created);
-                            _selectedConsignor = created;
-                            _senderPhoneController.text = created.phone ?? '';
-                            _partyAutocompleteEpoch++;
-                          });
-                        } else {
-                          final created = await ApiService.saveConsignee(payload);
-                          if (!mounted) return;
-                          setState(() {
-                            _consignees.insert(0, created);
-                            _selectedConsignee = created;
-                            _receiverPhoneController.text = created.phone ?? '';
-                            _partyAutocompleteEpoch++;
-                          });
-                        }
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Added & selected "$name"'),
-                              backgroundColor: const Color(0xFF059669),
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        setDialogState(() => isSaving = false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: Colors.red.shade700),
-                          );
-                        }
-                      }
-                    },
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
+    nameCtrl.dispose();
+    gstinCtrl.dispose();
+    cityCtrl.dispose();
+    addrCtrl.dispose();
+    phoneCtrl.dispose();
   }
 
   @override
