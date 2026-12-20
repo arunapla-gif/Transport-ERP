@@ -1931,7 +1931,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   Future<void> _openQuickAddPartyDialog({required bool isConsignor}) async {
     final nameCtrl = TextEditingController();
-    final gstinCtrl = TextEditingController();
+    final gstinCtrl = TextEditingController(text: _type == 'Retail' ? 'URP' : '');
     final cityCtrl = TextEditingController();
     final addrCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -2525,6 +2525,27 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                         ),
                       ),
                     const SizedBox(width: 16),
+                    if (_type == 'Retail')
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.inventory_2_rounded, size: 15, color: Color(0xFF059669)),
+                            SizedBox(width: 6),
+                            Text(
+                              'OWN USE MODE',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF065F46), letterSpacing: 0.4),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
                     // EWB Pill
                     Container(
                       padding: const EdgeInsets.all(4),
@@ -2791,14 +2812,40 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                           floatingLabelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kIndigo600),
                         ),
                       ),
-                      child: Form(
-                        key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildGcTypeChoiceCards(isMobile),
-                        const SizedBox(height: 12),
-                        if (isMobile) _buildMobileE2EwbHero(),
+                      child: (_type == null && !_isEditing)
+                          ? _buildGcTypeGate(isMobile)
+                          : Form(
+                              key: _formKey,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildGcTypeChoiceCards(isMobile),
+                                  if (_type == 'Retail') ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFECFDF5),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                                      ),
+                                      child: const Row(
+                                        children: [
+                                          Icon(Icons.inventory_2_rounded, size: 16, color: Color(0xFF059669)),
+                                          SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'Own Use Mode • Auto-selected BELL- • Phone fields open • Quick Add defaults to URP',
+                                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 12),
+                                  if (isMobile && _type != 'Retail') _buildMobileE2EwbHero(),
 
                         // Card 1: Compact Booking Strip (Smart Accordion on mobile, full strip on desktop)
                         Builder(
@@ -4430,22 +4477,31 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       ),
                       onPressed: _showPreviewDialog,
                     );
+                    final isOwnUse = _type == 'Retail';
                     final saveBtn = Container(
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [kIndigo600, kIndigo700],
+                        gradient: LinearGradient(
+                          colors: isOwnUse
+                              ? const [Color(0xFF059669), Color(0xFF047857)]
+                              : const [kIndigo600, kIndigo700],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: [
-                          BoxShadow(color: kIndigo600.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 2)),
+                          BoxShadow(
+                            color: (isOwnUse ? const Color(0xFF059669) : kIndigo600).withValues(alpha: 0.35),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
                         ],
                       ),
                       child: ElevatedButton.icon(
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 17, color: Colors.white),
                         label: Text(
-                          _isEditing ? 'Update GC' : 'Save GC',
+                          _isEditing
+                              ? (isOwnUse ? 'Update Own Use' : 'Update GC')
+                              : (isOwnUse ? 'Save Own Use' : 'Save Regular GC'),
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -4943,6 +4999,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     setState(() {
       _type = type;
       if (type == 'Retail') {
+        _showSenderPhone = true;
         _showReceiverPhone = true;
         if (switchToBell) {
           _companyMode = 'B';
@@ -4952,6 +5009,126 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     if (switchToBell) {
       _fetchNextGcNumber();
     }
+  }
+
+  Widget _buildGcTypeGate(bool isMobile) {
+    Widget gateCard({
+      required String title,
+      required String badge,
+      required String desc,
+      required IconData icon,
+      required Color accent,
+      required Color softBg,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: EdgeInsets.all(isMobile ? 20 : 28),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: accent.withValues(alpha: 0.35), width: 1.6),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.08),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: softBg, borderRadius: BorderRadius.circular(14)),
+                    child: Icon(icon, size: 30, color: accent),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: softBg, borderRadius: BorderRadius.circular(20)),
+                    child: Text(badge, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: accent)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+              const SizedBox(height: 6),
+              Text(desc, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Text('Start $title', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent)),
+                  const SizedBox(width: 6),
+                  Icon(Icons.arrow_forward_rounded, size: 17, color: accent),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final cards = [
+      gateCard(
+        title: 'Regular GC',
+        badge: 'AP / BELL',
+        desc: 'Commercial & Fireworks B2B shipments with GST parties and E-Way Bill auto-fetch.',
+        icon: Icons.business_rounded,
+        accent: const Color(0xFF2563EB),
+        softBg: const Color(0xFFEFF6FF),
+        onTap: () => _selectGcType('Regular'),
+      ),
+      gateCard(
+        title: 'Own Use',
+        badge: 'AUTO BELL-',
+        desc: 'Counter & personal parcels. Automatically selects BELL- and shows Receiver Phone.',
+        icon: Icons.inventory_2_rounded,
+        accent: const Color(0xFF059669),
+        softBg: const Color(0xFFECFDF5),
+        onTap: () => _selectGcType('Retail'),
+      ),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: isMobile ? 20 : 48),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: Column(
+            children: [
+              const Text(
+                'Choose GC Booking Type',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Select Regular GC or Own Use to open the booking form',
+                style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 24),
+              if (isMobile) ...[
+                cards[0],
+                const SizedBox(height: 14),
+                cards[1],
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const SizedBox(width: 20),
+                    Expanded(child: cards[1]),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildGcTypeChoiceCards(bool isMobile) {
@@ -5036,10 +5213,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_type == null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6, left: 2),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6, left: 2),
             child: Row(
-              children: const [
+              children: [
                 Icon(Icons.touch_app_rounded, size: 14, color: Color(0xFFB45309)),
                 SizedBox(width: 5),
                 Text(
