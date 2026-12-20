@@ -3238,8 +3238,9 @@ app.get('/api/gdms-unassigned', async (req, res) => {
   try {
     let branch = req.query.branch || req.headers['x-branch-id'] || 'MAIN';
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+    const showAll = req.query.all === '1' && req.user?.role === 'admin';
     const whereClause = { tripId: null };
-    if (branch && branch !== 'ALL') whereClause.branch = branch;
+    if (!showAll && branch && branch !== 'ALL') whereClause.branch = branch;
     const gdms = await prisma.gDM.findMany({
       where: whereClause,
       include: {
@@ -3259,48 +3260,168 @@ app.get('/api/gdms-unassigned', async (req, res) => {
   }
 });
 
+async function generateNextTripNumber() {
+  const year = new Date().getFullYear();
+  const prefix = `TRIP-${year}-`;
+  const lastTrip = await prisma.trip.findFirst({
+    where: { tripNumber: { startsWith: prefix } },
+    orderBy: { id: 'desc' },
+    select: { tripNumber: true }
+  });
+  let nextSeq = 1;
+  if (lastTrip?.tripNumber) {
+    const tail = parseInt(lastTrip.tripNumber.slice(prefix.length), 10);
+    if (!isNaN(tail) && tail >= 1) nextSeq = tail + 1;
+  }
+  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+}
+
+app.get('/api/trips/next-number', async (req, res) => {
+  try {
+    const tripNumber = await generateNextTripNumber();
+    res.json({ tripNumber });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to generate trip number' });
+  }
+});
+
 // Create a new Trip and assign GDMs
 app.post('/api/trips', async (req, res) => {
   try {
-    const { 
-      tripNumber, date, vehicleId, driverName, driverPhone, 
+    const {
+      tripNumber, date, vehicleId, driverName, driverPhone,
       lorryHire, advancePaid, balanceAmount, additions, deductions, remarks, gdmIds,
-      sourcedBy, brokerName, loadingPayer, loadingCharge, commissionAmount, commissionDetails
+      sourcedBy, brokerName, loadingPayer, loadingCharge, commissionAmount, commissionDetails, branch
     } = req.body;
+
+    const finalTripNumber = (!tripNumber || String(tripNumber).trim().toUpperCase() === 'AUTO')
+      ? await generateNextTripNumber()
+      : String(tripNumber).trim();
+
+    const parsedVehicleId = vehicleId ? parseInt(vehicleId, 10) : null;
+    const hire = parseFloat(lorryHire) || 0;
+    const adv = parseFloat(advancePaid) || 0;
+    const comm = parseFloat(commissionAmount) || 0;
+    const add = parseFloat(additions) || 0;
+    const ded = parseFloat(deductions) || 0;
+    const computedBalance = balanceAmount !== undefined && balanceAmount !== null
+      ? (parseFloat(balanceAmount) || 0)
+      : Math.max(0, hire + add - ded - comm - adv);
 
     const trip = await prisma.trip.create({
       data: {
-        tripNumber,
+        tripNumber: finalTripNumber,
+        branch: branch || req.user?.branch || req.headers['x-branch-id'] || 'MAIN',
         date: date ? new Date(date) : new Date(),
-        vehicleId,
-        driverName,
-        driverPhone,
-        lorryHire: parseFloat(lorryHire) || 0,
-        advancePaid: parseFloat(advancePaid) || 0,
-        balanceAmount: parseFloat(balanceAmount) || 0,
+        vehicleId: parsedVehicleId,
+        driverName: driverName || '',
+        driverPhone: driverPhone || '',
+        lorryHire: hire,
+        advancePaid: adv,
+        balanceAmount: computedBalance,
         sourcedBy: sourcedBy || 'Direct',
         brokerName: brokerName || '',
         loadingPayer: loadingPayer || 'Transport',
         loadingCharge: parseFloat(loadingCharge) || 0,
-        commissionAmount: parseFloat(commissionAmount) || 0,
+        commissionAmount: comm,
         commissionDetails: commissionDetails || '',
-        additions: parseFloat(additions) || 0,
-        deductions: parseFloat(deductions) || 0,
-        remarks,
+        additions: add,
+        deductions: ded,
+        remarks: remarks || '',
         status: 'Active'
       }
     });
 
-    if (gdmIds && gdmIds.length > 0) {
-      await prisma.gDM.updateMany({
-        where: { id: { in: gdmIds } },
-        data: { tripId: trip.id }
-      });
+    if (Array.isArray(gdmIds) && gdmIds.length > 0) {
+      const cleanIds = gdmIds.map((id) => parseInt(id, 10)).filter((id) => !isNaN(id) && id > 0);
+      if (cleanIds.length > 0) {
+        await prisma.gDM.updateMany({
+          where: { id: { in: cleanIds } },
+          data: { tripId: trip.id }
+        });
+      }
     }
 
     res.json({ message: 'Trip created successfully', trip });
   } catch (error) {
+    console.error('Create Trip error:', error);
     res.status(500).json({ error: 'Failed to create Trip' });
+  }
+});
+
+// Update an Active Trip
+app.put('/api/trips/:id', async (req, res) => {
+  try {
+    const tripId = parseInt(req.params.id, 10);
+    if (isNaN(tripId) || tripId <= 0) return res.status(400).json({ error: 'Valid Trip ID required' });
+
+    const existing = await prisma.trip.findUnique({ where: { id: tripId } });
+    if (!existing) return res.status(404).json({ error: 'Trip not found' });
+    if (existing.status === 'Settled') {
+      return res.status(400).json({ error: 'Cannot edit an already settled Trip' });
+    }
+
+    const {
+      driverName, driverPhone, lorryHire, advancePaid, balanceAmount,
+      additions, deductions, remarks, sourcedBy, brokerName,
+      loadingPayer, loadingCharge, commissionAmount, commissionDetails
+    } = req.body;
+
+    const hire = lorryHire !== undefined ? (parseFloat(lorryHire) || 0) : (existing.lorryHire || 0);
+    const adv = advancePaid !== undefined ? (parseFloat(advancePaid) || 0) : (existing.advancePaid || 0);
+    const comm = commissionAmount !== undefined ? (parseFloat(commissionAmount) || 0) : (existing.commissionAmount || 0);
+    const add = additions !== undefined ? (parseFloat(additions) || 0) : (existing.additions || 0);
+    const ded = deductions !== undefined ? (parseFloat(deductions) || 0) : (existing.deductions || 0);
+    const computedBalance = balanceAmount !== undefined && balanceAmount !== null
+      ? (parseFloat(balanceAmount) || 0)
+      : Math.max(0, hire + add - ded - comm - adv);
+
+    const updated = await prisma.trip.update({
+      where: { id: tripId },
+      data: {
+        ...(driverName !== undefined && { driverName }),
+        ...(driverPhone !== undefined && { driverPhone }),
+        lorryHire: hire,
+        advancePaid: adv,
+        balanceAmount: computedBalance,
+        additions: add,
+        deductions: ded,
+        ...(remarks !== undefined && { remarks }),
+        ...(sourcedBy !== undefined && { sourcedBy }),
+        ...(brokerName !== undefined && { brokerName }),
+        ...(loadingPayer !== undefined && { loadingPayer }),
+        ...(loadingCharge !== undefined && { loadingCharge: parseFloat(loadingCharge) || 0 }),
+        commissionAmount: comm,
+        ...(commissionDetails !== undefined && { commissionDetails }),
+      }
+    });
+    res.json({ message: 'Trip updated successfully', trip: updated });
+  } catch (error) {
+    console.error('Update Trip error:', error);
+    res.status(500).json({ error: 'Failed to update Trip' });
+  }
+});
+
+// Delete an Active Trip (unlinks its GDMs cleanly)
+app.delete('/api/trips/:id', async (req, res) => {
+  try {
+    const tripId = parseInt(req.params.id, 10);
+    if (isNaN(tripId) || tripId <= 0) return res.status(400).json({ error: 'Valid Trip ID required' });
+
+    const existing = await prisma.trip.findUnique({ where: { id: tripId } });
+    if (!existing) return res.status(404).json({ error: 'Trip not found' });
+    if (existing.status === 'Settled') {
+      return res.status(400).json({ error: 'Cannot delete a Settled Trip' });
+    }
+
+    await prisma.$transaction([
+      prisma.gDM.updateMany({ where: { tripId }, data: { tripId: null } }),
+      prisma.trip.delete({ where: { id: tripId } })
+    ]);
+    res.json({ ok: true, message: 'Trip deleted and GDMs unlinked' });
+  } catch (error) {
+    console.error('Delete Trip error:', error);
+    res.status(500).json({ error: 'Failed to delete Trip' });
   }
 });
 
@@ -3345,7 +3466,7 @@ app.post('/api/trips/:id/settle', async (req, res) => {
       return res.status(400).json({ error: `Trip ${existingTrip.tripNumber} is already settled and closed.` });
     }
 
-    const { gdmIds, allocations, crossingAmount, returnAmount } = req.body;
+    const { gdmIds, allocations, crossingAmount, returnAmount, additions, deductions, balanceAmount, remarks } = req.body;
 
     const transactionOps = [];
 
@@ -3374,14 +3495,18 @@ app.post('/api/trips/:id/settle', async (req, res) => {
       }
     }
 
-    // 3. Mark Trip as Settled and store Crossing/Return amounts
+    // 3. Mark Trip as Settled and store Crossing/Return & adjustments
     transactionOps.push(
       prisma.trip.update({
         where: { id: tripId },
         data: {
           status: 'Settled',
-          crossingAmount: crossingAmount || 0,
-          returnAmount: returnAmount || 0,
+          crossingAmount: parseFloat(crossingAmount) || 0,
+          returnAmount: parseFloat(returnAmount) || 0,
+          ...(additions !== undefined && { additions: parseFloat(additions) || 0 }),
+          ...(deductions !== undefined && { deductions: parseFloat(deductions) || 0 }),
+          ...(balanceAmount !== undefined && { balanceAmount: parseFloat(balanceAmount) || 0 }),
+          ...(remarks !== undefined && { remarks: String(remarks || '') }),
           settledDate: new Date()
         }
       })

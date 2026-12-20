@@ -1,7 +1,34 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import '../models/gdm.dart';
+import '../models/trip.dart';
 import '../models/vehicle.dart';
 import '../services/api_service.dart';
+import '../services/print_helper.dart';
+
+class _LorryGdmGroup {
+  final String key;
+  final int? vehicleId;
+  final String vehicleNumber;
+  final String? driverName;
+  final String? driverPhone;
+  final String? supplierName;
+  final String? transportThrough;
+  final List<Gdm> gdms;
+
+  _LorryGdmGroup({
+    required this.key,
+    required this.vehicleId,
+    required this.vehicleNumber,
+    this.driverName,
+    this.driverPhone,
+    this.supplierName,
+    this.transportThrough,
+    required this.gdms,
+  });
+}
 
 class LorryHireScreen extends StatefulWidget {
   const LorryHireScreen({super.key});
@@ -10,23 +37,39 @@ class LorryHireScreen extends StatefulWidget {
   State<LorryHireScreen> createState() => _LorryHireScreenState();
 }
 
-class _LorryHireScreenState extends State<LorryHireScreen> {
+class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
   bool _isLoading = true;
   bool _isSaving = false;
 
   List<Vehicle> _vehicles = [];
-  Vehicle? _selectedVehicle;
+  List<Gdm> _unassignedGdms = [];
+  List<Trip> _trips = [];
 
-  late String _tripNumber;
+  List<_LorryGdmGroup> _lorryGroups = [];
+  String? _selectedGroupKey; // null when manual mode or editing
+  bool _manualMode = false;
+  final Set<int> _checkedGdmIds = {};
+
+  Trip? _editingTrip;
+  Vehicle? _selectedVehicle;
+  String _tripNumber = 'AUTO';
   String _sourcedBy = 'Direct';
   String _loadingPayer = 'Transport';
 
+  String _regSearch = '';
+  String _regStatusFilter = 'All';
+
+  final TextEditingController _driverNameController = TextEditingController();
+  final TextEditingController _driverPhoneController = TextEditingController();
   final TextEditingController _lorryHireController = TextEditingController();
   final TextEditingController _advancePaidController = TextEditingController();
   final TextEditingController _brokerNameController = TextEditingController();
   final TextEditingController _loadingChargeController = TextEditingController();
   final TextEditingController _commissionAmountController = TextEditingController();
   final TextEditingController _commissionDetailsController = TextEditingController();
+  final TextEditingController _additionsController = TextEditingController();
+  final TextEditingController _deductionsController = TextEditingController();
   final TextEditingController _remarksController = TextEditingController();
 
   static const List<Color> _themeGradient = [Color(0xFFD97706), Color(0xFFB45309)];
@@ -35,41 +78,64 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
   @override
   void initState() {
     super.initState();
-    _generateTripNumber();
-    _loadVehicles();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadAllData();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
+    _driverNameController.dispose();
+    _driverPhoneController.dispose();
     _lorryHireController.dispose();
     _advancePaidController.dispose();
     _brokerNameController.dispose();
     _loadingChargeController.dispose();
     _commissionAmountController.dispose();
     _commissionDetailsController.dispose();
+    _additionsController.dispose();
+    _deductionsController.dispose();
     _remarksController.dispose();
     super.dispose();
   }
 
-  void _generateTripNumber() {
-    _tripNumber = 'TRIP-${math.Random().nextInt(9000) + 1000}';
-  }
-
-  Future<void> _loadVehicles() async {
+  Future<void> _loadAllData() async {
+    setState(() => _isLoading = true);
     try {
-      final res = await ApiService.getVehicles();
-      if (mounted) {
-        setState(() {
-          _vehicles = res;
-        });
-      }
+      final results = await Future.wait([
+        ApiService.getVehicles(),
+        ApiService.getGdmsUnassigned(all: true),
+        ApiService.getTrips(),
+        ApiService.getNextTripNumber(),
+      ]);
+      if (!mounted) return;
+      final vehicles = results[0] as List<Vehicle>;
+      final rawGdms = results[1] as List<dynamic>;
+      final rawTrips = results[2] as List<dynamic>;
+      final nextTripNo = results[3] as String;
+
+      final gdms = rawGdms.map((e) => Gdm.fromJson(Map<String, dynamic>.from(e))).toList();
+      final trips = rawTrips.map((e) => Trip.fromJson(Map<String, dynamic>.from(e))).toList();
+      final groups = _groupGdmsByLorry(gdms, vehicles);
+
+      setState(() {
+        _vehicles = vehicles;
+        _unassignedGdms = gdms;
+        _trips = trips;
+        _lorryGroups = groups;
+        if (_editingTrip == null) {
+          _tripNumber = nextTripNo;
+          if (groups.isNotEmpty && _selectedGroupKey == null && !_manualMode) {
+            _applyGroupSelection(groups.first);
+          } else if (groups.isEmpty) {
+            _manualMode = true;
+          }
+        }
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to load fleet vehicles: $e'),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
+          SnackBar(content: Text('Failed to load Lorry Hire data: $e'), backgroundColor: const Color(0xFFDC2626)),
         );
       }
     } finally {
@@ -77,91 +143,231 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
     }
   }
 
+  List<_LorryGdmGroup> _groupGdmsByLorry(List<Gdm> gdms, List<Vehicle> vehicles) {
+    final Map<String, List<Gdm>> byKey = {};
+    for (final g in gdms) {
+      final vMap = g.vehicle is Map ? g.vehicle as Map : null;
+      final vNum = (vMap?['vehicleNumber'] ?? '').toString().trim().toUpperCase();
+      final key = vNum.isNotEmpty
+          ? vNum
+          : (g.vehicleId != null ? 'VID-${g.vehicleId}' : 'UNASSIGNED-${g.id}');
+      byKey.putIfAbsent(key, () => []).add(g);
+    }
+
+    final List<_LorryGdmGroup> out = [];
+    byKey.forEach((key, list) {
+      final first = list.first;
+      final vMap = first.vehicle is Map ? first.vehicle as Map : null;
+      String vNum = (vMap?['vehicleNumber'] ?? '').toString().trim();
+      if (vNum.isEmpty && first.vehicleId != null) {
+        final match = vehicles.where((v) => v.id == first.vehicleId).firstOrNull;
+        vNum = match?.vehicleNumber ?? 'Vehicle #${first.vehicleId}';
+      }
+      if (vNum.isEmpty) vNum = key;
+
+      final supplier = list
+          .map((e) => (e.supplierName ?? '').trim())
+          .firstWhere((s) => s.isNotEmpty, orElse: () => '');
+      final through = list
+          .map((e) => (e.transportThrough ?? '').trim())
+          .firstWhere((s) => s.isNotEmpty, orElse: () => 'Direct');
+
+      out.add(_LorryGdmGroup(
+        key: key,
+        vehicleId: first.vehicleId,
+        vehicleNumber: vNum,
+        driverName: list.map((e) => (e.driverName ?? '').trim()).firstWhere((s) => s.isNotEmpty, orElse: () => ''),
+        driverPhone: list.map((e) => (e.driverPhone ?? '').trim()).firstWhere((s) => s.isNotEmpty, orElse: () => ''),
+        supplierName: supplier,
+        transportThrough: through,
+        gdms: list,
+      ));
+    });
+    return out;
+  }
+
+  void _applyGroupSelection(_LorryGdmGroup group) {
+    _manualMode = false;
+    _selectedGroupKey = group.key;
+    _checkedGdmIds
+      ..clear()
+      ..addAll(group.gdms.where((g) => g.id != null).map((g) => g.id!));
+
+    _selectedVehicle = _vehicles.where((v) => v.id == group.vehicleId).firstOrNull ??
+        _vehicles.where((v) => v.vehicleNumber.toUpperCase() == group.vehicleNumber.toUpperCase()).firstOrNull;
+    _driverNameController.text = group.driverName ?? '';
+    _driverPhoneController.text = group.driverPhone ?? '';
+
+    final hasSupplier = (group.supplierName ?? '').isNotEmpty ||
+        (group.transportThrough ?? '').toLowerCase().contains('supplier') ||
+        (group.transportThrough ?? '').toLowerCase().contains('broker');
+    _sourcedBy = hasSupplier ? 'Broker' : 'Direct';
+    _brokerNameController.text = group.supplierName ?? '';
+
+    _recalculateFromCheckedGdms(group);
+  }
+
+  void _recalculateFromCheckedGdms(_LorryGdmGroup group) {
+    final chosen = group.gdms.where((g) => g.id != null && _checkedGdmIds.contains(g.id)).toList();
+    double hireSum = 0;
+    double advSum = 0;
+    final notes = <String>[];
+    for (final g in chosen) {
+      hireSum += g.memoAmount;
+      advSum += g.advanceAmount;
+      final dest = (g.deliveryAt ?? g.toName ?? '').trim();
+      notes.add('${g.gdmNumber}${dest.isNotEmpty ? ' ($dest)' : ''}');
+    }
+    _lorryHireController.text = hireSum > 0 ? hireSum.toStringAsFixed(0) : '';
+    _advancePaidController.text = advSum > 0 ? advSum.toStringAsFixed(0) : '';
+    _remarksController.text = notes.isNotEmpty ? 'GDMs: ${notes.join(' + ')}' : '';
+  }
+
+  void _enterManualMode() {
+    setState(() {
+      _manualMode = true;
+      _selectedGroupKey = null;
+      _checkedGdmIds.clear();
+      _editingTrip = null;
+      _selectedVehicle = null;
+      _driverNameController.clear();
+      _driverPhoneController.clear();
+      _sourcedBy = 'Direct';
+      _brokerNameController.clear();
+      _lorryHireController.clear();
+      _advancePaidController.clear();
+      _loadingChargeController.clear();
+      _commissionAmountController.clear();
+      _commissionDetailsController.clear();
+      _additionsController.clear();
+      _deductionsController.clear();
+      _remarksController.clear();
+    });
+  }
+
+  void _startEditingTrip(Trip trip) {
+    setState(() {
+      _editingTrip = trip;
+      _tripNumber = trip.tripNumber;
+      _manualMode = true;
+      _selectedGroupKey = null;
+      _checkedGdmIds.clear();
+      _selectedVehicle = _vehicles.where((v) => v.id == trip.vehicleId).firstOrNull;
+      _driverNameController.text = trip.driverName ?? '';
+      _driverPhoneController.text = trip.driverPhone ?? '';
+      _sourcedBy = (trip.sourcedBy ?? 'Direct').isEmpty ? 'Direct' : trip.sourcedBy!;
+      _brokerNameController.text = trip.brokerName ?? '';
+      _loadingPayer = (trip.loadingPayer ?? 'Transport').isEmpty ? 'Transport' : trip.loadingPayer!;
+      _lorryHireController.text = (trip.lorryHire ?? 0) > 0 ? trip.lorryHire!.toStringAsFixed(0) : '';
+      _advancePaidController.text = (trip.advancePaid ?? 0) > 0 ? trip.advancePaid!.toStringAsFixed(0) : '';
+      _loadingChargeController.text = (trip.loadingCharge ?? 0) > 0 ? trip.loadingCharge!.toStringAsFixed(0) : '';
+      _commissionAmountController.text = (trip.commissionAmount ?? 0) > 0 ? trip.commissionAmount!.toStringAsFixed(0) : '';
+      _commissionDetailsController.text = trip.commissionDetails ?? '';
+      _additionsController.text = (trip.additions ?? 0) > 0 ? trip.additions!.toStringAsFixed(0) : '';
+      _deductionsController.text = (trip.deductions ?? 0) > 0 ? trip.deductions!.toStringAsFixed(0) : '';
+      _remarksController.text = trip.remarks ?? '';
+      _tabController.animateTo(0);
+    });
+  }
+
+  double get _grossHire =>
+      (double.tryParse(_lorryHireController.text) ?? 0) +
+      (double.tryParse(_additionsController.text) ?? 0);
+
+  double get _advanceVal => double.tryParse(_advancePaidController.text) ?? 0;
+
+  double get _deductionsAndComm =>
+      (double.tryParse(_commissionAmountController.text) ?? 0) +
+      (double.tryParse(_deductionsController.text) ?? 0);
+
+  double get _balancePayable =>
+      (_grossHire - _advanceVal - _deductionsAndComm).clamp(0, double.infinity);
+
   Future<void> _handleSaveHire() async {
     if (_selectedVehicle == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select an active fleet vehicle'),
-          backgroundColor: Color(0xFFDC2626),
-        ),
+        const SnackBar(content: Text('Please select a Lorry / Vehicle'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
     if (_lorryHireController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter the negotiated lorry hire amount'),
-          backgroundColor: Color(0xFFDC2626),
-        ),
+        const SnackBar(content: Text('Please enter the Lorry Hire amount'), backgroundColor: Color(0xFFDC2626)),
       );
       return;
     }
 
     setState(() => _isSaving = true);
     try {
-      final lorryHire = double.tryParse(_lorryHireController.text) ?? 0;
-      final advancePaid = double.tryParse(_advancePaidController.text) ?? 0;
-      final commission = double.tryParse(_commissionAmountController.text) ?? 0;
-      final loadingCharge = double.tryParse(_loadingChargeController.text) ?? 0;
+      final hire = double.tryParse(_lorryHireController.text) ?? 0;
+      final adv = double.tryParse(_advancePaidController.text) ?? 0;
+      final comm = double.tryParse(_commissionAmountController.text) ?? 0;
+      final loadChg = double.tryParse(_loadingChargeController.text) ?? 0;
+      final add = double.tryParse(_additionsController.text) ?? 0;
+      final ded = double.tryParse(_deductionsController.text) ?? 0;
 
       final payload = {
         'tripNumber': _tripNumber,
         'branch': ApiService.activeBranch.isNotEmpty ? ApiService.activeBranch : 'MAIN',
         'vehicleId': _selectedVehicle!.id,
-        'lorryHire': lorryHire,
-        'advancePaid': advancePaid,
-        'balanceAmount': (lorryHire - commission - advancePaid).clamp(0, double.infinity),
+        'driverName': _driverNameController.text.trim(),
+        'driverPhone': _driverPhoneController.text.trim(),
+        'lorryHire': hire,
+        'advancePaid': adv,
+        'additions': add,
+        'deductions': ded,
+        'balanceAmount': _balancePayable,
         'sourcedBy': _sourcedBy,
         'brokerName': _brokerNameController.text.trim(),
         'loadingPayer': _loadingPayer,
-        'loadingCharge': loadingCharge,
-        'commissionAmount': commission,
+        'loadingCharge': loadChg,
+        'commissionAmount': comm,
         'commissionDetails': _commissionDetailsController.text.trim(),
         'remarks': _remarksController.text.trim(),
-        'gdmIds': [],
+        if (_editingTrip == null) 'gdmIds': _checkedGdmIds.toList(),
       };
 
-      await ApiService.saveTrip(payload);
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Text('Lorry Hire Agreement for $_tripNumber locked & saved!'),
-              ],
-            ),
-            backgroundColor: const Color(0xFF10B981),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
-        
-        setState(() {
-          _generateTripNumber();
-          _selectedVehicle = null;
-          _sourcedBy = 'Direct';
-          _loadingPayer = 'Transport';
-          _lorryHireController.clear();
-          _advancePaidController.clear();
-          _brokerNameController.clear();
-          _loadingChargeController.clear();
-          _commissionAmountController.clear();
-          _commissionDetailsController.clear();
-          _remarksController.clear();
-        });
+      if (_editingTrip != null) {
+        await ApiService.updateTrip(_editingTrip!.id, payload);
+      } else {
+        await ApiService.saveTrip(payload);
       }
+
+      if (!mounted) return;
+      final msg = _editingTrip != null
+          ? 'Updated $_tripNumber!'
+          : 'Saved $_tripNumber${_checkedGdmIds.isNotEmpty ? ' & linked ${_checkedGdmIds.length} GDM(s)' : ''}!';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(msg)),
+            ],
+          ),
+          backgroundColor: const Color(0xFF10B981),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      _editingTrip = null;
+      _selectedGroupKey = null;
+      _manualMode = false;
+      _checkedGdmIds.clear();
+      _lorryHireController.clear();
+      _advancePaidController.clear();
+      _loadingChargeController.clear();
+      _commissionAmountController.clear();
+      _commissionDetailsController.clear();
+      _additionsController.clear();
+      _deductionsController.clear();
+      _remarksController.clear();
+      await _loadAllData();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save Lorry Hire: $e'),
-            backgroundColor: const Color(0xFFDC2626),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+          SnackBar(content: Text('Failed to save Lorry Hire: $e'), backgroundColor: const Color(0xFFDC2626)),
         );
       }
     } finally {
@@ -169,53 +375,219 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
     }
   }
 
-  Widget _buildSwissCard({required Widget child, Color? borderColor, Color? bgColor, EdgeInsetsGeometry? padding}) {
+  Future<void> _deleteTrip(Trip trip) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delete Active Trip?', style: TextStyle(fontWeight: FontWeight.w800)),
+        content: Text('Delete ${trip.tripNumber}? Any linked GDMs will be unlinked back to Pending GDMs.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ApiService.deleteTrip(trip.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${trip.tripNumber} deleted & GDMs unlinked'), backgroundColor: const Color(0xFF059669)),
+        );
+        _loadAllData();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: $e'), backgroundColor: const Color(0xFFDC2626)),
+        );
+      }
+    }
+  }
+
+  Future<void> _printTripMemo(Trip trip) async {
+    final bytes = await _buildTripMemoPdf(trip);
+    if (mounted) {
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: 'LorryHire_${trip.tripNumber}.pdf',
+        format: PdfPageFormat.a4,
+      );
+    }
+  }
+
+  static String _fmtDate(DateTime d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day.toString().padLeft(2, '0')} ${months[d.month - 1]} ${d.year}';
+  }
+
+  Future<Uint8List> _buildTripMemoPdf(Trip trip) async {
+    final doc = pw.Document();
+    final dateStr = _fmtDate(trip.date ?? DateTime.now());
+    final vNum = trip.vehicle?.vehicleNumber ?? 'N/A';
+    final hire = trip.lorryHire ?? 0;
+    final add = trip.additions ?? 0;
+    final ded = trip.deductions ?? 0;
+    final comm = trip.commissionAmount ?? 0;
+    final adv = trip.advancePaid ?? 0;
+    final bal = (hire + add - ded - comm - adv).clamp(0, double.infinity);
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(14),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.amber50,
+                border: pw.Border.all(color: PdfColors.amber700, width: 1.5),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text('LORRY HIRE MEMO', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: PdfColors.amber900)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('A.P. / The Bell Lorry Agencies • Sivakasi', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(trip.tripNumber, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                      pw.Text('Date: $dateStr', style: const pw.TextStyle(fontSize: 10)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 16),
+            pw.Row(
+              children: [
+                pw.Expanded(child: _pdfInfoCell('Lorry Number', vNum)),
+                pw.SizedBox(width: 10),
+                pw.Expanded(child: _pdfInfoCell('Driver', '${trip.driverName ?? '-'} (${trip.driverPhone ?? '-'})')),
+                pw.SizedBox(width: 10),
+                pw.Expanded(child: _pdfInfoCell('Sourcing / Broker', (trip.brokerName ?? '').isNotEmpty ? '${trip.sourcedBy}: ${trip.brokerName}' : (trip.sourcedBy ?? 'Direct'))),
+              ],
+            ),
+            pw.SizedBox(height: 16),
+            pw.Text('LINKED GDMs (${trip.gdms?.length ?? 0})', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+            if (trip.gdms != null && trip.gdms!.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headerStyle: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF1E293B)),
+                cellStyle: const pw.TextStyle(fontSize: 9.5),
+                headers: ['GDM No.', 'Branch', 'Route / Delivery At', 'Memo Amt'],
+                data: trip.gdms!.map((g) => [
+                  g.gdmNumber,
+                  g.branch,
+                  '${g.fromLocation ?? 'Sivakasi'} -> ${g.deliveryAt ?? g.toName ?? '-'}',
+                  'Rs. ${g.memoAmount.toStringAsFixed(0)}',
+                ]).toList(),
+              )
+            else
+              pw.Text('No GDMs linked yet.', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600)),
+            pw.SizedBox(height: 18),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
+              child: pw.Column(
+                children: [
+                  _pdfMoneyRow('Negotiated Lorry Hire', hire),
+                  if (add > 0) _pdfMoneyRow('Halting / Additions (+)', add),
+                  if (comm > 0) _pdfMoneyRow('Broker Commission (-)', -comm),
+                  if (ded > 0) _pdfMoneyRow('Deductions (-)', -ded),
+                  _pdfMoneyRow('Advance Paid (-)', -adv),
+                  pw.Divider(),
+                  _pdfMoneyRow('NET BALANCE PAYABLE', bal.toDouble(), bold: true),
+                  pw.SizedBox(height: 4),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text('Loading Charge: Rs. ${(trip.loadingCharge ?? 0).toStringAsFixed(0)} (${trip.loadingPayer ?? 'Transport'})', style: const pw.TextStyle(fontSize: 9.5)),
+                      pw.Text('Status: ${trip.status ?? 'Active'}', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if ((trip.remarks ?? '').isNotEmpty) ...[
+              pw.SizedBox(height: 10),
+              pw.Text('Remarks: ${trip.remarks}', style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700)),
+            ],
+            pw.Spacer(),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('Driver / Lorry Owner Signature', style: const pw.TextStyle(fontSize: 10)),
+                pw.Text('Authorized Signatory', style: const pw.TextStyle(fontSize: 10)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return doc.save();
+  }
+
+  pw.Widget _pdfInfoCell(String label, String value) => pw.Container(
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey300), borderRadius: pw.BorderRadius.circular(4)),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(label.toUpperCase(), style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+            pw.SizedBox(height: 2),
+            pw.Text(value, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+          ],
+        ),
+      );
+
+  pw.Widget _pdfMoneyRow(String label, double amount, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(label, style: pw.TextStyle(fontSize: bold ? 11 : 10, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+            pw.Text('Rs. ${amount.toStringAsFixed(0)}', style: pw.TextStyle(fontSize: bold ? 12 : 10, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          ],
+        ),
+      );
+
+  Widget _buildCard({required Widget child, Color? borderColor}) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: padding ?? const EdgeInsets.all(24),
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: bgColor ?? Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor ?? const Color(0xFFE2E8F0), width: 1.2),
         boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          )
+          BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 14, offset: const Offset(0, 4)),
         ],
       ),
       child: child,
     );
   }
 
-  Widget _buildSectionHeader(String title, {IconData? icon, Color color = const Color(0xFFD97706)}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 8),
-          ],
-          Text(
-            title.toUpperCase(),
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: color, letterSpacing: 0.8),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDeco({
-    String? labelText,
-    String? hintText,
-    String? prefixText,
-    IconData? prefixIcon,
-  }) {
+  InputDecoration _inputDeco({required String label, String? hint, String? prefixText, IconData? prefixIcon}) {
     return InputDecoration(
-      labelText: labelText,
-      hintText: hintText,
+      labelText: label,
+      hintText: hint,
       labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
       hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
       prefixText: prefixText,
@@ -225,813 +597,74 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
       fillColor: const Color(0xFFF8FAFC),
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _themePrimary, width: 1.8),
-      ),
-    );
-  }
-
-  Widget _buildSegmentedPill({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-    IconData? icon,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? _themePrimary : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: _themePrimary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 15, color: isSelected ? Colors.white : const Color(0xFF64748B)),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: isSelected ? Colors.white : const Color(0xFF475569),
-              ),
-            ),
-          ],
-        ),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: _themePrimary, width: 1.6)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: Color(0xFFF8FAFC),
-        body: Center(
-          child: CircularProgressIndicator(color: _themePrimary),
-        ),
-      );
-    }
-
-    final hire = double.tryParse(_lorryHireController.text) ?? 0;
-    final advance = double.tryParse(_advancePaidController.text) ?? 0;
-    final commission = double.tryParse(_commissionAmountController.text) ?? 0;
-    final balance = hire - advance;
-    final double advancePercent = hire > 0 ? ((advance / hire) * 100).clamp(0, 100) : 0;
-
-    final isMobile = MediaQuery.of(context).size.width < 750;
-    if (isMobile) return _buildMobileLayout(context, hire, advance, commission, balance, advancePercent);
+    final isWide = MediaQuery.of(context).size.width >= 960;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1240),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Top Executive Header
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                  margin: const EdgeInsets.only(bottom: 24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
+      body: Column(
+        children: [
+          // Header + Tabs
+          Container(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(colors: _themeGradient, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: _themeGradient,
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _themePrimary.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.handshake_rounded, color: Colors.white, size: 26),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12)),
+                        child: const Icon(Icons.local_shipping_rounded, color: Colors.white, size: 22),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Lorry Hire & Trip Agreement',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
+                            const Text('Lorry Hire & Trip Dispatch', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
                             Text(
-                              'Negotiated vehicle contracts, loading charges, broker commission & advance disbursement',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.blueGrey.shade600,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              'Auto-groups pending GDMs by Lorry Number • ${_lorryGroups.length} truck(s) pending',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12, fontWeight: FontWeight.w500),
                             ),
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3C7),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFFDE68A)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(color: Color(0xFFD97706), shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _tripNumber,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, fontFamily: 'monospace', color: Color(0xFF92400E)),
-                            ),
-                          ],
-                        ),
+                      IconButton(
+                        tooltip: 'Refresh',
+                        onPressed: _loadAllData,
+                        icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                       ),
                     ],
                   ),
-                ),
-
-                // Main 2-Column Cockpit
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Left Column: Contract & Transit Parameters
-                    Expanded(
-                      flex: 6,
-                      child: _buildSwissCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildSectionHeader('1. Vehicle & Logistics Contract', icon: Icons.local_shipping_rounded),
-                            
-                            // Vehicle Selector
-                            DropdownButtonFormField<Vehicle>(
-                              value: _selectedVehicle,
-                              decoration: _inputDeco(labelText: 'ASSIGN FLEET VEHICLE *', prefixIcon: Icons.directions_bus_filled_rounded),
-                              items: _vehicles.map((v) => DropdownMenuItem(
-                                value: v,
-                                child: Text(
-                                  '${v.vehicleNumber}  •  ${v.type ?? 'Standard'}',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                ),
-                              )).toList(),
-                              onChanged: (v) => setState(() => _selectedVehicle = v),
-                            ),
-                            
-                            // Selected Vehicle Identity Card
-                            if (_selectedVehicle != null) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 18),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        'Owner: ${_selectedVehicle!.ownerName ?? 'Direct'}  |  Body: ${_selectedVehicle!.ladenType ?? 'Open'}  |  Phone: ${_selectedVehicle!.ownerPhone ?? '-'}',
-                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 20),
-
-                            // Vehicle Sourcing Segmented Switch
-                            const Text('VEHICLE SOURCING CHANNEL', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF475569), letterSpacing: 0.5)),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                _buildSegmentedPill(
-                                  label: 'Direct Sourcing',
-                                  isSelected: _sourcedBy == 'Direct',
-                                  icon: Icons.person_rounded,
-                                  onTap: () => setState(() => _sourcedBy = 'Direct'),
-                                ),
-                                const SizedBox(width: 10),
-                                _buildSegmentedPill(
-                                  label: 'Broker / Third-Party Transporter',
-                                  isSelected: _sourcedBy == 'Broker',
-                                  icon: Icons.business_center_rounded,
-                                  onTap: () => setState(() => _sourcedBy = 'Broker'),
-                                ),
-                              ],
-                            ),
-                            if (_sourcedBy == 'Broker') ...[
-                              const SizedBox(height: 14),
-                              TextFormField(
-                                controller: _brokerNameController,
-                                decoration: _inputDeco(labelText: 'BROKER / TRANSPORTER AGENCY NAME', prefixIcon: Icons.badge_outlined),
-                              ),
-                            ],
-                            const SizedBox(height: 20),
-
-                            // Loading Charge Payer
-                            const Text('LOADING CHARGE BORNE BY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF475569), letterSpacing: 0.5)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                _buildSegmentedPill(
-                                  label: 'Transport (Us)',
-                                  isSelected: _loadingPayer == 'Transport',
-                                  onTap: () => setState(() => _loadingPayer = 'Transport'),
-                                ),
-                                _buildSegmentedPill(
-                                  label: 'Lorry Owner',
-                                  isSelected: _loadingPayer == 'Lorry Owner',
-                                  onTap: () => setState(() => _loadingPayer = 'Lorry Owner'),
-                                ),
-                                _buildSegmentedPill(
-                                  label: 'Consignor',
-                                  isSelected: _loadingPayer == 'Consignor',
-                                  onTap: () => setState(() => _loadingPayer = 'Consignor'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            TextFormField(
-                              controller: _loadingChargeController,
-                              decoration: _inputDeco(labelText: 'LOADING CHARGE AMOUNT', prefixText: '₹ ', prefixIcon: Icons.currency_rupee_rounded),
-                              keyboardType: TextInputType.number,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 20),
-
-                            // Remarks
-                            TextFormField(
-                              controller: _remarksController,
-                              decoration: _inputDeco(
-                                labelText: 'CONTRACT TERMS & SPECIAL TRANSIT REMARKS',
-                                hintText: 'Transit route, detention clauses, toll allowances...',
-                              ),
-                              maxLines: 3,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-
-                    // Right Column: Financial Settlement & Advance
-                    Expanded(
-                      flex: 6,
-                      child: Column(
-                        children: [
-                          _buildSwissCard(
-                            borderColor: const Color(0xFFFDE68A),
-                            bgColor: const Color(0xFFFFFBEB),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildSectionHeader('2. Negotiated Financial Settlement', icon: Icons.payments_rounded, color: const Color(0xFFB45309)),
-                                
-                                // Total Lorry Hire Input
-                                TextFormField(
-                                  controller: _lorryHireController,
-                                  decoration: InputDecoration(
-                                    labelText: 'TOTAL AGREED LORRY HIRE *',
-                                    labelStyle: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF78350F), fontSize: 12),
-                                    prefixText: '₹ ',
-                                    prefixStyle: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF0F172A), fontSize: 20),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _themePrimary, width: 2)),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  ),
-                                  keyboardType: TextInputType.number,
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
-                                  onChanged: (v) => setState(() {}),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Advance Paid Input
-                                TextFormField(
-                                  controller: _advancePaidController,
-                                  decoration: InputDecoration(
-                                    labelText: 'IMMEDIATE ADVANCE PAID (CASH / BANK)',
-                                    labelStyle: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF065F46), fontSize: 12),
-                                    prefixText: '₹ ',
-                                    prefixStyle: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF059669), fontSize: 20),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFCBD5E1))),
-                                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF10B981), width: 2)),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  ),
-                                  keyboardType: TextInputType.number,
-                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF059669)),
-                                  onChanged: (v) => setState(() {}),
-                                ),
-                                const SizedBox(height: 20),
-
-                                // Balance Due Summary Tile
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: const Color(0xFFFDE68A)),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFFD97706).withValues(alpha: 0.08),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              const Text('NET BALANCE DUE ON DELIVERY', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF64748B), fontSize: 11, letterSpacing: 0.5)),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '₹ ${balance.toStringAsFixed(2)}',
-                                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFF0F172A), letterSpacing: -0.5),
-                                              ),
-                                            ],
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                            decoration: BoxDecoration(
-                                              color: advancePercent >= 50 ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              '${advancePercent.toStringAsFixed(0)}% Advance',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w800,
-                                                color: advancePercent >= 50 ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-
-                                // Brokerage & Commission Card
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Row(
-                                        children: [
-                                          Icon(Icons.discount_rounded, size: 16, color: Color(0xFF64748B)),
-                                          SizedBox(width: 6),
-                                          Text('BROKER COMMISSION & EXTRA DEDUCTIONS', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF0F172A), fontSize: 12)),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      TextFormField(
-                                        controller: _commissionDetailsController,
-                                        decoration: _inputDeco(labelText: 'COMMISSION TYPE / DETAILS', hintText: 'Broker commission, TDS or loading cut'),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      TextFormField(
-                                        controller: _commissionAmountController,
-                                        decoration: _inputDeco(labelText: 'COMMISSION AMOUNT', prefixText: '₹ '),
-                                        keyboardType: TextInputType.number,
-                                        style: const TextStyle(fontWeight: FontWeight.w700),
-                                        onChanged: (v) => setState(() {}),
-                                      ),
-                                      if (commission > 0) ...[
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          'Net payable after commission: ₹ ${(hire - commission).toStringAsFixed(2)}',
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Save Action Button
-                          Container(
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: _themeGradient,
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _themePrimary.withValues(alpha: 0.35),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: ElevatedButton.icon(
-                              icon: _isSaving
-                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : const Icon(Icons.lock_rounded, size: 20),
-                              label: Text(_isSaving ? 'LOCKING AGREEMENT...' : 'LOCK & SAVE LORRY HIRE'),
-                              style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
-                                backgroundColor: Colors.transparent,
-                                foregroundColor: Colors.white,
-                                shadowColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 0.5),
-                              ),
-                              onPressed: _isSaving ? null : _handleSaveHire,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // MOBILE LAYOUT (< 750px) — Lorry Hire Agreement
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildMobileLayout(
-    BuildContext context,
-    double hire,
-    double advance,
-    double commission,
-    double balance,
-    double advancePercent,
-  ) {
-    final netBalance = (hire - commission - advance).clamp(0, double.infinity);
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: Column(
-        children: [
-          // Slim Top Header Bar
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.handshake_rounded, size: 14, color: Color(0xFFD97706)),
-                      const SizedBox(width: 6),
-                      Text(
-                        _tripNumber,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
-                          color: Color(0xFF92400E),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => setState(() => _generateTripNumber()),
-                  icon: const Icon(Icons.refresh_rounded, size: 15),
-                  label: const Text('New Trip #', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF475569),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Scrollable Form
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 1. Vehicle & Sourcing Card
+                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.all(14),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          '1. VEHICLE & SOURCING',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: _themePrimary, letterSpacing: 0.7),
-                        ),
-                        const SizedBox(height: 10),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: _showMobileVehiclePicker,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: _selectedVehicle != null ? _themePrimary.withValues(alpha: 0.6) : const Color(0xFFCBD5E1),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.local_shipping_rounded,
-                                  size: 18,
-                                  color: _selectedVehicle != null ? _themePrimary : const Color(0xFF64748B),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _selectedVehicle != null
-                                        ? '${_selectedVehicle!.vehicleNumber}  •  ${_selectedVehicle!.type ?? 'Standard'}'
-                                        : 'Tap to select Fleet Vehicle *',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: _selectedVehicle != null ? FontWeight.w800 : FontWeight.w600,
-                                      color: _selectedVehicle != null ? const Color(0xFF0F172A) : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ),
-                                const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF64748B)),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (_selectedVehicle != null) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF0FDF4),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFBBF7D0)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF10B981)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Owner: ${_selectedVehicle!.ownerName ?? 'Direct'} • Ph: ${_selectedVehicle!.ownerPhone ?? '-'}',
-                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        const Text('SOURCING CHANNEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildMobileChoice('Direct', _sourcedBy == 'Direct', () => setState(() => _sourcedBy = 'Direct')),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _buildMobileChoice('Broker / Party', _sourcedBy == 'Broker', () => setState(() => _sourcedBy = 'Broker')),
-                            ),
-                          ],
-                        ),
-                        if (_sourcedBy == 'Broker') ...[
-                          const SizedBox(height: 10),
-                          TextFormField(
-                            controller: _brokerNameController,
-                            decoration: _inputDeco(labelText: 'BROKER / AGENCY NAME', prefixIcon: Icons.badge_outlined),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        const Text('LOADING CHARGE BORNE BY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(child: _buildMobileChoice('Transport', _loadingPayer == 'Transport', () => setState(() => _loadingPayer = 'Transport'))),
-                            const SizedBox(width: 6),
-                            Expanded(child: _buildMobileChoice('Lorry Owner', _loadingPayer == 'Lorry Owner', () => setState(() => _loadingPayer = 'Lorry Owner'))),
-                            const SizedBox(width: 6),
-                            Expanded(child: _buildMobileChoice('Consignor', _loadingPayer == 'Consignor', () => setState(() => _loadingPayer = 'Consignor'))),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          controller: _loadingChargeController,
-                          decoration: _inputDeco(labelText: 'LOADING CHARGE (₹)', prefixText: '₹ '),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.all(4),
+                    child: TabBar(
+                      controller: _tabController,
+                      indicator: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(9)),
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerColor: Colors.transparent,
+                      labelColor: const Color(0xFFB45309),
+                      unselectedLabelColor: Colors.white,
+                      labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                      tabs: [
+                        Tab(text: _editingTrip != null ? 'Edit ${_editingTrip!.tripNumber}' : '+ New Lorry Hire'),
+                        Tab(text: 'Trips Register (${_trips.length})'),
                       ],
-                    ),
-                  ),
-
-                  // 2. Financial Settlement Card
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text(
-                              '2. FINANCIAL SETTLEMENT',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFB45309), letterSpacing: 0.7),
-                            ),
-                            const Spacer(),
-                            if (hire > 0)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: advancePercent >= 50 ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  '${advancePercent.toStringAsFixed(0)}% Adv',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: advancePercent >= 50 ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          controller: _lorryHireController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
-                          decoration: _inputDeco(labelText: 'TOTAL AGREED LORRY HIRE *', prefixText: '₹ ').copyWith(fillColor: Colors.white),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          controller: _advancePaidController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF059669)),
-                          decoration: _inputDeco(labelText: 'IMMEDIATE ADVANCE PAID', prefixText: '₹ ').copyWith(fillColor: Colors.white),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 6,
-                              child: TextFormField(
-                                controller: _commissionDetailsController,
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                                decoration: _inputDeco(labelText: 'COMMISSION / DEDUCTION').copyWith(fillColor: Colors.white),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 4,
-                              child: TextFormField(
-                                controller: _commissionAmountController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-                                decoration: _inputDeco(labelText: 'AMT (₹)', prefixText: '₹ ').copyWith(fillColor: Colors.white),
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // 3. Remarks Card
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: TextFormField(
-                      controller: _remarksController,
-                      maxLines: 2,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      decoration: _inputDeco(
-                        labelText: 'TRANSIT REMARKS / DETENTION CLAUSES',
-                        hintText: 'Route, toll allowances, notes...',
-                      ),
                     ),
                   ),
                 ],
@@ -1039,45 +672,194 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
             ),
           ),
 
-          // Sticky Bottom Action Bar
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, -3)),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: Row(
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: _themePrimary))
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildNewHireTab(isWide),
+                      _buildRegisterTab(),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNewHireTab(bool isWide) {
+    final leftPane = _buildLorryGroupsCard();
+    final rightPane = _buildHireFormCard();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_editingTrip == null) ...[
+                      Expanded(flex: 10, child: leftPane),
+                      const SizedBox(width: 20),
+                    ],
+                    Expanded(flex: 12, child: rightPane),
+                  ],
+                )
+              : Column(
+                  children: [
+                    if (_editingTrip == null) leftPane,
+                    rightPane,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLorryGroupsCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                '1. PENDING GDMs BY LORRY',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: _themePrimary, letterSpacing: 0.7),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(20)),
+                child: Text('${_unassignedGdms.length} GDM(s)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_lorryGroups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text('No pending unassigned GDMs right now. Use Manual Entry below.', style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+            )
+          else
+            ..._lorryGroups.map((grp) {
+              final isSelected = !_manualMode && _selectedGroupKey == grp.key;
+              return GestureDetector(
+                onTap: () => setState(() => _applyGroupSelection(grp)),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isSelected ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: isSelected ? _themePrimary : const Color(0xFFE2E8F0), width: isSelected ? 2 : 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(grp.vehicleNumber, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(20)),
+                            child: Text('${grp.gdms.length} GDM${grp.gdms.length == 1 ? '' : 's'}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if ((grp.driverName ?? '').isNotEmpty) 'Driver: ${grp.driverName}${(grp.driverPhone ?? '').isNotEmpty ? ' (${grp.driverPhone})' : ''}',
+                          if ((grp.supplierName ?? '').isNotEmpty) 'Via: ${grp.supplierName}' else 'Direct',
+                        ].join(' • '),
+                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      ...grp.gdms.map((g) {
+                        final gid = g.id ?? -1;
+                        final checked = isSelected && _checkedGdmIds.contains(gid);
+                        final dest = (g.deliveryAt ?? g.toName ?? '-').trim();
+                        final dShort = g.date.length >= 10 ? g.date.substring(0, 10) : g.date;
+                        return InkWell(
+                          onTap: () {
+                            setState(() {
+                              if (!isSelected) {
+                                _applyGroupSelection(grp);
+                              } else {
+                                if (_checkedGdmIds.contains(gid)) {
+                                  _checkedGdmIds.remove(gid);
+                                } else {
+                                  _checkedGdmIds.add(gid);
+                                }
+                                _recalculateFromCheckedGdms(grp);
+                              }
+                            });
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: checked ? _themePrimary.withValues(alpha: 0.6) : const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  checked ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                                  size: 18,
+                                  color: checked ? _themePrimary : const Color(0xFF94A3B8),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${g.gdmNumber} • $dShort • $dest',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(6)),
+                                  child: Text('₹${g.memoAmount.toStringAsFixed(0)}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8))),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          InkWell(
+            onTap: _enterManualMode,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _manualMode ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _manualMode ? _themePrimary : const Color(0xFFCBD5E1)),
+              ),
+              child: const Row(
                 children: [
+                  Icon(Icons.edit_note_rounded, color: _themePrimary),
+                  SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('NET BALANCE DUE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF64748B))),
-                        Text(
-                          '₹ ${netBalance.toStringAsFixed(2)}',
-                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
-                        ),
+                        Text('+ Manual / No GDM Yet', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        Text('Pick any vehicle manually before GDM dispatch', style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
                       ],
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: _isSaving ? null : _handleSaveHire,
-                    icon: _isSaving
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Icon(Icons.lock_rounded, size: 17),
-                    label: Text(_isSaving ? 'Saving...' : 'Lock & Save', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _themePrimary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],
@@ -1089,111 +871,382 @@ class _LorryHireScreenState extends State<LorryHireScreen> {
     );
   }
 
-  Widget _buildMobileChoice(String label, bool active, VoidCallback onTap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-        decoration: BoxDecoration(
-          color: active ? _themePrimary : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
-            color: active ? Colors.white : const Color(0xFF475569),
+  Widget _buildHireFormCard() {
+    return _buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _editingTrip != null ? 'EDIT TRIP ${_editingTrip!.tripNumber}' : '2. LORRY HIRE DETAILS',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: _themePrimary, letterSpacing: 0.7),
+              ),
+              Row(
+                children: [
+                  if (_editingTrip != null)
+                    TextButton(
+                      onPressed: _enterManualMode,
+                      child: const Text('Cancel Edit', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0xFFD1FAE5), borderRadius: BorderRadius.circular(20)),
+                    child: Text(
+                      _editingTrip != null
+                          ? 'Editing Active Trip'
+                          : (_checkedGdmIds.isNotEmpty ? '${_checkedGdmIds.length} GDM(s) Linked' : 'Manual Trip'),
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: InputDecorator(
+                  decoration: _inputDeco(label: 'Trip Number (Auto)'),
+                  child: Text(_tripNumber, style: const TextStyle(fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: DropdownButtonFormField<Vehicle>(
+                  initialValue: _selectedVehicle,
+                  decoration: _inputDeco(label: 'Lorry / Vehicle', prefixIcon: Icons.local_shipping_outlined),
+                  items: _vehicles.map((v) => DropdownMenuItem(value: v, child: Text(v.vehicleNumber, style: const TextStyle(fontWeight: FontWeight.w700)))).toList(),
+                  onChanged: (v) => setState(() => _selectedVehicle = v),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _driverNameController,
+                  decoration: _inputDeco(label: 'Driver Name', prefixIcon: Icons.person_outline_rounded),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _driverPhoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: _inputDeco(label: 'Driver Phone', prefixIcon: Icons.phone_outlined),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _sourcedBy,
+                  decoration: _inputDeco(label: 'Sourced By'),
+                  items: const [
+                    DropdownMenuItem(value: 'Direct', child: Text('Direct (Own / Attached)')),
+                    DropdownMenuItem(value: 'Broker', child: Text('Lorry Supplier / Broker')),
+                  ],
+                  onChanged: (v) => setState(() => _sourcedBy = v ?? 'Direct'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _brokerNameController,
+                  decoration: _inputDeco(label: 'Broker / Supplier Name'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _lorryHireController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDeco(label: 'Total Lorry Hire', prefixText: '₹ '),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _advancePaidController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDeco(label: 'Advance Paid', prefixText: '₹ '),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _loadingChargeController,
+                  keyboardType: TextInputType.number,
+                  decoration: _inputDeco(label: 'Loading Charge', prefixText: '₹ '),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _loadingPayer,
+                  decoration: _inputDeco(label: 'Loading Payer'),
+                  items: const [
+                    DropdownMenuItem(value: 'Transport', child: Text('Transport')),
+                    DropdownMenuItem(value: 'Lorry Owner', child: Text('Lorry Owner')),
+                    DropdownMenuItem(value: 'Consignor', child: Text('Consignor')),
+                  ],
+                  onChanged: (v) => setState(() => _loadingPayer = v ?? 'Transport'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _commissionAmountController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDeco(label: 'Commission (-)', prefixText: '₹ '),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _additionsController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDeco(label: 'Halting / Add (+)', prefixText: '₹ '),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _deductionsController,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _inputDeco(label: 'Deductions (-)', prefixText: '₹ '),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _remarksController,
+            decoration: _inputDeco(label: 'Remarks / Route Notes'),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(14)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _summaryCol('GROSS + HALTING', '₹${_grossHire.toStringAsFixed(0)}', Colors.white),
+                _summaryCol('ADVANCE PAID', '₹${_advanceVal.toStringAsFixed(0)}', const Color(0xFFFBBF24)),
+                _summaryCol('BALANCE PAYABLE', '₹${_balancePayable.toStringAsFixed(0)}', const Color(0xFF34D399)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: _isSaving ? null : _handleSaveHire,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _themePrimary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 0,
+              ),
+              icon: _isSaving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Icon(Icons.save_rounded),
+              label: Text(
+                _editingTrip != null
+                    ? 'Update ${_editingTrip!.tripNumber}'
+                    : (_checkedGdmIds.isNotEmpty
+                        ? 'Save Lorry Hire & Link ${_checkedGdmIds.length} GDM(s)'
+                        : 'Save Lorry Hire'),
+                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  void _showMobileVehiclePicker() {
-    String query = '';
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final filtered = query.isEmpty
-              ? _vehicles
-              : _vehicles.where((v) {
-                  final q = query.toLowerCase();
-                  return v.vehicleNumber.toLowerCase().contains(q) ||
-                      (v.ownerName?.toLowerCase().contains(q) ?? false);
-                }).toList();
+  Widget _summaryCol(String label, String value, Color color) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8))),
+          const SizedBox(height: 2),
+          Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color)),
+        ],
+      );
 
-          return Container(
-            height: MediaQuery.of(ctx).size.height * 0.72,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
+  Widget _buildRegisterTab() {
+    final filtered = _trips.where((t) {
+      if (_regStatusFilter != 'All' && (t.status ?? 'Active') != _regStatusFilter) return false;
+      if (_regSearch.isEmpty) return true;
+      final q = _regSearch.toLowerCase();
+      final gdmNos = (t.gdms ?? []).map((g) => g.gdmNumber.toLowerCase()).join(' ');
+      return t.tripNumber.toLowerCase().contains(q) ||
+          (t.vehicle?.vehicleNumber ?? '').toLowerCase().contains(q) ||
+          (t.driverName ?? '').toLowerCase().contains(q) ||
+          (t.brokerName ?? '').toLowerCase().contains(q) ||
+          gdmNos.contains(q);
+    }).toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: _buildCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 10),
-                Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Row(
-                    children: [
-                      const Text('Select Fleet Vehicle', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                      const Spacer(),
-                      Text('${filtered.length} lorries', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 280,
+                      child: TextField(
+                        decoration: _inputDeco(label: 'Search Trip, Lorry, Driver or GDM', prefixIcon: Icons.search_rounded),
+                        onChanged: (v) => setState(() => _regSearch = v.trim()),
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('All'),
+                      selected: _regStatusFilter == 'All',
+                      onSelected: (_) => setState(() => _regStatusFilter = 'All'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Active'),
+                      selected: _regStatusFilter == 'Active',
+                      onSelected: (_) => setState(() => _regStatusFilter = 'Active'),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Settled'),
+                      selected: _regStatusFilter == 'Settled',
+                      onSelected: (_) => setState(() => _regStatusFilter = 'Settled'),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    autofocus: true,
-                    decoration: _inputDeco(hintText: 'Search vehicle no. or owner...', prefixIcon: Icons.search_rounded),
-                    onChanged: (v) => setModalState(() => query = v.trim()),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                    itemBuilder: (_, i) {
-                      final v = filtered[i];
-                      final selected = _selectedVehicle?.id == v.id;
-                      return ListTile(
-                        dense: true,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        tileColor: selected ? _themePrimary.withValues(alpha: 0.08) : null,
-                        title: Text(
-                          v.vehicleNumber,
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: selected ? _themePrimary : const Color(0xFF0F172A)),
-                        ),
-                        subtitle: Text(
-                          '${v.type ?? 'Standard'} • ${v.ownerName ?? 'Direct'}',
-                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                        ),
-                        trailing: selected
-                            ? const Icon(Icons.check_circle_rounded, color: _themePrimary, size: 20)
-                            : const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8), size: 18),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          setState(() => _selectedVehicle = v);
-                        },
-                      );
-                    },
-                  ),
-                ),
+                const SizedBox(height: 16),
+                if (filtered.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(30),
+                    child: Center(child: Text('No trips found matching your filter.', style: TextStyle(color: Color(0xFF64748B)))),
+                  )
+                else
+                  ...filtered.map((t) {
+                    final isSettled = t.status == 'Settled';
+                    final vNum = t.vehicle?.vehicleNumber ?? 'Manual';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(t.tripNumber, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5, fontFamily: 'monospace')),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isSettled ? const Color(0xFFD1FAE5) : const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  t.status ?? 'Active',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: isSettled ? const Color(0xFF065F46) : const Color(0xFFB45309)),
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(t.date != null ? _fmtDate(t.date!) : '', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$vNum • ${(t.driverName ?? '').isNotEmpty ? t.driverName : 'No driver'}${(t.brokerName ?? '').isNotEmpty ? ' • Via ${t.brokerName}' : ''}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                          ),
+                          if (t.gdms != null && t.gdms!.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: t.gdms!.map((g) => Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: const Color(0xFFDBEAFE), borderRadius: BorderRadius.circular(6)),
+                                child: Text('${g.gdmNumber} (${g.deliveryAt ?? g.toName ?? '-'})', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8))),
+                              )).toList(),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Hire: ₹${(t.lorryHire ?? 0).toStringAsFixed(0)}  •  Adv: ₹${(t.advancePaid ?? 0).toStringAsFixed(0)}  •  Bal: ₹${(t.balanceAmount ?? 0).toStringAsFixed(0)}',
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _printTripMemo(t),
+                                icon: const Icon(Icons.print_rounded, size: 15),
+                                label: const Text('Print Memo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                              if (!isSettled) ...[
+                                OutlinedButton.icon(
+                                  onPressed: () => _startEditingTrip(t),
+                                  icon: const Icon(Icons.edit_rounded, size: 15),
+                                  label: const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete Trip',
+                                  onPressed: () => _deleteTrip(t),
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 19, color: Color(0xFFDC2626)),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
               ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

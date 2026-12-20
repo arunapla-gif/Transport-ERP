@@ -913,9 +913,42 @@ class ApiService {
     }
   }
 
-  static Future<List<dynamic>> getGdmsUnassigned() async {
+  static Future<String> getNextTripNumber() async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/gdms-unassigned');
+    final uri = Uri.parse('$baseUrl/trips/next-number');
+    final response = await _client.get(uri, headers: _headers);
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body);
+      return decoded['tripNumber']?.toString() ?? 'AUTO';
+    }
+    return 'AUTO';
+  }
+
+  static Future<Map<String, dynamic>> updateTrip(int id, Map<String, dynamic> payload) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/trips/$id');
+    final response = await _client.put(uri, headers: _headers, body: jsonEncode(payload));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return decoded;
+    } else {
+      throw Exception(decoded['error'] ?? 'Failed to update trip');
+    }
+  }
+
+  static Future<void> deleteTrip(int id) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/trips/$id');
+    final response = await _client.delete(uri, headers: _headers);
+    if (response.statusCode != 200) {
+      final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+      throw Exception((decoded is Map ? decoded['error'] : null) ?? 'Failed to delete trip');
+    }
+  }
+
+  static Future<List<dynamic>> getGdmsUnassigned({bool all = false}) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/gdms-unassigned${all ? '?all=1' : ''}');
     final response = await _client.get(uri, headers: _headers);
     if (response.statusCode == 200) {
       return jsonDecode(response.body) ?? [];

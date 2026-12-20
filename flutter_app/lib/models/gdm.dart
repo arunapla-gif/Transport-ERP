@@ -11,6 +11,11 @@ class Gdm {
   final String? toName;
   final String? deliveryAt;
   final double memoAmount;
+  final double advanceAmount;
+  final double balanceAmount;
+  final String? transportThrough;
+  final String? supplierName;
+  final String? supplierPhone;
   final String? cewbNumber;
   final String status;
   final String branch;
@@ -31,6 +36,11 @@ class Gdm {
     this.toName,
     this.deliveryAt,
     required this.memoAmount,
+    this.advanceAmount = 0.0,
+    this.balanceAmount = 0.0,
+    this.transportThrough,
+    this.supplierName,
+    this.supplierPhone,
     this.cewbNumber,
     required this.status,
     required this.branch,
@@ -52,6 +62,11 @@ class Gdm {
       toName: json['toName']?.toString(),
       deliveryAt: json['deliveryAt']?.toString(),
       memoAmount: json['memoAmount'] != null ? double.parse(json['memoAmount'].toString()) : 0.0,
+      advanceAmount: json['advanceAmount'] != null ? double.tryParse(json['advanceAmount'].toString()) ?? 0.0 : 0.0,
+      balanceAmount: json['balanceAmount'] != null ? double.tryParse(json['balanceAmount'].toString()) ?? 0.0 : 0.0,
+      transportThrough: json['transportThrough']?.toString(),
+      supplierName: json['supplierName']?.toString(),
+      supplierPhone: json['supplierPhone']?.toString(),
       cewbNumber: json['cewbNumber']?.toString(),
       status: json['status']?.toString() ?? 'Created',
       branch: json['branch']?.toString() ?? 'MAIN',

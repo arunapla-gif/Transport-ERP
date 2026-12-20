@@ -1,9 +1,13 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import '../widgets/desktop_scroll_widgets.dart';
 import '../models/trip.dart';
 import '../models/gdm.dart';
 import '../models/gc.dart';
 import '../services/api_service.dart';
+import '../services/print_helper.dart';
 import 'dart:math' as math;
 
 class ConsigneeGroup {
@@ -39,10 +43,15 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
   bool _isSettling = false;
 
   List<Trip> _activeTrips = [];
+  List<Trip> _settledTrips = [];
   List<Gdm> _unassignedGdms = [];
 
   Trip? _selectedTrip;
   final Set<int> _selectedGdmIds = {};
+
+  final TextEditingController _additionsCtrl = TextEditingController();
+  final TextEditingController _deductionsCtrl = TextEditingController();
+  final TextEditingController _remarksCtrl = TextEditingController();
 
   // consigneeId -> Allocation
   final Map<String, Allocation> _allocations = {};
@@ -55,16 +64,25 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
     _loadData();
   }
 
+  @override
+  void dispose() {
+    _additionsCtrl.dispose();
+    _deductionsCtrl.dispose();
+    _remarksCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadData() async {
     try {
       final futures = await Future.wait([
         ApiService.getTrips(),
-        ApiService.getGdmsUnassigned(),
+        ApiService.getGdmsUnassigned(all: true),
       ]);
 
       setState(() {
         final allTrips = futures[0].map((e) => Trip.fromJson(e)).toList();
         _activeTrips = allTrips.where((t) => t.status == 'Active').toList();
+        _settledTrips = allTrips.where((t) => t.status == 'Settled').toList();
         _unassignedGdms = futures[1].map((e) => Gdm.fromJson(e)).toList();
       });
     } catch (e) {
@@ -84,8 +102,19 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
   }
 
   List<Gdm> get _gdmsForVehicle {
-    if (_selectedTrip == null || _selectedTrip!.vehicleId == null) return [];
-    return _unassignedGdms.where((g) => g.vehicleId == _selectedTrip!.vehicleId).toList();
+    if (_selectedTrip == null) return [];
+    final Map<int, Gdm> merged = {};
+    for (final g in (_selectedTrip!.gdms ?? [])) {
+      if (g.id != null) merged[g.id!] = g;
+    }
+    if (_selectedTrip!.vehicleId != null) {
+      for (final g in _unassignedGdms) {
+        if (g.vehicleId == _selectedTrip!.vehicleId && g.id != null) {
+          merged.putIfAbsent(g.id!, () => g);
+        }
+      }
+    }
+    return merged.values.toList();
   }
 
   List<ConsigneeGroup> get _consigneeGroups {
@@ -111,7 +140,15 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
     return groups.values.toList();
   }
 
-  double get _tripBalance => _selectedTrip?.balanceAmount ?? 0.0;
+  double get _tripBalance {
+    if (_selectedTrip == null) return 0.0;
+    final hire = _selectedTrip!.lorryHire ?? 0.0;
+    final adv = _selectedTrip!.advancePaid ?? 0.0;
+    final comm = _selectedTrip!.commissionAmount ?? 0.0;
+    final add = double.tryParse(_additionsCtrl.text) ?? (_selectedTrip!.additions ?? 0.0);
+    final ded = double.tryParse(_deductionsCtrl.text) ?? (_selectedTrip!.deductions ?? 0.0);
+    return (hire + add - ded - comm - adv).clamp(0.0, double.infinity);
+  }
 
   double get _totalPaidToDriver {
     return _allocations.values.fold(0.0, (sum, alloc) => sum + alloc.paidToDriver);
@@ -208,6 +245,10 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
         'allocations': gcAllocations,
         'crossingAmount': _isCrossing ? _absoluteDifference : 0,
         'returnAmount': _isReturn ? _absoluteDifference : 0,
+        'additions': double.tryParse(_additionsCtrl.text) ?? 0,
+        'deductions': double.tryParse(_deductionsCtrl.text) ?? 0,
+        'balanceAmount': _tripBalance,
+        'remarks': _remarksCtrl.text.trim(),
       };
 
       await ApiService.settleTrip(_selectedTrip!.id, payload);
@@ -235,6 +276,9 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
           _selectedGdmIds.clear();
           _allocations.clear();
           _expandedGroups.clear();
+          _additionsCtrl.clear();
+          _deductionsCtrl.clear();
+          _remarksCtrl.clear();
         });
         await _loadData();
       }
@@ -536,7 +580,31 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 10),
+                          // Settled Trips History Button
+                          Material(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: _showSettledHistoryDialog,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.history_rounded, color: Colors.white, size: 17),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Settled (${_settledTrips.length})',
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           // Refresh Button
                           Material(
                             color: Colors.white.withValues(alpha: 0.15),
@@ -671,6 +739,18 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                 _selectedTrip = t;
                                 _selectedGdmIds.clear();
                                 _allocations.clear();
+                                if (t != null) {
+                                  for (final g in (t.gdms ?? [])) {
+                                    if (g.id != null) _selectedGdmIds.add(g.id!);
+                                  }
+                                  _additionsCtrl.text = (t.additions ?? 0) > 0 ? t.additions!.toStringAsFixed(0) : '';
+                                  _deductionsCtrl.text = (t.deductions ?? 0) > 0 ? t.deductions!.toStringAsFixed(0) : '';
+                                  _remarksCtrl.text = t.remarks ?? '';
+                                } else {
+                                  _additionsCtrl.clear();
+                                  _deductionsCtrl.clear();
+                                  _remarksCtrl.clear();
+                                }
                               });
                             },
                           ),
@@ -751,6 +831,53 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                     'Advance Paid:',
                                     '₹${_selectedTrip!.advancePaid ?? 0}',
                                     valColor: const Color(0xFF0D9488),
+                                  ),
+                                  if ((_selectedTrip!.commissionAmount ?? 0) > 0)
+                                    _buildTripRow(
+                                      'Commission (-):',
+                                      '₹${_selectedTrip!.commissionAmount}',
+                                      valColor: const Color(0xFF64748B),
+                                    ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _additionsCtrl,
+                                          keyboardType: TextInputType.number,
+                                          onChanged: (_) => setState(() {}),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Halting / Add (+)',
+                                            prefixText: '₹ ',
+                                            isDense: true,
+                                            border: OutlineInputBorder(),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _deductionsCtrl,
+                                          keyboardType: TextInputType.number,
+                                          onChanged: (_) => setState(() {}),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Deductions (-)',
+                                            prefixText: '₹ ',
+                                            isDense: true,
+                                            border: OutlineInputBorder(),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: _remarksCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Settlement Remarks',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
                                   ),
                                   const Divider(height: 16, color: Color(0xFFE2E8F0)),
                                   _buildTripRow(
@@ -1825,4 +1952,197 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
       ],
     );
   }
+
+  void _showSettledHistoryDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.history_rounded, color: Color(0xFF4F46E5)),
+            const SizedBox(width: 8),
+            Text('Settled Trips (${_settledTrips.length})', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          ],
+        ),
+        content: SizedBox(
+          width: 640,
+          height: 440,
+          child: _settledTrips.isEmpty
+              ? const Center(child: Text('No settled trips recorded yet.', style: TextStyle(color: Color(0xFF64748B))))
+              : ListView.separated(
+                  itemCount: _settledTrips.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, idx) {
+                    final t = _settledTrips[idx];
+                    final vNum = t.vehicle?.vehicleNumber ?? 'Manual';
+                    final crossing = t.crossingAmount ?? 0;
+                    final ret = t.returnAmount ?? 0;
+                    final outcome = crossing > 0
+                        ? 'Crossing: ₹${crossing.toStringAsFixed(0)}'
+                        : (ret > 0 ? 'Return: ₹${ret.toStringAsFixed(0)}' : 'Balanced ₹0');
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${t.tripNumber} • $vNum', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5)),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Hire: ₹${(t.lorryHire ?? 0).toStringAsFixed(0)} • Bal: ₹${(t.balanceAmount ?? 0).toStringAsFixed(0)} • $outcome',
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                                ),
+                                if (t.gdms != null && t.gdms!.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'GDMs: ${t.gdms!.map((g) => g.gdmNumber).join(', ')}',
+                                    style: const TextStyle(fontSize: 11, color: Color(0xFF1D4ED8), fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _printSettlementPdf(t),
+                            icon: const Icon(Icons.print_rounded, size: 15),
+                            label: const Text('Print', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _printSettlementPdf(Trip trip) async {
+    final bytes = await _buildSettlementPdf(trip);
+    if (mounted) {
+      await PrintHelper.printPdf(
+        context,
+        pdfBytes: bytes,
+        fileName: 'TripSettlement_${trip.tripNumber}.pdf',
+        format: PdfPageFormat.a4,
+      );
+    }
+  }
+
+  Future<Uint8List> _buildSettlementPdf(Trip trip) async {
+    final doc = pw.Document();
+    final sd = trip.settledDate ?? trip.date ?? DateTime.now();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final dateStr = '${sd.day.toString().padLeft(2, '0')} ${months[sd.month - 1]} ${sd.year}';
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(14),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.indigo50,
+                border: pw.Border.all(color: PdfColors.indigo700, width: 1.5),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text('TRIP SETTLEMENT VOUCHER', style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold, color: PdfColors.indigo900)),
+                      pw.Text('A.P. / The Bell Lorry Agencies • Sivakasi', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(trip.tripNumber, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                      pw.Text('Settled: $dateStr', style: const pw.TextStyle(fontSize: 10)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 14),
+            pw.Text('Lorry: ${trip.vehicle?.vehicleNumber ?? '-'}   |   Driver: ${trip.driverName ?? '-'} (${trip.driverPhone ?? '-'})', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 12),
+            pw.Text('LINKED GDMs (${trip.gdms?.length ?? 0})', style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+            if (trip.gdms != null && trip.gdms!.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headerStyle: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+                headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF1E293B)),
+                cellStyle: const pw.TextStyle(fontSize: 9.5),
+                headers: ['GDM No.', 'Branch', 'Delivery At', 'Memo Amt'],
+                data: trip.gdms!.map((g) => [
+                  g.gdmNumber,
+                  g.branch,
+                  g.deliveryAt ?? g.toName ?? '-',
+                  'Rs. ${g.memoAmount.toStringAsFixed(0)}',
+                ]).toList(),
+              ),
+            pw.SizedBox(height: 16),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
+              child: pw.Column(
+                children: [
+                  _pdfSettleRow('Lorry Hire', trip.lorryHire ?? 0),
+                  if ((trip.additions ?? 0) > 0) _pdfSettleRow('Halting / Additions (+)', trip.additions!),
+                  if ((trip.commissionAmount ?? 0) > 0) _pdfSettleRow('Commission (-)', -(trip.commissionAmount!)),
+                  if ((trip.deductions ?? 0) > 0) _pdfSettleRow('Deductions (-)', -(trip.deductions!)),
+                  _pdfSettleRow('Advance Paid (-)', -(trip.advancePaid ?? 0)),
+                  pw.Divider(),
+                  _pdfSettleRow('Net Trip Balance', trip.balanceAmount ?? 0, bold: true),
+                  if ((trip.crossingAmount ?? 0) > 0) _pdfSettleRow('Crossing (Driver owes Transport)', trip.crossingAmount!, bold: true),
+                  if ((trip.returnAmount ?? 0) > 0) _pdfSettleRow('Return (Transport owes Driver)', trip.returnAmount!, bold: true),
+                ],
+              ),
+            ),
+            if ((trip.remarks ?? '').isNotEmpty) ...[
+              pw.SizedBox(height: 10),
+              pw.Text('Remarks: ${trip.remarks}', style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700)),
+            ],
+            pw.Spacer(),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('Driver Signature', style: const pw.TextStyle(fontSize: 10)),
+                pw.Text('Accountant / Admin Signature', style: const pw.TextStyle(fontSize: 10)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return doc.save();
+  }
+
+  pw.Widget _pdfSettleRow(String label, double val, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(label, style: pw.TextStyle(fontSize: bold ? 11 : 10, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+            pw.Text('Rs. ${val.toStringAsFixed(0)}', style: pw.TextStyle(fontSize: bold ? 11.5 : 10, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          ],
+        ),
+      );
 }
