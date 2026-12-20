@@ -99,7 +99,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   String _financialYear = '2026-2027';
   String _companyMode = 'A'; // AP by default
   String _gcNumber = 'Loading...';
-  String _type = 'Regular';
+  String? _type; // Mandatory choice: 'Regular' or 'Retail' (shown as 'Own Use')
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
   String _status = 'Created';
@@ -366,7 +366,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         final draft = jsonDecode(draftStr);
         setState(() {
           _companyMode = draft['companyMode'] ?? 'A';
-          _type = draft['type'] ?? 'Regular';
+          _type = draft['type']?.toString();
           _ewbNumberController.text = draft['ewbNumber'] ?? '';
           final savedEwbComp = draft['ewbDetectedCompany']?.toString();
           if (savedEwbComp != null && savedEwbComp.isNotEmpty && _ewbNumberController.text.trim().isNotEmpty) {
@@ -881,6 +881,15 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       );
       return;
     }
+    if (_type == null || _type!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select Regular GC or Own Use before saving.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     if (_selectedConsignor == null || _selectedConsignee == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select Consignor and Consignee'), backgroundColor: Colors.orange),
@@ -1141,7 +1150,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('Financial Year: $_financialYear'),
-                Text('Type: $_type'),
+                Text('Type: ${_type == 'Retail' ? 'Own Use' : (_type ?? 'Unselected')}'),
                 Text('Date: ${_formatDate(_date)} ${_time.format(context)}'),
                 const Divider(),
                 Text('Consignor: ${_selectedConsignor?.name ?? 'N/A'}'),
@@ -1270,7 +1279,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _editingGcId = null;
       _defaultGodown = '';
       _status = 'Created';
-      _type = 'Regular';
+      _type = null;
       _freightFixed = 'Yes';
       _freightType = 'To Pay';
       _draftStatus = '';
@@ -1900,6 +1909,26 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     return RegExp(r'^[6-9]\d{9}$').hasMatch(normalized);
   }
 
+  static bool _isValidGstinChecksum(String raw) {
+    final g = raw.trim().toUpperCase();
+    if (!RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(g)) {
+      return false;
+    }
+    final stateNum = int.tryParse(g.substring(0, 2)) ?? 0;
+    if (stateNum < 1 || stateNum > 38) return false;
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    int sum = 0;
+    for (int i = 0; i < 14; i++) {
+      final val = chars.indexOf(g[i]);
+      if (val < 0) return false;
+      final factor = (i % 2 == 0) ? 1 : 2;
+      final prod = val * factor;
+      sum += (prod ~/ 36) + (prod % 36);
+    }
+    final checkIdx = (36 - (sum % 36)) % 36;
+    return g[14] == chars[checkIdx];
+  }
+
   Future<void> _openQuickAddPartyDialog({required bool isConsignor}) async {
     final nameCtrl = TextEditingController();
     final gstinCtrl = TextEditingController();
@@ -1910,6 +1939,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     String? detectedStateCode;
     String? detectedPincode;
     String? dialogError;
+    String? gstinStatus;
+    String lastAutoVerifiedGstin = '';
+    bool isGstinVerified = false;
     bool isSaving = false;
     bool isVerifying = false;
 
@@ -1935,6 +1967,64 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         builder: (ctx, setDialogState) {
           final isUrp = gstinCtrl.text.trim().toUpperCase() == 'URP';
           final dup = findDuplicateMatch();
+
+          Future<void> runGstinVerify({bool autoTriggered = false}) async {
+            final g = gstinCtrl.text.trim().toUpperCase();
+            if (g.length != 15) {
+              if (!autoTriggered) {
+                setDialogState(() => dialogError = 'Enter a 15-character GSTIN to verify (or tap URP).');
+              }
+              return;
+            }
+            if (!_isValidGstinChecksum(g)) {
+              setDialogState(() => dialogError = 'Invalid GSTIN format or checksum — check for a typo.');
+              return;
+            }
+            if (isVerifying) return;
+            setDialogState(() {
+              isVerifying = true;
+              dialogError = null;
+            });
+            try {
+              final res = await ApiService.verifyGST(g);
+              final info = res['taxpayerInfo'] ?? res;
+              final trade = (info['tradeNam'] ?? info['tradeName'] ?? info['lgnm'] ?? '').toString().trim();
+              final pradr = info['pradr']?['addr'] ?? {};
+              final loc = (pradr['loc'] ?? pradr['dst'] ?? info['city'] ?? '').toString().trim();
+              final addr = [pradr['bno'], pradr['bnm'], pradr['st'], pradr['loc']]
+                  .where((e) => e != null && e.toString().trim().isNotEmpty)
+                  .join(', ');
+              if (trade.isNotEmpty) nameCtrl.text = trade;
+              if (loc.isNotEmpty) {
+                cityCtrl.text = CityAutocompleteField.resolveCanonicalCity(loc) ?? loc;
+              }
+              if (addr.isNotEmpty) addrCtrl.text = addr;
+              detectedState = (pradr['stcd'] ?? info['state'] ?? '').toString().trim();
+              detectedStateCode = g.substring(0, 2);
+              detectedPincode = (pradr['pncd'] ?? '').toString().trim();
+              gstinStatus = (info['sts'] ?? '').toString().trim();
+              isGstinVerified = true;
+              if (ctx.mounted) {
+                setDialogState(() {
+                  if (gstinStatus != null &&
+                      gstinStatus!.isNotEmpty &&
+                      gstinStatus!.toLowerCase() != 'active') {
+                    dialogError = 'Warning: GSTIN status is "$gstinStatus" on GST portal.';
+                  }
+                });
+              }
+            } catch (e) {
+              if (ctx.mounted) {
+                setDialogState(() {
+                  if (!autoTriggered) {
+                    dialogError = 'GST lookup failed: ${e.toString().replaceFirst('Exception: ', '')}';
+                  }
+                });
+              }
+            } finally {
+              if (ctx.mounted) setDialogState(() => isVerifying = false);
+            }
+          }
 
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -2030,11 +2120,25 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             maxLength: 15,
                             textCapitalization: TextCapitalization.characters,
                             textInputAction: TextInputAction.next,
-                            onChanged: (_) => setDialogState(() => dialogError = null),
-                            decoration: const InputDecoration(
+                            onChanged: (val) {
+                              final g = val.trim().toUpperCase();
+                              setDialogState(() {
+                                dialogError = null;
+                                isGstinVerified = false;
+                                gstinStatus = null;
+                              });
+                              if (g.length == 15 && g != 'URP' && g != lastAutoVerifiedGstin) {
+                                lastAutoVerifiedGstin = g;
+                                runGstinVerify(autoTriggered: true);
+                              }
+                            },
+                            decoration: InputDecoration(
                               labelText: 'GSTIN (or tap URP)',
                               counterText: '',
-                              border: OutlineInputBorder(),
+                              suffixIcon: isGstinVerified
+                                  ? const Icon(Icons.verified_rounded, size: 18, color: Color(0xFF059669))
+                                  : null,
+                              border: const OutlineInputBorder(),
                               isDense: true,
                             ),
                           ),
@@ -2048,51 +2152,18 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                           onSelected: (sel) {
                             setDialogState(() {
                               dialogError = null;
+                              isGstinVerified = false;
+                              gstinStatus = null;
                               gstinCtrl.text = sel ? 'URP' : '';
                             });
                           },
                         ),
                         const SizedBox(width: 6),
                         OutlinedButton(
-                          onPressed: (isVerifying || isUrp)
-                              ? null
-                              : () async {
-                                  final g = gstinCtrl.text.trim().toUpperCase();
-                                  if (g.length != 15) {
-                                    setDialogState(() => dialogError = 'Enter a 15-character GSTIN to verify (or tap URP).');
-                                    return;
-                                  }
-                                  setDialogState(() {
-                                    isVerifying = true;
-                                    dialogError = null;
-                                  });
-                                  try {
-                                    final res = await ApiService.verifyGST(g);
-                                    final info = res['taxpayerInfo'] ?? res;
-                                    final trade = (info['tradeNam'] ?? info['tradeName'] ?? info['lgnm'] ?? '').toString().trim();
-                                    final pradr = info['pradr']?['addr'] ?? {};
-                                    final loc = (pradr['loc'] ?? pradr['dst'] ?? info['city'] ?? '').toString().trim();
-                                    final addr = [pradr['bno'], pradr['bnm'], pradr['st'], pradr['loc']]
-                                        .where((e) => e != null && e.toString().trim().isNotEmpty)
-                                        .join(', ');
-                                    if (trade.isNotEmpty) nameCtrl.text = trade;
-                                    if (loc.isNotEmpty) cityCtrl.text = loc;
-                                    if (addr.isNotEmpty) addrCtrl.text = addr;
-                                    detectedState = (pradr['stcd'] ?? info['state'] ?? '').toString().trim();
-                                    detectedStateCode = g.substring(0, 2);
-                                    detectedPincode = (pradr['pncd'] ?? '').toString().trim();
-                                    if (ctx.mounted) setDialogState(() {});
-                                  } catch (e) {
-                                    if (ctx.mounted) {
-                                      setDialogState(() => dialogError = 'GST lookup failed: ${e.toString().replaceFirst('Exception: ', '')}');
-                                    }
-                                  } finally {
-                                    if (ctx.mounted) setDialogState(() => isVerifying = false);
-                                  }
-                                },
+                          onPressed: (isVerifying || isUrp) ? null : () => runGstinVerify(),
                           child: isVerifying
                               ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Verify'),
+                              : Text(isGstinVerified ? 'Verified' : 'Verify'),
                         ),
                       ],
                     ),
@@ -2161,19 +2232,41 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                     ? null
                     : () async {
                         final name = nameCtrl.text.trim();
-                        final city = cityCtrl.text.trim();
+                        final rawCity = cityCtrl.text.trim();
                         final cleanPhone = _normalizeIndianMobile(phoneCtrl.text);
+                        final rawGstin = gstinCtrl.text.trim().toUpperCase();
                         if (name.isEmpty) {
                           setDialogState(() => dialogError = 'Party Name is required.');
                           return;
                         }
-                        if (city.isEmpty) {
+                        if (rawGstin.isNotEmpty && rawGstin != 'URP' && !_isValidGstinChecksum(rawGstin)) {
+                          setDialogState(() => dialogError = 'Invalid 15-character GSTIN (check state code or typo).');
+                          return;
+                        }
+                        if (rawCity.isEmpty) {
                           setDialogState(() => dialogError = 'City is required so GDM destination is never blank.');
                           return;
+                        }
+                        String finalCity = rawCity;
+                        if (CityAutocompleteField.hasLoadedCities) {
+                          final resolved = CityAutocompleteField.resolveCanonicalCity(rawCity);
+                          if (resolved == null) {
+                            setDialogState(() => dialogError = '"$rawCity" is not in City Master — pick from the dropdown or tap "+ Add to Cities".');
+                            return;
+                          }
+                          finalCity = resolved;
                         }
                         if (!_isValidIndianMobile(cleanPhone)) {
                           setDialogState(() => dialogError = 'Enter a valid 10-digit Indian mobile number (starts with 6–9).');
                           return;
+                        }
+                        if (rawGstin.length == 15 && rawGstin != 'URP' && !isGstinVerified) {
+                          await runGstinVerify(autoTriggered: true);
+                          if (gstinStatus != null &&
+                              gstinStatus!.isNotEmpty &&
+                              gstinStatus!.toLowerCase() != 'active') {
+                            return;
+                          }
                         }
                         setDialogState(() {
                           isSaving = true;
@@ -2181,13 +2274,15 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                         });
                         try {
                           final branch = ApiService.activeBranch == 'ALL' ? 'MAIN' : ApiService.activeBranch;
-                          final rawGstin = gstinCtrl.text.trim().toUpperCase();
+                          final effectiveStateCode = (detectedStateCode ?? '').isNotEmpty
+                              ? detectedStateCode
+                              : (rawGstin.length == 15 && rawGstin != 'URP' ? rawGstin.substring(0, 2) : null);
                           final payload = {
                             'name': name,
                             'gstin': rawGstin.isEmpty ? null : rawGstin,
-                            'city': city,
+                            'city': finalCity,
                             if ((detectedState ?? '').isNotEmpty) 'state': detectedState,
-                            if ((detectedStateCode ?? '').isNotEmpty) 'stateCode': detectedStateCode,
+                            if ((effectiveStateCode ?? '').isNotEmpty) 'stateCode': effectiveStateCode,
                             if ((detectedPincode ?? '').isNotEmpty) 'pincode': detectedPincode,
                             'address': addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
                             'phone': cleanPhone,
@@ -2701,6 +2796,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        _buildGcTypeChoiceCards(isMobile),
+                        const SizedBox(height: 12),
                         if (isMobile) _buildMobileE2EwbHero(),
 
                         // Card 1: Compact Booking Strip (Smart Accordion on mobile, full strip on desktop)
@@ -2781,13 +2878,16 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               final typeField = DropdownButtonFormField<String>(
                                 isExpanded: true,
                                 value: _type,
+                                hint: const Text('Select Type *', style: TextStyle(fontSize: 12.5, color: Color(0xFFB45309), fontWeight: FontWeight.w700)),
                                 decoration: const InputDecoration(labelText: 'Type *', border: OutlineInputBorder()),
                                 items: {
                                   'Regular',
                                   'Retail',
-                                  if (_type.isNotEmpty) _type,
-                                }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
-                                onChanged: (v) => setState(() => _type = v!),
+                                  if (_type != null && _type!.isNotEmpty) _type!,
+                                }.map((y) => DropdownMenuItem(value: y, child: Text(y == 'Retail' ? 'Own Use' : y))).toList(),
+                                onChanged: (v) {
+                                  if (v != null) _selectGcType(v);
+                                },
                               );
                               final fyField = DropdownButtonFormField<String>(
                                 isExpanded: true,
@@ -2846,7 +2946,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             return _buildMobileAccordionSection(
                               title: 'BOOKING & GODOWN',
                               summary: hasGodown
-                                  ? '${_defaultGodown.trim()} · ${_formatDate(_date)} · $_type'
+                                  ? '${_defaultGodown.trim()} · ${_formatDate(_date)} · ${_type == 'Retail' ? 'Own Use' : (_type ?? 'Select Type')}'
                                   : 'Select Godown & Date (${_formatDate(_date)})',
                               isComplete: hasGodown,
                               isExpanded: _mobExpandBooking,
@@ -4834,6 +4934,148 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ),
         ),
         child,
+      ],
+    );
+  }
+
+  void _selectGcType(String type) {
+    final bool switchToBell = type == 'Retail' && !_isEditing && _fetchedEwbDetails == null && _companyMode != 'B';
+    setState(() {
+      _type = type;
+      if (type == 'Retail') {
+        _showReceiverPhone = true;
+        if (switchToBell) {
+          _companyMode = 'B';
+        }
+      }
+    });
+    if (switchToBell) {
+      _fetchNextGcNumber();
+    }
+  }
+
+  Widget _buildGcTypeChoiceCards(bool isMobile) {
+    final isRegular = _type == 'Regular';
+    final isOwnUse = _type == 'Retail';
+
+    Widget buildCard({
+      required String title,
+      required String subtitle,
+      required IconData icon,
+      required bool selected,
+      required Color accent,
+      required Color bg,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 11 : 13),
+          decoration: BoxDecoration(
+            color: selected ? bg : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? accent : (_type == null ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0)),
+              width: selected ? 2 : 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: (selected ? accent : const Color(0xFF0F172A)).withValues(alpha: selected ? 0.12 : 0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: selected ? accent : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 19, color: selected ? Colors.white : const Color(0xFF64748B)),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: isMobile ? 13 : 14,
+                        fontWeight: FontWeight.w900,
+                        color: selected ? accent : const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                size: 20,
+                color: selected ? accent : const Color(0xFFCBD5E1),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_type == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 2),
+            child: Row(
+              children: const [
+                Icon(Icons.touch_app_rounded, size: 14, color: Color(0xFFB45309)),
+                SizedBox(width: 5),
+                Text(
+                  'SELECT BOOKING TYPE (MANDATORY) *',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFB45309), letterSpacing: 0.5),
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: buildCard(
+                title: 'Regular GC',
+                subtitle: 'B2B / Fireworks • AP or BELL',
+                icon: Icons.business_rounded,
+                selected: isRegular,
+                accent: const Color(0xFF2563EB),
+                bg: const Color(0xFFEFF6FF),
+                onTap: () => _selectGcType('Regular'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: buildCard(
+                title: 'Own Use',
+                subtitle: 'Counter / Personal • Auto BELL-',
+                icon: Icons.inventory_2_rounded,
+                selected: isOwnUse,
+                accent: const Color(0xFF059669),
+                bg: const Color(0xFFECFDF5),
+                onTap: () => _selectGcType('Retail'),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

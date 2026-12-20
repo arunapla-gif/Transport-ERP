@@ -21,6 +21,22 @@ class CityAutocompleteField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final FocusNode? focusNode;
 
+  static bool get hasLoadedCities => _CityAutocompleteFieldState._cachedCities.isNotEmpty;
+
+  /// Returns the canonical City Master name if [raw] matches a city name or alias,
+  /// or null if not found in the loaded City Master.
+  static String? resolveCanonicalCity(String raw) {
+    final q = raw.trim().toUpperCase();
+    if (q.isEmpty) return null;
+    for (final c in _CityAutocompleteFieldState._cachedCities) {
+      final name = (c['name'] ?? '').toString().trim();
+      if (name.toUpperCase() == q) return name;
+      final aliases = (c['aliases'] ?? '').toString().split(',');
+      if (aliases.any((a) => a.trim().toUpperCase() == q)) return name;
+    }
+    return null;
+  }
+
   const CityAutocompleteField({
     super.key,
     required this.controller,
