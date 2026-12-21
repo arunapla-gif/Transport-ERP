@@ -2411,6 +2411,29 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                 // Left: Title, draft status, toggle, EWB input
                 Row(
                   children: [
+                    if (!_isEditing) ...[
+                      InkWell(
+                        onTap: () => setState(() => _type = null),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.arrow_back_rounded, size: 15, color: Color(0xFF475569)),
+                              SizedBox(width: 4),
+                              Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     const Text(
                       'New GC',
                       style: TextStyle(
@@ -2834,33 +2857,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildGcTypeChoiceCards(isMobile),
-                                  if (_type == 'Retail') ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFECFDF5),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: const Color(0xFFA7F3D0)),
-                                      ),
-                                      child: const Row(
-                                        children: [
-                                          Icon(Icons.inventory_2_rounded, size: 16, color: Color(0xFF059669)),
-                                          SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              'Own Use Mode • Auto-selected BELL- • Phone fields open • Quick Add defaults to URP',
-                                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  if (isMobile && _type != 'Retail') _buildMobileE2EwbHero(),
+                            if (isMobile && _type != 'Retail') ...[
+                              _buildMobileE2EwbHero(),
+                              const SizedBox(height: 12),
+                            ],
 
                         // Card 1: Compact Booking Strip (Smart Accordion on mobile, full strip on desktop)
                         Builder(
@@ -4652,6 +4652,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       ),
       child: Row(
         children: [
+          if (!_isEditing) ...[
+            InkWell(
+              onTap: () => setState(() => _type = null),
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.arrow_back_rounded, size: 19, color: Color(0xFF334155)),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -5164,132 +5175,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildGcTypeChoiceCards(bool isMobile) {
-    final isRegular = _type == 'Regular';
-    final isOwnUse = _type == 'Retail';
-
-    Widget buildCard({
-      required String title,
-      required String subtitle,
-      required IconData icon,
-      required bool selected,
-      required Color accent,
-      required Color bg,
-      required VoidCallback onTap,
-    }) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 11 : 13),
-          decoration: BoxDecoration(
-            color: selected ? bg : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? accent : (_type == null ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0)),
-              width: selected ? 2 : 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (selected ? accent : const Color(0xFF0F172A)).withValues(alpha: selected ? 0.12 : 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: selected ? accent : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 19, color: selected ? Colors.white : const Color(0xFF64748B)),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: isMobile ? 13 : 14,
-                        fontWeight: FontWeight.w900,
-                        color: selected ? accent : const Color(0xFF0F172A),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                size: 20,
-                color: selected ? accent : const Color(0xFFCBD5E1),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_type == null)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6, left: 2),
-            child: Row(
-              children: [
-                Icon(Icons.touch_app_rounded, size: 14, color: Color(0xFFB45309)),
-                SizedBox(width: 5),
-                Text(
-                  'SELECT BOOKING TYPE (MANDATORY) *',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFB45309), letterSpacing: 0.5),
-                ),
-              ],
-            ),
-          ),
-        Row(
-          children: [
-            Expanded(
-              child: buildCard(
-                title: 'Regular GC',
-                subtitle: 'B2B / Fireworks • AP or BELL',
-                icon: Icons.business_rounded,
-                selected: isRegular,
-                accent: const Color(0xFF2563EB),
-                bg: const Color(0xFFEFF6FF),
-                onTap: () => _selectGcType('Regular'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: buildCard(
-                title: 'Own Use',
-                subtitle: 'Counter / Personal • Auto BELL-',
-                icon: Icons.inventory_2_rounded,
-                selected: isOwnUse,
-                accent: const Color(0xFF059669),
-                bg: const Color(0xFFECFDF5),
-                onTap: () => _selectGcType('Retail'),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
