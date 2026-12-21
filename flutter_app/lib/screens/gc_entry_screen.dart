@@ -2380,7 +2380,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       endDrawer: _buildHistoryDrawer(),
       body: (_type == null && !_isEditing)
           ? _buildGcTypeGate(isMobile)
-          : Column(
+          : (_type == 'Retail')
+              ? _buildOwnUseScreen(isMobile)
+              : Column(
         children: [
           // 1. Header Ribbon (E2 Compact Top Bar on mobile, full ribbon on desktop)
           if (isMobile)
@@ -5286,6 +5288,399 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOwnUseScreen(bool isMobile) {
+    final row = _itemRows.isNotEmpty ? _itemRows.first : null;
+    final headerGodownOptions = [
+      ..._godownNames,
+      if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
+    ];
+    final prefix = _companyMode == 'A' ? 'AP-' : 'BELL-';
+    final displayGc = (_gcNumber.startsWith('AP-') || _gcNumber.startsWith('BELL-') || _gcNumber.startsWith('RET-'))
+        ? _gcNumber
+        : '$prefix$_gcNumber';
+    final freightVal = double.tryParse(_freightController.text) ?? 0;
+
+    return Form(
+      key: _formKey,
+      child: Container(
+        color: const Color(0xFFF0FDF4),
+        child: Column(
+          children: [
+            // Distinct Emerald Header
+            Container(
+              padding: EdgeInsets.fromLTRB(isMobile ? 14 : 24, 14, isMobile ? 14 : 24, 14),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF047857), Color(0xFF059669)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    if (!_isEditing)
+                      InkWell(
+                        onTap: () => setState(() => _type = null),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.arrow_back_rounded, size: 16, color: Colors.white),
+                              SizedBox(width: 4),
+                              Text('Change', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (!_isEditing) const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isEditing ? 'Edit Own Use • $displayGc' : 'Own Use Express Entry',
+                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+                          ),
+                          Text(
+                            'Personal / Counter Parcel • Auto BELL- • No E-Way Bill clutter',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 11.5, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        displayGc,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                          color: Color(0xFF047857),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Recent GCs',
+                      onPressed: () {
+                        _loadRecentGcs();
+                        _scaffoldKey.currentState?.openEndDrawer();
+                      },
+                      icon: const Icon(Icons.history_rounded, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Body
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(isMobile ? 12 : 20),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 980),
+                    child: Column(
+                      children: [
+                        // Card 1: Sender & Receiver
+                        _buildSwissCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.people_alt_rounded, size: 17, color: Color(0xFF059669)),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    '1. SENDER & RECEIVER (URP READY)',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF047857), letterSpacing: 0.6),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              if (isMobile) ...[
+                                _buildOwnUsePartyField(isConsignor: true),
+                                const SizedBox(height: 12),
+                                _buildOwnUsePartyField(isConsignor: false),
+                              ] else
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: _buildOwnUsePartyField(isConsignor: true)),
+                                    const SizedBox(width: 16),
+                                    Expanded(child: _buildOwnUsePartyField(isConsignor: false)),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Card 2: Godown, Parcel & Freight
+                        _buildSwissCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.inventory_2_rounded, size: 17, color: Color(0xFF059669)),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    '2. GODOWN, PARCEL & FREIGHT',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF047857), letterSpacing: 0.6),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 220,
+                                    child: DropdownButtonFormField<String>(
+                                      key: ValueKey('own-godown-$_defaultGodown'),
+                                      initialValue: headerGodownOptions.contains(_defaultGodown) ? _defaultGodown : null,
+                                      hint: const Text('Select Godown *'),
+                                      decoration: const InputDecoration(labelText: 'Godown *', border: OutlineInputBorder(), isDense: true),
+                                      items: headerGodownOptions.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+                                      onChanged: (v) {
+                                        if (v == null) return;
+                                        setState(() {
+                                          _defaultGodown = v;
+                                          for (final r in _itemRows) {
+                                            r.godownController.text = v;
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  if (row != null) ...[
+                                    SizedBox(
+                                      width: isMobile ? double.infinity : 260,
+                                      child: TextFormField(
+                                        controller: row.descriptionController,
+                                        decoration: const InputDecoration(labelText: 'Item / Parcel Description', border: OutlineInputBorder(), isDense: true),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: isMobile ? 140 : 130,
+                                      child: TextFormField(
+                                        controller: row.articlesController,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(labelText: 'Cases / Pkgs *', border: OutlineInputBorder(), isDense: true),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: isMobile ? 150 : 140,
+                                      child: DropdownButtonFormField<String>(
+                                        key: ValueKey('own-unit-${row.units}'),
+                                        initialValue: row.units,
+                                        decoration: const InputDecoration(labelText: 'Units', border: OutlineInputBorder(), isDense: true),
+                                        items: const ['Case', 'Box', 'Bundle', 'Bag', 'Parcel']
+                                            .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                                            .toList(),
+                                        onChanged: (v) => setState(() => row.units = v ?? 'Case'),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 210,
+                                    child: DropdownButtonFormField<String>(
+                                      key: ValueKey('own-ftype-$_freightType'),
+                                      initialValue: _freightType,
+                                      decoration: const InputDecoration(labelText: 'Payment Type *', border: OutlineInputBorder(), isDense: true),
+                                      items: const ['To Pay', 'Paid']
+                                          .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                                          .toList(),
+                                      onChanged: (v) => setState(() => _freightType = v ?? 'To Pay'),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 200,
+                                    child: TextFormField(
+                                      controller: _freightController,
+                                      keyboardType: TextInputType.number,
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Freight Amount (₹)',
+                                        prefixText: '₹ ',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: isMobile ? double.infinity : 360,
+                                    child: TextFormField(
+                                      controller: _remarksController,
+                                      decoration: const InputDecoration(labelText: 'Remarks (Optional)', border: OutlineInputBorder(), isDense: true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Emerald Footer Bar
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 24, vertical: 12),
+              color: const Color(0xFF064E3B),
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$displayGc • $_freightType',
+                          style: const TextStyle(color: Color(0xFFA7F3D0), fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          '₹${freightVal.toStringAsFixed(0)}',
+                          style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900),
+                        ),
+                      ],
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _isSubmitting ? null : _saveGC,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        elevation: 0,
+                      ),
+                      icon: _isSubmitting
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : const Icon(Icons.check_circle_rounded, size: 18),
+                      label: Text(
+                        _isEditing ? 'Update Own Use' : 'Save Own Use ($displayGc)',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOwnUsePartyField({required bool isConsignor}) {
+    final phoneCtrl = isConsignor ? _senderPhoneController : _receiverPhoneController;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: KeyedSubtree(
+                key: ValueKey('own-${isConsignor ? 'cnor' : 'cnee'}-$_partyAutocompleteEpoch'),
+                child: isConsignor
+                    ? Autocomplete<Consignor>(
+                        displayStringForOption: (c) => c.name,
+                        initialValue: _selectedConsignor != null ? TextEditingValue(text: _selectedConsignor!.name) : TextEditingValue.empty,
+                        optionsBuilder: (v) {
+                          final q = v.text.trim().toLowerCase();
+                          if (q.isEmpty) return const Iterable<Consignor>.empty();
+                          return _consignors.where((c) => c.name.toLowerCase().contains(q) || (c.phone?.contains(q) ?? false));
+                        },
+                        onSelected: (sel) => setState(() {
+                          _selectedConsignor = sel;
+                          _senderPhoneController.text = sel.phone ?? '';
+                        }),
+                        fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
+                          controller: ctrl,
+                          focusNode: focus,
+                          decoration: const InputDecoration(labelText: 'Sender (Consignor) *', border: OutlineInputBorder(), isDense: true),
+                        ),
+                      )
+                    : Autocomplete<Consignee>(
+                        displayStringForOption: (c) => '${c.name}${c.city != null && c.city!.isNotEmpty ? ' (${c.city})' : ''}',
+                        initialValue: _selectedConsignee != null ? TextEditingValue(text: _selectedConsignee!.name) : TextEditingValue.empty,
+                        optionsBuilder: (v) {
+                          final q = v.text.trim().toLowerCase();
+                          if (q.isEmpty) return const Iterable<Consignee>.empty();
+                          return _consignees.where((c) =>
+                              c.name.toLowerCase().contains(q) ||
+                              (c.city?.toLowerCase().contains(q) ?? false) ||
+                              (c.phone?.contains(q) ?? false));
+                        },
+                        onSelected: (sel) => setState(() {
+                          _selectedConsignee = sel;
+                          _receiverPhoneController.text = sel.phone ?? '';
+                        }),
+                        fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
+                          controller: ctrl,
+                          focusNode: focus,
+                          decoration: const InputDecoration(labelText: 'Receiver (Consignee) *', border: OutlineInputBorder(), isDense: true),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _openQuickAddPartyDialog(isConsignor: isConsignor),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w800)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF047857),
+                side: const BorderSide(color: Color(0xFFA7F3D0)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: phoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+            labelText: isConsignor ? 'Sender Mobile' : 'Receiver Mobile',
+            hintText: '10-digit mobile',
+            prefixIcon: const Icon(Icons.phone_outlined, size: 17),
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
         ),
       ],
     );

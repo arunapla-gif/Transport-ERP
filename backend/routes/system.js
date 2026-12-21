@@ -91,12 +91,12 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.129",
-      buildNumber: 130,
+      version: "1.0.130",
+      buildNumber: 131,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• GC Entry: Fixed empty auto-draft skipping the full-screen Regular GC vs Own Use chooser"
+      releaseNotes: "• Own Use Express Entry: Dedicated Emerald-themed counter screen (Sender/Receiver URP-ready, open Mobile fields, mandatory Godown, Freight & Save)"
     },
     windows: {
       version: winManifest.version,
@@ -637,7 +637,7 @@ router.getLatestPlatformBuilds = async function getLatestPlatformBuilds() {
   const webVersion = getPublishedWebVersion();
   return {
     Web: webVersion.buildNumber,
-    Android: 130,
+    Android: 131,
     Windows: winManifest.buildNumber,
     macOS: macManifest.buildNumber,
   };
