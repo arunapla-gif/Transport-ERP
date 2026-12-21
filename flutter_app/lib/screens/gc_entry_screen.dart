@@ -2937,19 +2937,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                   child: Text(_time.format(context)),
                                 ),
                               );
-                              final typeField = DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                value: _type,
-                                hint: const Text('Select Type *', style: TextStyle(fontSize: 12.5, color: Color(0xFFB45309), fontWeight: FontWeight.w700)),
+                              final typeField = InputDecorator(
                                 decoration: const InputDecoration(labelText: 'Type *', border: OutlineInputBorder()),
-                                items: {
-                                  'Regular',
-                                  'Retail',
-                                  if (_type != null && _type!.isNotEmpty) _type!,
-                                }.map((y) => DropdownMenuItem(value: y, child: Text(y == 'Retail' ? 'Own Use' : y))).toList(),
-                                onChanged: (v) {
-                                  if (v != null) _selectGcType(v);
-                                },
+                                child: const Text('Regular', style: TextStyle(fontWeight: FontWeight.w700)),
                               );
                               final fyField = DropdownButtonFormField<String>(
                                 isExpanded: true,
@@ -3029,33 +3019,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       'Consignor',
                                       Icons.business_outlined,
                                       kIndigo600,
-                                      trailing: ExcludeFocusTraversal(
-                                        child: InkWell(
-                                          onTap: () => setState(() => _showSenderPhone = !_showSenderPhone),
-                                          borderRadius: BorderRadius.circular(6),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: Checkbox(
-                                                    value: _showSenderPhone,
-                                                    onChanged: (v) => setState(() => _showSenderPhone = v ?? false),
-                                                    activeColor: kIndigo600,
-                                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                    visualDensity: VisualDensity.compact,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                const Text('Phone', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
                                     ),
                                     Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3300,33 +3263,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       'Consignee',
                                       Icons.location_on_outlined,
                                       const Color(0xFF059669),
-                                      trailing: ExcludeFocusTraversal(
-                                        child: InkWell(
-                                          onTap: () => setState(() => _showReceiverPhone = !_showReceiverPhone),
-                                          borderRadius: BorderRadius.circular(6),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: Checkbox(
-                                                    value: _showReceiverPhone,
-                                                    onChanged: (v) => setState(() => _showReceiverPhone = v ?? false),
-                                                    activeColor: const Color(0xFF059669),
-                                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                    visualDensity: VisualDensity.compact,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                const Text('Phone', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
                                     ),
                                     Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -5030,6 +4966,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         if (switchToBell) {
           _companyMode = 'B';
         }
+      } else {
+        _showSenderPhone = false;
+        _showReceiverPhone = false;
       }
     });
     if (switchToBell) {
