@@ -2365,7 +2365,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       key: _scaffoldKey,
       backgroundColor: kSlate50,
       endDrawer: _buildHistoryDrawer(),
-      body: Column(
+      body: (_type == null && !_isEditing)
+          ? _buildGcTypeGate(isMobile)
+          : Column(
         children: [
           // 1. Header Ribbon (E2 Compact Top Bar on mobile, full ribbon on desktop)
           if (isMobile)
@@ -2812,14 +2814,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                           floatingLabelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kIndigo600),
                         ),
                       ),
-                      child: (_type == null && !_isEditing)
-                          ? _buildGcTypeGate(isMobile)
-                          : Form(
-                              key: _formKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildGcTypeChoiceCards(isMobile),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildGcTypeChoiceCards(isMobile),
                                   if (_type == 'Retail') ...[
                                     const SizedBox(height: 10),
                                     Container(
@@ -5095,36 +5095,57 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       ),
     ];
 
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: isMobile ? 20 : 48),
+    return SafeArea(
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
-          child: Column(
-            children: [
-              const Text(
-                'Choose GC Booking Type',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Select Regular GC or Own Use to open the booking form',
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 24),
-              if (isMobile) ...[
-                cards[0],
-                const SizedBox(height: 14),
-                cards[1],
-              ] else
-                Row(
-                  children: [
-                    Expanded(child: cards[0]),
-                    const SizedBox(width: 20),
-                    Expanded(child: cards[1]),
-                  ],
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 32, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.history_rounded, size: 16, color: kIndigo600),
+                    label: const Text('Recent GCs', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () {
+                      _loadRecentGcs();
+                      _scaffoldKey.currentState?.openEndDrawer();
+                    },
+                  ),
                 ),
-            ],
+                const SizedBox(height: 18),
+                const Text(
+                  'New GC Booking',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Choose Regular GC or Own Use to open the booking screen',
+                  style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 28),
+                if (isMobile) ...[
+                  cards[0],
+                  const SizedBox(height: 14),
+                  cards[1],
+                ] else
+                  Row(
+                    children: [
+                      Expanded(child: cards[0]),
+                      const SizedBox(width: 20),
+                      Expanded(child: cards[1]),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
