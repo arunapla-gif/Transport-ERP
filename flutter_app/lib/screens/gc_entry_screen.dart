@@ -318,7 +318,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   bool get _isEditing => _editingGcId != null || widget.initialGc != null;
 
   Future<void> _saveDraft() async {
-    if (_isEditing) return;
+    if (_isEditing || _type == null) return;
+    final hasMeaningfulInput = _selectedConsignor != null ||
+        _selectedConsignee != null ||
+        _ewbNumberController.text.trim().isNotEmpty ||
+        _invoiceNumberController.text.trim().isNotEmpty;
+    if (!hasMeaningfulInput) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final draft = {
@@ -364,6 +369,14 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       final draftStr = prefs.getString('gcDraft');
       if (draftStr != null) {
         final draft = jsonDecode(draftStr);
+        final hasMeaningfulInput = draft['consignorId'] != null ||
+            draft['consigneeId'] != null ||
+            (draft['ewbNumber'] ?? '').toString().trim().isNotEmpty ||
+            (draft['invoiceNumber'] ?? '').toString().trim().isNotEmpty;
+        if (!hasMeaningfulInput) {
+          await prefs.remove('gcDraft');
+          return;
+        }
         setState(() {
           _companyMode = draft['companyMode'] ?? 'A';
           _type = draft['type']?.toString();
