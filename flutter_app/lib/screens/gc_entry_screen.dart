@@ -983,6 +983,34 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         return;
       }
 
+      final String cleanSenderPhone = _showSenderPhone && _senderPhoneController.text.trim().isNotEmpty
+          ? (_normalizeIndianMobile(_senderPhoneController.text.trim()) ?? '')
+          : '';
+      if (_showSenderPhone && _senderPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanSenderPhone)) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid 10-digit Sender mobile number.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      final String cleanReceiverPhone = _showReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty
+          ? (_normalizeIndianMobile(_receiverPhoneController.text.trim()) ?? '')
+          : '';
+      if (_showReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanReceiverPhone)) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid 10-digit Receiver mobile number.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
       final payload = {
         'gcNumber': fullGc,
         'financialYear': _financialYear,
@@ -990,9 +1018,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'date': _date.toIso8601String(),
         'time': '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
         'consignorId': _selectedConsignor?.id,
-        'senderContactPhone': _showSenderPhone ? _senderPhoneController.text.trim() : '',
+        'senderContactPhone': cleanSenderPhone,
         'consigneeId': _selectedConsignee?.id,
-        'receiverContactPhone': _showReceiverPhone ? _receiverPhoneController.text.trim() : '',
+        'receiverContactPhone': cleanReceiverPhone,
         'isTranshipment': _isTranshipment,
         'transhipmentHub': _isTranshipment ? _transhipmentHubController.text.trim().toUpperCase() : null,
         'transhipmentTransport': _isTranshipment && _transhipmentTransportController.text.trim().isNotEmpty
@@ -1023,6 +1051,16 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         savedGc = await ApiService.updateGc(editId, payload);
       } else {
         savedGc = await ApiService.createGc(payload);
+      }
+
+      if (cleanSenderPhone.isNotEmpty || cleanReceiverPhone.isNotEmpty) {
+        ApiService.clearMasterCache();
+        _updatePartyDeliveryPhonesInMemory(
+          consignorId: _selectedConsignor?.id,
+          senderPhone: cleanSenderPhone,
+          consigneeId: _selectedConsignee?.id,
+          receiverPhone: cleanReceiverPhone,
+        );
       }
 
       if (mounted) {
@@ -1906,6 +1944,136 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         ],
       ),
       child: child,
+    );
+  }
+
+  static List<String> _mergeDeliveryPhoneFirst(List<String> existing, String phone) {
+    final clean = phone.trim();
+    if (clean.isEmpty) return existing;
+    return [clean, ...existing.where((p) => p.trim() != clean)];
+  }
+
+  void _updatePartyDeliveryPhonesInMemory({
+    int? consignorId,
+    String senderPhone = '',
+    int? consigneeId,
+    String receiverPhone = '',
+  }) {
+    if (consignorId != null && senderPhone.isNotEmpty) {
+      final idx = _consignors.indexWhere((c) => c.id == consignorId);
+      if (idx != -1) {
+        final old = _consignors[idx];
+        final updated = Consignor.fromJson({
+          ...old.toJson(),
+          'id': old.id,
+          'deliveryPhones': _mergeDeliveryPhoneFirst(old.deliveryPhones, senderPhone),
+        });
+        _consignors[idx] = updated;
+        if (_selectedConsignor?.id == consignorId) _selectedConsignor = updated;
+      }
+    }
+    if (consigneeId != null && receiverPhone.isNotEmpty) {
+      final idx = _consignees.indexWhere((c) => c.id == consigneeId);
+      if (idx != -1) {
+        final old = _consignees[idx];
+        final updated = Consignee.fromJson({
+          ...old.toJson(),
+          'id': old.id,
+          'deliveryPhones': _mergeDeliveryPhoneFirst(old.deliveryPhones, receiverPhone),
+        });
+        _consignees[idx] = updated;
+        if (_selectedConsignee?.id == consigneeId) _selectedConsignee = updated;
+      }
+    }
+  }
+
+  Widget _buildPhoneToggleCheckbox({
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: Checkbox(
+                value: value,
+                onChanged: (v) => onChanged(v ?? false),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              'Phone',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: value ? kIndigo600 : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeliveryPhoneChips({
+    required List<String> phones,
+    required TextEditingController controller,
+  }) {
+    if (phones.isEmpty) return const SizedBox.shrink();
+    final current = controller.text.trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (int i = 0; i < phones.length; i++)
+            Builder(
+              builder: (context) {
+                final ph = phones[i];
+                final isLast = i == 0;
+                final isSelected = current == ph;
+                return InkWell(
+                  onTap: () => setState(() => controller.text = ph),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? kIndigo600
+                          : (isLast ? const Color(0xFFFEF3C7) : const Color(0xFFF1F5F9)),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isSelected
+                            ? kIndigo600
+                            : (isLast ? const Color(0xFFF59E0B) : const Color(0xFFCBD5E1)),
+                      ),
+                    ),
+                    child: Text(
+                      isLast ? '★ Last: $ph' : 'Ph ${i + 1}: $ph',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: isLast || isSelected ? FontWeight.w700 : FontWeight.w600,
+                        color: isSelected
+                            ? Colors.white
+                            : (isLast ? const Color(0xFF92400E) : const Color(0xFF334155)),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -3019,6 +3187,13 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       'Consignor',
                                       Icons.business_outlined,
                                       kIndigo600,
+                                      trailing: _buildPhoneToggleCheckbox(
+                                        value: _showSenderPhone,
+                                        onChanged: (v) => setState(() {
+                                          _showSenderPhone = v;
+                                          if (!v) _senderPhoneController.clear();
+                                        }),
+                                      ),
                                     ),
                                     Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3041,7 +3216,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                             onSelected: (Consignor selection) {
                                               setState(() {
                                                 _selectedConsignor = selection;
-                                                _senderPhoneController.text = selection.phone ?? '';
+                                                _senderPhoneController.clear();
                                                 if (_selectedConsignee != null) _mobExpandParties = false;
                                               });
                                             },
@@ -3151,14 +3326,20 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       const SizedBox(height: 10),
                                       TextFormField(
                                         controller: _senderPhoneController,
-                                        decoration: InputDecoration(
-                                          labelText: 'Sender Phone (B2C)',
-                                          hintText: _selectedConsignor?.phone ?? 'Enter mobile number',
-                                          border: const OutlineInputBorder(),
-                                          prefixIcon: const Icon(Icons.phone, size: 16),
+                                        onChanged: (_) => setState(() {}),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Sender Delivery Phone',
+                                          hintText: 'Enter delivery mobile number',
+                                          border: OutlineInputBorder(),
+                                          prefixIcon: Icon(Icons.phone, size: 16),
                                         ),
                                         keyboardType: TextInputType.phone,
                                       ),
+                                      if (_selectedConsignor != null)
+                                        _buildDeliveryPhoneChips(
+                                          phones: _selectedConsignor!.deliveryPhones,
+                                          controller: _senderPhoneController,
+                                        ),
                                     ],
                                     if (_selectedConsignor != null) ...[
                                       const SizedBox(height: 8),
@@ -3263,6 +3444,13 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       'Consignee',
                                       Icons.location_on_outlined,
                                       const Color(0xFF059669),
+                                      trailing: _buildPhoneToggleCheckbox(
+                                        value: _showReceiverPhone,
+                                        onChanged: (v) => setState(() {
+                                          _showReceiverPhone = v;
+                                          if (!v) _receiverPhoneController.clear();
+                                        }),
+                                      ),
                                     ),
                                     Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3285,7 +3473,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                             onSelected: (Consignee selection) {
                                               setState(() {
                                                 _selectedConsignee = selection;
-                                                _receiverPhoneController.text = selection.phone ?? '';
+                                                _receiverPhoneController.clear();
                                                 if (_selectedConsignor != null) _mobExpandParties = false;
                                               });
                                             },
@@ -3394,14 +3582,20 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       const SizedBox(height: 10),
                                       TextFormField(
                                         controller: _receiverPhoneController,
-                                        decoration: InputDecoration(
-                                          labelText: 'Receiver Phone (B2C)',
-                                          hintText: _selectedConsignee?.phone ?? 'Enter mobile number',
-                                          border: const OutlineInputBorder(),
-                                          prefixIcon: const Icon(Icons.phone, size: 16),
+                                        onChanged: (_) => setState(() {}),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Receiver Delivery Phone',
+                                          hintText: 'Enter delivery mobile number',
+                                          border: OutlineInputBorder(),
+                                          prefixIcon: Icon(Icons.phone, size: 16),
                                         ),
                                         keyboardType: TextInputType.phone,
                                       ),
+                                      if (_selectedConsignee != null)
+                                        _buildDeliveryPhoneChips(
+                                          phones: _selectedConsignee!.deliveryPhones,
+                                          controller: _receiverPhoneController,
+                                        ),
                                     ],
                                     if (_selectedConsignee != null) ...[
                                       const SizedBox(height: 8),

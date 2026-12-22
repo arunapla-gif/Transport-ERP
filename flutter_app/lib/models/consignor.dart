@@ -18,6 +18,7 @@ class Consignor {
   final bool isActive;
   final List<Map<String, dynamic>> addresses;
   final List<String> tradeNames;
+  final List<String> deliveryPhones;
   final int? parentId;
 
   Consignor({
@@ -40,6 +41,7 @@ class Consignor {
     this.isActive = true,
     this.addresses = const [],
     this.tradeNames = const [],
+    this.deliveryPhones = const [],
     this.parentId,
   });
 
@@ -72,6 +74,15 @@ class Consignor {
       }
     }
 
+    final List<String> parsedDeliveryPhones = [];
+    if (json['deliveryPhones'] is List) {
+      for (final p in (json['deliveryPhones'] as List)) {
+        if (p != null && p.toString().trim().isNotEmpty) {
+          parsedDeliveryPhones.add(p.toString().trim());
+        }
+      }
+    }
+
     return Consignor(
       id: int.tryParse(json['id']?.toString() ?? '') ?? 0,
       name: json['name']?.toString() ?? json['displayName']?.toString() ?? 'Unnamed Consignor',
@@ -92,6 +103,7 @@ class Consignor {
       isActive: json['isActive'] != false,
       addresses: parsedAddresses,
       tradeNames: parsedTradeNames,
+      deliveryPhones: parsedDeliveryPhones,
       parentId: json['parentId'] != null ? int.tryParse(json['parentId'].toString()) : null,
     );
   }
@@ -117,6 +129,7 @@ class Consignor {
       'isActive': isActive,
       'addresses': addresses,
       'tradeNames': tradeNames,
+      'deliveryPhones': deliveryPhones,
       'parentId': parentId,
     };
   }

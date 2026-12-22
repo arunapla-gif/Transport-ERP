@@ -1063,6 +1063,28 @@ function validateEwbCompanyMatch(gcNumber, ewbRawData) {
   return null;
 }
 
+function normalizeIndianMobile(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+async function recordPartyDeliveryPhone(partyModel, partyId, rawPhone) {
+  const clean = normalizeIndianMobile(rawPhone);
+  if (!partyId || !/^[6-9]\d{9}$/.test(clean)) return;
+  try {
+    const party = await partyModel.findUnique({ where: { id: partyId }, select: { deliveryPhones: true } });
+    if (!party) return;
+    const prev = Array.isArray(party.deliveryPhones) ? party.deliveryPhones.map((x) => String(x).trim()).filter(Boolean) : [];
+    const next = [clean, ...prev.filter((p) => p !== clean)].slice(0, 10);
+    await partyModel.update({ where: { id: partyId }, data: { deliveryPhones: next } });
+  } catch (e) {
+    console.error('Failed to record delivery phone:', e.message);
+  }
+}
+
 app.post('/api/gcs', async (req, res) => {
   try {
     let { goods, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, branch = 'MAIN', ...gcData } = req.body;
@@ -1137,6 +1159,12 @@ app.post('/api/gcs', async (req, res) => {
         trackingLogs: true
       }
     });
+    if (gc.consignorId && gc.senderContactPhone) {
+      await recordPartyDeliveryPhone(prisma.consignor, gc.consignorId, gc.senderContactPhone);
+    }
+    if (gc.consigneeId && gc.receiverContactPhone) {
+      await recordPartyDeliveryPhone(prisma.consignee, gc.consigneeId, gc.receiverContactPhone);
+    }
     res.json(gc);
   } catch (error) {
     console.error("Error creating GC:", error);
@@ -1217,6 +1245,12 @@ app.put('/api/gcs/:id', async (req, res) => {
         consignee: true
       }
     });
+    if (gc.consignorId && gc.senderContactPhone) {
+      await recordPartyDeliveryPhone(prisma.consignor, gc.consignorId, gc.senderContactPhone);
+    }
+    if (gc.consigneeId && gc.receiverContactPhone) {
+      await recordPartyDeliveryPhone(prisma.consignee, gc.consigneeId, gc.receiverContactPhone);
+    }
     if (prevGc) {
       const oldTotal = parseFloat(prevGc.freightTotal || 0);
       const newTotal = parseFloat(gc.freightTotal || 0);

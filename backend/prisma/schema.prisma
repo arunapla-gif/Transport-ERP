@@ -28,6 +28,7 @@ model Consignor {
   migrationType String? @default("MANUAL")
   addresses Json? @default("[]")
   tradeNames Json? @default("[]")
+  deliveryPhones Json? @default("[]")
   legalName  String?
   panNumber  String?
   isActive   Boolean? @default(true)
@@ -58,6 +59,7 @@ model Consignee {
   migrationType String? @default("MANUAL")
   addresses Json? @default("[]")
   tradeNames Json? @default("[]")
+  deliveryPhones Json? @default("[]")
   legalName  String?
   panNumber  String?
   isActive   Boolean? @default(true)

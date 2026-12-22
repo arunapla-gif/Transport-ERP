@@ -99,6 +99,9 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   final TextEditingController _stateCodeController = TextEditingController();
   final TextEditingController _pincodeController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _deliveryPh1Ctrl = TextEditingController();
+  final TextEditingController _deliveryPh2Ctrl = TextEditingController();
+  final TextEditingController _deliveryPh3Ctrl = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _groupController = TextEditingController();
 
@@ -146,6 +149,9 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
     _stateCodeController.dispose();
     _pincodeController.dispose();
     _phoneController.dispose();
+    _deliveryPh1Ctrl.dispose();
+    _deliveryPh2Ctrl.dispose();
+    _deliveryPh3Ctrl.dispose();
     _emailController.dispose();
     _groupController.dispose();
     super.dispose();
@@ -411,6 +417,20 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                 : (rawGstin.isEmpty ? null : rawGstin)),
         'panNumber': _panNumberController.text.trim().toUpperCase(),
         'phone': _phoneController.text.trim(),
+        'deliveryPhones': [
+          _deliveryPh1Ctrl.text,
+          _deliveryPh2Ctrl.text,
+          _deliveryPh3Ctrl.text,
+        ]
+            .map((raw) {
+              final d = raw.replaceAll(RegExp(r'\D'), '');
+              if (d.length == 12 && d.startsWith('91')) return d.substring(2);
+              if (d.length == 11 && d.startsWith('0')) return d.substring(1);
+              return d;
+            })
+            .where((d) => d.isNotEmpty)
+            .toSet()
+            .toList(),
         'email': _emailController.text.trim(),
         'group': _groupController.text.trim(),
         'addresses': _addresses,
@@ -460,6 +480,10 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
               ? p.gstin!.substring(2, 12)
               : '');
       _phoneController.text = p.phone ?? '';
+      final dPhones = p.deliveryPhones;
+      _deliveryPh1Ctrl.text = dPhones.isNotEmpty ? dPhones[0] : '';
+      _deliveryPh2Ctrl.text = dPhones.length > 1 ? dPhones[1] : '';
+      _deliveryPh3Ctrl.text = dPhones.length > 2 ? dPhones[2] : '';
       _emailController.text = p.email ?? '';
       _groupController.text = p.group ?? '';
       _addresses = List<Map<String, dynamic>>.from(
@@ -568,6 +592,9 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
       _stateCodeController.clear();
       _pincodeController.clear();
       _phoneController.clear();
+      _deliveryPh1Ctrl.clear();
+      _deliveryPh2Ctrl.clear();
+      _deliveryPh3Ctrl.clear();
       _emailController.clear();
       _groupController.clear();
     });
@@ -1377,7 +1404,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                     const SizedBox(width: 18),
                     Expanded(
                       child: _denseField(
-                        label: 'Phone Number${_isRetail ? ' *' : ''}',
+                        label: 'Office Master Phone${_isRetail ? ' *' : ''}',
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
                       ),
@@ -1400,7 +1427,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                 ),
                 const SizedBox(height: 12),
                 _denseField(
-                  label: 'Phone Number${_isRetail ? ' *' : ''}',
+                  label: 'Office Master Phone${_isRetail ? ' *' : ''}',
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                 ),
@@ -1409,6 +1436,55 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                   label: 'Email Address',
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
+                ),
+              ],
+
+              const SizedBox(height: 14),
+              if (isDesktop)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _denseField(
+                        label: 'Delivery Ph 1 (Last Used)',
+                        controller: _deliveryPh1Ctrl,
+                        keyboardType: TextInputType.phone,
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: _denseField(
+                        label: 'Delivery Ph 2',
+                        controller: _deliveryPh2Ctrl,
+                        keyboardType: TextInputType.phone,
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: _denseField(
+                        label: 'Delivery Ph 3',
+                        controller: _deliveryPh3Ctrl,
+                        keyboardType: TextInputType.phone,
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                _denseField(
+                  label: 'Delivery Ph 1 (Last Used)',
+                  controller: _deliveryPh1Ctrl,
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 10),
+                _denseField(
+                  label: 'Delivery Ph 2',
+                  controller: _deliveryPh2Ctrl,
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 10),
+                _denseField(
+                  label: 'Delivery Ph 3',
+                  controller: _deliveryPh3Ctrl,
+                  keyboardType: TextInputType.phone,
                 ),
               ],
 
