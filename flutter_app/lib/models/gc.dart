@@ -154,18 +154,26 @@ class Gc {
       gcNumber: json['gcNumber']?.toString() ?? '',
       date: json['date']?.toString() ?? DateTime.now().toIso8601String(),
       consignorId: json['consignorId'] != null ? int.tryParse(json['consignorId'].toString()) : null,
-      consignorName: json['consignorName']?.toString() ?? json['consignor']?['name']?.toString() ?? 'N/A',
+      consignorName: (json['senderDisplayName']?.toString().trim().isNotEmpty == true)
+          ? json['senderDisplayName'].toString().trim()
+          : (json['consignorName']?.toString() ?? json['consignor']?['name']?.toString() ?? 'N/A'),
       consignorGstin: json['consignorGstin']?.toString() ?? json['consignor']?['gstin']?.toString(),
       senderPhone: json['senderContactPhone']?.toString() ?? json['senderPhone']?.toString() ?? json['consignor']?['phone']?.toString(),
       consigneeId: json['consigneeId'] != null ? int.tryParse(json['consigneeId'].toString()) : null,
-      consigneeName: json['consigneeName']?.toString() ?? json['consignee']?['name']?.toString() ?? 'N/A',
+      consigneeName: (json['receiverDisplayName']?.toString().trim().isNotEmpty == true)
+          ? json['receiverDisplayName'].toString().trim()
+          : (json['consigneeName']?.toString() ?? json['consignee']?['name']?.toString() ?? 'N/A'),
       consigneeGstin: json['consigneeGstin']?.toString() ?? json['consignee']?['gstin']?.toString(),
       receiverPhone: json['receiverContactPhone']?.toString() ?? json['receiverPhone']?.toString() ?? json['consignee']?['phone']?.toString(),
       isTranshipment: json['isTranshipment'] == true,
       transhipmentHub: json['transhipmentHub']?.toString(),
       transhipmentTransport: json['transhipmentTransport']?.toString(),
-      fromLocation: json['fromLocation']?.toString() ?? json['consignor']?['city']?.toString() ?? 'SIVAKASI',
-      toLocation: json['toLocation']?.toString() ?? json['consignee']?['city']?.toString() ?? 'DESTINATION',
+      fromLocation: (json['senderCity']?.toString().trim().isNotEmpty == true)
+          ? json['senderCity'].toString().trim()
+          : (json['fromLocation']?.toString() ?? json['consignor']?['city']?.toString() ?? 'SIVAKASI'),
+      toLocation: (json['receiverCity']?.toString().trim().isNotEmpty == true)
+          ? json['receiverCity'].toString().trim()
+          : (json['toLocation']?.toString() ?? json['consignee']?['city']?.toString() ?? 'DESTINATION'),
       vehicleNumber: json['vehicleNumber']?.toString() ??
           json['vehicle']?['vehicleNumber']?.toString() ??
           json['vehicle']?['registrationNumber']?.toString() ??

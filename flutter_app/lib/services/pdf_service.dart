@@ -264,7 +264,9 @@ class PdfService {
       final invValStr = invValRaw != null && invValRaw > 0
           ? 'Rs. ${_formatIndianNumber(invValRaw, decimals: 0)}'
           : '-';
-      final destCity = (cnee['city'] ?? gc['destination'] ?? '-')
+      final destCity = (gc['receiverCity']?.toString().trim().isNotEmpty == true
+              ? gc['receiverCity']
+              : (cnee['city'] ?? gc['destination'] ?? '-'))
           .toString()
           .trim()
           .toUpperCase();
@@ -292,9 +294,16 @@ class PdfService {
       final goodsList = (gc['goods'] as List? ?? []);
 
       final cnorName =
-          '${cnor['name'] ?? gc['consignorName'] ?? '-'}'.trim().toUpperCase();
+          '${gc['senderDisplayName']?.toString().trim().isNotEmpty == true ? gc['senderDisplayName'] : (cnor['name'] ?? gc['consignorName'] ?? '-')}'
+              .trim()
+              .toUpperCase();
       final cnorAddr = _toTitleAddress(cnor['address'] ?? '');
-      final cnorCity = (cnor['city'] ?? originCity).toString().trim().toUpperCase();
+      final cnorCity = (gc['senderCity']?.toString().trim().isNotEmpty == true
+              ? gc['senderCity']
+              : (cnor['city'] ?? originCity))
+          .toString()
+          .trim()
+          .toUpperCase();
       final cnorGstin = (cnor['gstin'] ?? 'URP').toString().trim().toUpperCase();
       // Print phone ONLY when explicitly typed on this GC (never auto-pull from Party Master)
       final cnorPhone = (gc['senderContactPhone'] ?? gc['senderPhone'] ?? '')
@@ -302,7 +311,9 @@ class PdfService {
           .trim();
 
       final cneeName =
-          '${cnee['name'] ?? gc['consigneeName'] ?? '-'}'.trim().toUpperCase();
+          '${gc['receiverDisplayName']?.toString().trim().isNotEmpty == true ? gc['receiverDisplayName'] : (cnee['name'] ?? gc['consigneeName'] ?? '-')}'
+              .trim()
+              .toUpperCase();
       final cneeAddr = _toTitleAddress(cnee['address'] ?? '');
       final cneeGstin = (cnee['gstin'] ?? 'URP').toString().trim().toUpperCase();
       final cneePhone = (gc['receiverContactPhone'] ?? gc['receiverPhone'] ?? '')
@@ -1445,11 +1456,15 @@ class PdfService {
               .trim()
               .toUpperCase();
       final cneeName =
-          (gc['consignee']?['name'] ?? gc['consigneeName'] ?? '')
+          (gc['receiverDisplayName']?.toString().trim().isNotEmpty == true
+                  ? gc['receiverDisplayName']
+                  : (gc['consignee']?['name'] ?? gc['consigneeName'] ?? ''))
               .toString()
               .trim()
               .toUpperCase();
-      final cneeCity = (gc['consignee']?['city'] ?? '')
+      final cneeCity = (gc['receiverCity']?.toString().trim().isNotEmpty == true
+              ? gc['receiverCity']
+              : (gc['consignee']?['city'] ?? ''))
           .toString()
           .trim()
           .toUpperCase();

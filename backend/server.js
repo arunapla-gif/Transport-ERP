@@ -1085,6 +1085,64 @@ async function recordPartyDeliveryPhone(partyModel, partyId, rawPhone) {
   }
 }
 
+async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, city, phone, branch }) {
+  const cleanName = String(displayName || '').trim();
+  const cleanCity = String(city || '').trim().toUpperCase();
+  const cleanPhone = normalizeIndianMobile(phone);
+  const parsedId = partyId ? parseInt(partyId, 10) : null;
+
+  if (parsedId && Number.isInteger(parsedId)) {
+    if (cleanName) {
+      try {
+        const existing = await partyModel.findUnique({
+          where: { id: parsedId },
+          select: { name: true, tradeNames: true },
+        });
+        if (existing && existing.name.trim().toUpperCase() !== cleanName.toUpperCase()) {
+          const prevAliases = Array.isArray(existing.tradeNames)
+            ? existing.tradeNames.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          if (!prevAliases.some((a) => a.toUpperCase() === cleanName.toUpperCase())) {
+            await partyModel.update({
+              where: { id: parsedId },
+              data: { tradeNames: [...prevAliases, cleanName].slice(0, 20) },
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Failed to append alias name:', e.message);
+      }
+    }
+    return parsedId;
+  }
+
+  if (!cleanName) return null;
+
+  try {
+    const matched = await partyModel.findFirst({
+      where: { name: { equals: cleanName, mode: 'insensitive' }, isActive: true },
+      select: { id: true },
+    });
+    if (matched) return matched.id;
+
+    const created = await partyModel.create({
+      data: {
+        name: cleanName.toUpperCase(),
+        city: cleanCity || null,
+        deliveryPhones: /^[6-9]\d{9}$/.test(cleanPhone) ? [cleanPhone] : [],
+        group: 'OWN_USE',
+        migrationType: 'URP',
+        branch: branch || 'MAIN',
+      },
+      select: { id: true },
+    });
+    return created.id;
+  } catch (e) {
+    console.error('Failed to auto-create Own Use party:', e.message);
+    return null;
+  }
+}
+
 app.post('/api/gcs', async (req, res) => {
   try {
     let { goods, consignorGstin, consigneeGstin, consignorAddressPreview, consigneeAddressPreview, branch = 'MAIN', ...gcData } = req.body;
@@ -1125,6 +1183,41 @@ app.post('/api/gcs', async (req, res) => {
 
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
+
+    gcData.senderDisplayName = (gcData.senderDisplayName || '').toString().trim() || null;
+    gcData.senderCity = (gcData.senderCity || '').toString().trim().toUpperCase() || null;
+    gcData.receiverDisplayName = (gcData.receiverDisplayName || '').toString().trim() || null;
+    gcData.receiverCity = (gcData.receiverCity || '').toString().trim().toUpperCase() || null;
+
+    if (!gcData.consignorId && gcData.senderDisplayName) {
+      gcData.consignorId = await resolveOrCreateOwnUseParty(prisma.consignor, {
+        partyId: null,
+        displayName: gcData.senderDisplayName,
+        city: gcData.senderCity,
+        phone: gcData.senderContactPhone,
+        branch,
+      });
+    } else if (gcData.consignorId && gcData.senderDisplayName) {
+      await resolveOrCreateOwnUseParty(prisma.consignor, {
+        partyId: gcData.consignorId,
+        displayName: gcData.senderDisplayName,
+      });
+    }
+
+    if (!gcData.consigneeId && gcData.receiverDisplayName) {
+      gcData.consigneeId = await resolveOrCreateOwnUseParty(prisma.consignee, {
+        partyId: null,
+        displayName: gcData.receiverDisplayName,
+        city: gcData.receiverCity,
+        phone: gcData.receiverContactPhone,
+        branch,
+      });
+    } else if (gcData.consigneeId && gcData.receiverDisplayName) {
+      await resolveOrCreateOwnUseParty(prisma.consignee, {
+        partyId: gcData.consigneeId,
+        displayName: gcData.receiverDisplayName,
+      });
+    }
 
     const gc = await prisma.gC.create({
       data: {
@@ -1214,17 +1307,37 @@ app.put('/api/gcs/:id', async (req, res) => {
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
+    gcData.senderDisplayName = (gcData.senderDisplayName || '').toString().trim() || null;
+    gcData.senderCity = (gcData.senderCity || '').toString().trim().toUpperCase() || null;
+    gcData.receiverDisplayName = (gcData.receiverDisplayName || '').toString().trim() || null;
+    gcData.receiverCity = (gcData.receiverCity || '').toString().trim().toUpperCase() || null;
+
     const prevGc = await prisma.gC.findUnique({
       where: { id: parseInt(req.params.id) },
-      select: { gcNumber: true, freightTotal: true, type: true }
+      select: { gcNumber: true, freightTotal: true, type: true, branch: true }
+    });
+
+    const resolvedConsignorId = await resolveOrCreateOwnUseParty(prisma.consignor, {
+      partyId: consignorId,
+      displayName: gcData.senderDisplayName,
+      city: gcData.senderCity,
+      phone: gcData.senderContactPhone,
+      branch: prevGc?.branch || 'MAIN',
+    });
+    const resolvedConsigneeId = await resolveOrCreateOwnUseParty(prisma.consignee, {
+      partyId: consigneeId,
+      displayName: gcData.receiverDisplayName,
+      city: gcData.receiverCity,
+      phone: gcData.receiverContactPhone,
+      branch: prevGc?.branch || 'MAIN',
     });
 
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
       data: {
         ...gcData,
-        consignor: { connect: { id: parseInt(consignorId) } },
-        consignee: { connect: { id: parseInt(consigneeId) } },
+        ...(resolvedConsignorId ? { consignor: { connect: { id: resolvedConsignorId } } } : {}),
+        ...(resolvedConsigneeId ? { consignee: { connect: { id: resolvedConsigneeId } } } : {}),
         goods: {
           deleteMany: {}, // Delete all existing goods for this GC
           create: normalizedGoods.map(item => ({

@@ -111,6 +111,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   final TextEditingController _senderPhoneController = TextEditingController();
   Consignee? _selectedConsignee;
   final TextEditingController _receiverPhoneController = TextEditingController();
+  final TextEditingController _ownSenderNameController = TextEditingController();
+  final TextEditingController _ownSenderCityController = TextEditingController(text: 'SIVAKASI');
+  final TextEditingController _ownReceiverNameController = TextEditingController();
+  final TextEditingController _ownReceiverCityController = TextEditingController();
+  Consignor? _ownSenderPhoneMatch;
+  Consignee? _ownReceiverPhoneMatch;
   final TextEditingController _transhipmentHubController = TextEditingController();
   final TextEditingController _transhipmentTransportController = TextEditingController();
   DateTime _invoiceDate = DateTime.now();
@@ -222,6 +228,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       }
       _senderPhoneController.text = gc['senderContactPhone'] ?? '';
       _showSenderPhone = _senderPhoneController.text.trim().isNotEmpty;
+      _ownSenderNameController.text = (gc['senderDisplayName'] ?? gc['consignor']?['name'] ?? gc['consignorName'] ?? '').toString();
+      _ownSenderCityController.text = (gc['senderCity'] ?? gc['consignor']?['city'] ?? 'SIVAKASI').toString();
       
       if (gc['consigneeId'] != null) {
         final cneeName = gc['consignee']?['name'] ?? gc['consigneeName'] ?? '';
@@ -238,6 +246,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       }
       _receiverPhoneController.text = gc['receiverContactPhone'] ?? '';
       _showReceiverPhone = _receiverPhoneController.text.trim().isNotEmpty;
+      _ownReceiverNameController.text = (gc['receiverDisplayName'] ?? gc['consignee']?['name'] ?? gc['consigneeName'] ?? '').toString();
+      _ownReceiverCityController.text = (gc['receiverCity'] ?? gc['consignee']?['city'] ?? '').toString();
       _isTranshipment = gc['isTranshipment'] == true;
       _transhipmentHubController.text = (gc['transhipmentHub'] ?? '').toString();
       _transhipmentTransportController.text = (gc['transhipmentTransport'] ?? '').toString();
@@ -305,6 +315,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _advancePaidController.dispose();
     _senderPhoneController.dispose();
     _receiverPhoneController.dispose();
+    _ownSenderNameController.dispose();
+    _ownSenderCityController.dispose();
+    _ownReceiverNameController.dispose();
+    _ownReceiverCityController.dispose();
     _transhipmentHubController.dispose();
     _transhipmentTransportController.dispose();
     _ewbNumberController.dispose();
@@ -903,7 +917,19 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       );
       return;
     }
-    if (_selectedConsignor == null || _selectedConsignee == null) {
+    if (_type == 'Retail') {
+      if (_ownSenderNameController.text.trim().isEmpty ||
+          _ownReceiverNameController.text.trim().isEmpty ||
+          _ownReceiverCityController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter Sender Name, Receiver Name, and Receiver City.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+    } else if (_selectedConsignor == null || _selectedConsignee == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select Consignor and Consignee'), backgroundColor: Colors.orange),
       );
@@ -983,10 +1009,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         return;
       }
 
-      final String cleanSenderPhone = _showSenderPhone && _senderPhoneController.text.trim().isNotEmpty
+      final bool includeSenderPhone = _type == 'Retail' || _showSenderPhone;
+      final String cleanSenderPhone = includeSenderPhone && _senderPhoneController.text.trim().isNotEmpty
           ? (_normalizeIndianMobile(_senderPhoneController.text.trim()) ?? '')
           : '';
-      if (_showSenderPhone && _senderPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanSenderPhone)) {
+      if (includeSenderPhone && _senderPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanSenderPhone)) {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -997,10 +1024,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         return;
       }
 
-      final String cleanReceiverPhone = _showReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty
+      final bool includeReceiverPhone = _type == 'Retail' || _showReceiverPhone;
+      final String cleanReceiverPhone = includeReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty
           ? (_normalizeIndianMobile(_receiverPhoneController.text.trim()) ?? '')
           : '';
-      if (_showReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanReceiverPhone)) {
+      if (includeReceiverPhone && _receiverPhoneController.text.trim().isNotEmpty && !_isValidIndianMobile(cleanReceiverPhone)) {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -1019,8 +1047,14 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         'time': '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
         'consignorId': _selectedConsignor?.id,
         'senderContactPhone': cleanSenderPhone,
+        if (_type == 'Retail') 'senderDisplayName': _ownSenderNameController.text.trim(),
+        if (_type == 'Retail' && _ownSenderCityController.text.trim().isNotEmpty)
+          'senderCity': _ownSenderCityController.text.trim().toUpperCase(),
         'consigneeId': _selectedConsignee?.id,
         'receiverContactPhone': cleanReceiverPhone,
+        if (_type == 'Retail') 'receiverDisplayName': _ownReceiverNameController.text.trim(),
+        if (_type == 'Retail' && _ownReceiverCityController.text.trim().isNotEmpty)
+          'receiverCity': _ownReceiverCityController.text.trim().toUpperCase(),
         'isTranshipment': _isTranshipment,
         'transhipmentHub': _isTranshipment ? _transhipmentHubController.text.trim().toUpperCase() : null,
         'transhipmentTransport': _isTranshipment && _transhipmentTransportController.text.trim().isNotEmpty
@@ -1053,7 +1087,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         savedGc = await ApiService.createGc(payload);
       }
 
-      if (cleanSenderPhone.isNotEmpty || cleanReceiverPhone.isNotEmpty) {
+      if (cleanSenderPhone.isNotEmpty || cleanReceiverPhone.isNotEmpty || _type == 'Retail') {
         ApiService.clearMasterCache();
         _updatePartyDeliveryPhonesInMemory(
           consignorId: _selectedConsignor?.id,
@@ -1322,6 +1356,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _advancePaidController.clear();
     _senderPhoneController.clear();
     _receiverPhoneController.clear();
+    _ownSenderNameController.clear();
+    _ownSenderCityController.text = 'SIVAKASI';
+    _ownReceiverNameController.clear();
+    _ownReceiverCityController.clear();
     _transhipmentHubController.clear();
     _transhipmentTransportController.clear();
     _ewbNumberController.clear();
@@ -1336,6 +1374,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _draftStatus = '';
       _selectedConsignor = null;
       _selectedConsignee = null;
+      _ownSenderPhoneMatch = null;
+      _ownReceiverPhoneMatch = null;
       _fetchedEwbDetails = null;
       _linkedGdmNumber = null;
       _showSenderPhone = false;
@@ -5623,84 +5663,362 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     );
   }
 
+  Consignor? _findConsignorByPhone(String raw) {
+    final norm = _normalizeIndianMobile(raw);
+    if (norm == null || norm.length != 10) return null;
+    for (final c in _consignors) {
+      if (_selectedConsignor?.id == c.id) continue;
+      if (_normalizeIndianMobile(c.phone ?? '') == norm) return c;
+      if (c.deliveryPhones.any((p) => _normalizeIndianMobile(p) == norm)) return c;
+    }
+    return null;
+  }
+
+  Consignee? _findConsigneeByPhone(String raw) {
+    final norm = _normalizeIndianMobile(raw);
+    if (norm == null || norm.length != 10) return null;
+    for (final c in _consignees) {
+      if (_selectedConsignee?.id == c.id) continue;
+      if (_normalizeIndianMobile(c.phone ?? '') == norm) return c;
+      if (c.deliveryPhones.any((p) => _normalizeIndianMobile(p) == norm)) return c;
+    }
+    return null;
+  }
+
   Widget _buildOwnUsePartyField({required bool isConsignor}) {
     final phoneCtrl = isConsignor ? _senderPhoneController : _receiverPhoneController;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: KeyedSubtree(
-                key: ValueKey('own-${isConsignor ? 'cnor' : 'cnee'}-$_partyAutocompleteEpoch'),
-                child: isConsignor
-                    ? Autocomplete<Consignor>(
-                        displayStringForOption: (c) => c.name,
-                        initialValue: _selectedConsignor != null ? TextEditingValue(text: _selectedConsignor!.name) : TextEditingValue.empty,
-                        optionsBuilder: (v) {
-                          final q = v.text.trim().toLowerCase();
-                          if (q.isEmpty) return const Iterable<Consignor>.empty();
-                          return _consignors.where((c) => c.name.toLowerCase().contains(q) || (c.phone?.contains(q) ?? false));
-                        },
-                        onSelected: (sel) => setState(() {
-                          _selectedConsignor = sel;
-                          _senderPhoneController.text = sel.phone ?? '';
-                        }),
-                        fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
-                          controller: ctrl,
-                          focusNode: focus,
-                          decoration: const InputDecoration(labelText: 'Sender (Consignor) *', border: OutlineInputBorder(), isDense: true),
-                        ),
-                      )
-                    : Autocomplete<Consignee>(
-                        displayStringForOption: (c) => '${c.name}${c.city != null && c.city!.isNotEmpty ? ' (${c.city})' : ''}',
-                        initialValue: _selectedConsignee != null ? TextEditingValue(text: _selectedConsignee!.name) : TextEditingValue.empty,
-                        optionsBuilder: (v) {
-                          final q = v.text.trim().toLowerCase();
-                          if (q.isEmpty) return const Iterable<Consignee>.empty();
-                          return _consignees.where((c) =>
-                              c.name.toLowerCase().contains(q) ||
-                              (c.city?.toLowerCase().contains(q) ?? false) ||
-                              (c.phone?.contains(q) ?? false));
-                        },
-                        onSelected: (sel) => setState(() {
-                          _selectedConsignee = sel;
-                          _receiverPhoneController.text = sel.phone ?? '';
-                        }),
-                        fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
-                          controller: ctrl,
-                          focusNode: focus,
-                          decoration: const InputDecoration(labelText: 'Receiver (Consignee) *', border: OutlineInputBorder(), isDense: true),
-                        ),
-                      ),
+    final nameCtrl = isConsignor ? _ownSenderNameController : _ownReceiverNameController;
+    final cityCtrl = isConsignor ? _ownSenderCityController : _ownReceiverCityController;
+    final deliveryPhones = isConsignor
+        ? (_selectedConsignor?.deliveryPhones ?? const <String>[])
+        : (_selectedConsignee?.deliveryPhones ?? const <String>[]);
+    final String? linkedMasterName = isConsignor ? _selectedConsignor?.name : _selectedConsignee?.name;
+    final bool isAliasLinked = linkedMasterName != null &&
+        nameCtrl.text.trim().isNotEmpty &&
+        linkedMasterName.trim().toUpperCase() != nameCtrl.text.trim().toUpperCase();
+    final matchedPartyName = isConsignor ? _ownSenderPhoneMatch?.name : _ownReceiverPhoneMatch?.name;
+    final matchedPartyCity = isConsignor ? _ownSenderPhoneMatch?.city : _ownReceiverPhoneMatch?.city;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAFAF9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                isConsignor ? 'SENDER (FROM)' : 'RECEIVER (TO)',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF64748B), letterSpacing: 0.5),
               ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isAliasLinked
+                      ? const Color(0xFFFEF3C7)
+                      : (linkedMasterName != null ? const Color(0xFFD1FAE5) : const Color(0xFFEEF2FF)),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isAliasLinked
+                          ? 'Linked: $linkedMasterName'
+                          : (linkedMasterName != null ? 'Master: $linkedMasterName' : 'Walk-In (Auto-Save)'),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: isAliasLinked
+                            ? const Color(0xFF92400E)
+                            : (linkedMasterName != null ? const Color(0xFF065F46) : kIndigo600),
+                      ),
+                    ),
+                    if (linkedMasterName != null) ...[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () => setState(() {
+                          if (isConsignor) {
+                            _selectedConsignor = null;
+                          } else {
+                            _selectedConsignee = null;
+                          }
+                        }),
+                        child: const Icon(Icons.close, size: 12, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 13,
+                child: KeyedSubtree(
+                  key: ValueKey('own-${isConsignor ? 'cnor' : 'cnee'}-$_partyAutocompleteEpoch'),
+                  child: isConsignor
+                      ? Autocomplete<Consignor>(
+                          displayStringForOption: (c) => c.name,
+                          initialValue: TextEditingValue(text: nameCtrl.text),
+                          optionsBuilder: (v) {
+                            final q = v.text.trim().toLowerCase();
+                            if (q.isEmpty) return const Iterable<Consignor>.empty();
+                            return _consignors.where((c) =>
+                                c.name.toLowerCase().contains(q) ||
+                                (c.phone?.contains(q) ?? false) ||
+                                c.deliveryPhones.any((p) => p.contains(q)) ||
+                                c.tradeNames.any((t) => t.toLowerCase().contains(q)));
+                          },
+                          onSelected: (sel) => setState(() {
+                            _selectedConsignor = sel;
+                            _ownSenderNameController.text = sel.name;
+                            if ((sel.city ?? '').trim().isNotEmpty) {
+                              _ownSenderCityController.text = sel.city!.trim().toUpperCase();
+                            }
+                            _ownSenderPhoneMatch = null;
+                            _senderPhoneController.clear();
+                          }),
+                          fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
+                            controller: ctrl,
+                            focusNode: focus,
+                            onChanged: (val) {
+                              _ownSenderNameController.text = val;
+                              if (_selectedConsignor != null &&
+                                  val.trim().toUpperCase() != _selectedConsignor!.name.trim().toUpperCase()) {
+                                setState(() {});
+                              }
+                            },
+                            decoration: const InputDecoration(
+                              labelText: 'Sender Name (Search or Type) *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.white,
+                            ),
+                          ),
+                        )
+                      : Autocomplete<Consignee>(
+                          displayStringForOption: (c) => c.name,
+                          initialValue: TextEditingValue(text: nameCtrl.text),
+                          optionsBuilder: (v) {
+                            final q = v.text.trim().toLowerCase();
+                            if (q.isEmpty) return const Iterable<Consignee>.empty();
+                            return _consignees.where((c) =>
+                                c.name.toLowerCase().contains(q) ||
+                                (c.city?.toLowerCase().contains(q) ?? false) ||
+                                (c.phone?.contains(q) ?? false) ||
+                                c.deliveryPhones.any((p) => p.contains(q)) ||
+                                c.tradeNames.any((t) => t.toLowerCase().contains(q)));
+                          },
+                          onSelected: (sel) => setState(() {
+                            _selectedConsignee = sel;
+                            _ownReceiverNameController.text = sel.name;
+                            if ((sel.city ?? '').trim().isNotEmpty) {
+                              _ownReceiverCityController.text = sel.city!.trim().toUpperCase();
+                            }
+                            _ownReceiverPhoneMatch = null;
+                            _receiverPhoneController.clear();
+                          }),
+                          fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
+                            controller: ctrl,
+                            focusNode: focus,
+                            onChanged: (val) {
+                              _ownReceiverNameController.text = val;
+                              if (_selectedConsignee != null &&
+                                  val.trim().toUpperCase() != _selectedConsignee!.name.trim().toUpperCase()) {
+                                setState(() {});
+                              }
+                            },
+                            decoration: const InputDecoration(
+                              labelText: 'Receiver Name (Search or Type) *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 10,
+                child: CityAutocompleteField(
+                  controller: cityCtrl,
+                  labelText: isConsignor ? 'From City' : 'Receiver City (To) *',
+                  hintText: isConsignor ? 'SIVAKASI' : 'Any city/town',
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: phoneCtrl,
+            keyboardType: TextInputType.phone,
+            onChanged: (val) {
+              setState(() {
+                if (isConsignor) {
+                  _ownSenderPhoneMatch = _findConsignorByPhone(val);
+                } else {
+                  _ownReceiverPhoneMatch = _findConsigneeByPhone(val);
+                }
+              });
+            },
+            decoration: InputDecoration(
+              labelText: isConsignor ? 'Sender Mobile' : 'Receiver Mobile',
+              hintText: '10-digit mobile',
+              prefixIcon: const Icon(Icons.phone_outlined, size: 17),
+              border: const OutlineInputBorder(),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
             ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () => _openQuickAddPartyDialog(isConsignor: isConsignor),
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w800)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF047857),
-                side: const BorderSide(color: Color(0xFFA7F3D0)),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          ),
+          if (deliveryPhones.isNotEmpty)
+            _buildDeliveryPhoneChips(phones: deliveryPhones, controller: phoneCtrl),
+          if (matchedPartyName != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFFCD34D)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.link_rounded, size: 16, color: Color(0xFFD97706)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Phone matches $matchedPartyName${(matchedPartyCity ?? '').isNotEmpty ? ' ($matchedPartyCity)' : ''}. Link analytics to them?',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF78350F)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () => setState(() {
+                      if (isConsignor) {
+                        _selectedConsignor = _ownSenderPhoneMatch;
+                        if (_ownSenderNameController.text.trim().isEmpty && _selectedConsignor != null) {
+                          _ownSenderNameController.text = _selectedConsignor!.name;
+                        }
+                        _ownSenderPhoneMatch = null;
+                      } else {
+                        _selectedConsignee = _ownReceiverPhoneMatch;
+                        if (_ownReceiverNameController.text.trim().isEmpty && _selectedConsignee != null) {
+                          _ownReceiverNameController.text = _selectedConsignee!.name;
+                        }
+                        _ownReceiverPhoneMatch = null;
+                      }
+                    }),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFD97706),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      'Link to $matchedPartyName',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: phoneCtrl,
-          keyboardType: TextInputType.phone,
-          decoration: InputDecoration(
-            labelText: isConsignor ? 'Sender Mobile' : 'Receiver Mobile',
-            hintText: '10-digit mobile',
-            prefixIcon: const Icon(Icons.phone_outlined, size: 17),
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-      ],
+          if (!isConsignor) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => setState(() => _isTranshipment = !_isTranshipment),
+              borderRadius: BorderRadius.circular(9),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: _isTranshipment ? const Color(0xFFECFDF5) : Colors.white,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: _isTranshipment ? const Color(0xFF10B981) : const Color(0xFFCBD5E1),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.alt_route_rounded,
+                      size: 17,
+                      color: _isTranshipment ? const Color(0xFF047857) : const Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Via Nearby Hub / Transhipment?',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
+                          ),
+                          Text(
+                            'Enable when our lorry drops at a nearby hub',
+                            style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _isTranshipment,
+                      activeTrackColor: const Color(0xFF059669),
+                      onChanged: (v) => setState(() => _isTranshipment = v),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_isTranshipment) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: CityAutocompleteField(
+                      controller: _transhipmentHubController,
+                      hubsFirst: true,
+                      labelText: 'Lorry / Hub City *',
+                      hintText: 'e.g. HUBBALLI',
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _transhipmentTransportController,
+                      decoration: const InputDecoration(
+                        labelText: 'Connecting Transport',
+                        hintText: 'e.g. VRL / Self Pickup',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }

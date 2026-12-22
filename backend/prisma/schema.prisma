@@ -168,10 +168,14 @@ model GC {
   consignorId    Int?
   consignor      Consignor? @relation(fields: [consignorId], references: [id])
   senderContactPhone String?
+  senderDisplayName  String?
+  senderCity         String?
   
   consigneeId    Int?
   consignee      Consignee? @relation(fields: [consigneeId], references: [id])
   receiverContactPhone String?
+  receiverDisplayName  String?
+  receiverCity         String?
   
   // Transhipment (e.g. Sivakasi -> Hubballi -> Goa; freight charged upto Hub)
   isTranshipment        Boolean   @default(false)
