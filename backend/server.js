@@ -1119,11 +1119,38 @@ async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, ci
   if (!cleanName) return null;
 
   try {
-    const matched = await partyModel.findFirst({
+    const matchedByName = await partyModel.findFirst({
       where: { name: { equals: cleanName, mode: 'insensitive' }, isActive: true },
       select: { id: true },
     });
-    if (matched) return matched.id;
+    if (matchedByName) return matchedByName.id;
+
+    if (/^[6-9]\d{9}$/.test(cleanPhone)) {
+      const matchedByPhone = await partyModel.findFirst({
+        where: {
+          isActive: true,
+          OR: [
+            { phone: { endsWith: cleanPhone } },
+            { deliveryPhones: { array_contains: [cleanPhone] } },
+          ],
+        },
+        select: { id: true, name: true, tradeNames: true },
+      });
+      if (matchedByPhone) {
+        if (matchedByPhone.name.trim().toUpperCase() !== cleanName.toUpperCase()) {
+          const prevAliases = Array.isArray(matchedByPhone.tradeNames)
+            ? matchedByPhone.tradeNames.map((t) => String(t).trim()).filter(Boolean)
+            : [];
+          if (!prevAliases.some((a) => a.toUpperCase() === cleanName.toUpperCase())) {
+            await partyModel.update({
+              where: { id: matchedByPhone.id },
+              data: { tradeNames: [...prevAliases, cleanName].slice(0, 20) },
+            });
+          }
+        }
+        return matchedByPhone.id;
+      }
+    }
 
     const created = await partyModel.create({
       data: {

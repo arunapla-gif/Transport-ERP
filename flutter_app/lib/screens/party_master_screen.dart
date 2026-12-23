@@ -79,6 +79,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   Timer? _searchDebounce;
   String _debouncedSearch = '';
   String _activeTab = 'ALL'; // 'ALL' | 'GST_VERIFIED' | 'RETAIL_URP'
+  String _groupFilter = 'B2B'; // 'B2B' | 'OWN_USE' | 'ALL'
   final Set<int> _selectedMergeIds = {};
 
   // Form State (matching React formData 1-to-1)
@@ -626,11 +627,17 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   }
 
   List<Consignor> get _filteredParties {
-    if (_isConsignor || _activeTab == 'ALL') return _parties;
-    if (_activeTab == 'GST_VERIFIED') {
-      return _parties.where(_isGstParty).toList();
+    Iterable<Consignor> list = _parties;
+    if (_groupFilter == 'B2B') {
+      list = list.where((c) => c.group?.toUpperCase() != 'OWN_USE');
+    } else if (_groupFilter == 'OWN_USE') {
+      list = list.where((c) => c.group?.toUpperCase() == 'OWN_USE');
     }
-    return _parties.where((c) => !_isGstParty(c)).toList();
+    if (_isConsignor || _activeTab == 'ALL') return list.toList();
+    if (_activeTab == 'GST_VERIFIED') {
+      return list.where(_isGstParty).toList();
+    }
+    return list.where((c) => !_isGstParty(c)).toList();
   }
 
   String? _resolveParentName(int? parentId) {
@@ -2437,6 +2444,36 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Wrap(
+                            spacing: 4,
+                            children: [
+                              _tabButton(
+                                label: 'B2B',
+                                selected: _groupFilter == 'B2B',
+                                activeColor: _accent,
+                                onTap: () => setState(() => _groupFilter = 'B2B'),
+                              ),
+                              _tabButton(
+                                label: 'Own Use',
+                                selected: _groupFilter == 'OWN_USE',
+                                activeColor: const Color(0xFF047857),
+                                onTap: () => setState(() => _groupFilter = 'OWN_USE'),
+                              ),
+                              _tabButton(
+                                label: 'All',
+                                selected: _groupFilter == 'ALL',
+                                activeColor: const Color(0xFF475569),
+                                onTap: () => setState(() => _groupFilter = 'ALL'),
+                              ),
+                            ],
+                          ),
+                        ),
                         if (_selectedMergeIds.length >= 2)
                           ElevatedButton.icon(
                             onPressed: _showMergeSelectedDialog,

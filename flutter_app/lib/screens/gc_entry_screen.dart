@@ -115,8 +115,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   final TextEditingController _ownSenderCityController = TextEditingController(text: 'SIVAKASI');
   final TextEditingController _ownReceiverNameController = TextEditingController();
   final TextEditingController _ownReceiverCityController = TextEditingController();
-  Consignor? _ownSenderPhoneMatch;
-  Consignee? _ownReceiverPhoneMatch;
   final TextEditingController _transhipmentHubController = TextEditingController();
   final TextEditingController _transhipmentTransportController = TextEditingController();
   DateTime _invoiceDate = DateTime.now();
@@ -1095,6 +1093,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           consigneeId: _selectedConsignee?.id,
           receiverPhone: cleanReceiverPhone,
         );
+        if (_type == 'Retail') {
+          _fetchMasterData();
+        }
       }
 
       if (mounted) {
@@ -1374,8 +1375,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _draftStatus = '';
       _selectedConsignor = null;
       _selectedConsignee = null;
-      _ownSenderPhoneMatch = null;
-      _ownReceiverPhoneMatch = null;
       _fetchedEwbDetails = null;
       _linkedGdmNumber = null;
       _showSenderPhone = false;
@@ -3250,8 +3249,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                                 return const Iterable<Consignor>.empty();
                                               }
                                               return _consignors.where((c) =>
-                                                  c.name.toLowerCase().contains(q) ||
-                                                  (c.gstin?.toLowerCase().contains(q) ?? false));
+                                                  c.group?.toUpperCase() != 'OWN_USE' &&
+                                                  (c.name.toLowerCase().contains(q) ||
+                                                      (c.gstin?.toLowerCase().contains(q) ?? false)));
                                             },
                                             onSelected: (Consignor selection) {
                                               setState(() {
@@ -3507,8 +3507,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                                 return const Iterable<Consignee>.empty();
                                               }
                                               return _consignees.where((c) =>
-                                                  c.name.toLowerCase().contains(q) ||
-                                                  (c.gstin?.toLowerCase().contains(q) ?? false));
+                                                  c.group?.toUpperCase() != 'OWN_USE' &&
+                                                  (c.name.toLowerCase().contains(q) ||
+                                                      (c.gstin?.toLowerCase().contains(q) ?? false)));
                                             },
                                             onSelected: (Consignee selection) {
                                               setState(() {
@@ -5663,28 +5664,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     );
   }
 
-  Consignor? _findConsignorByPhone(String raw) {
-    final norm = _normalizeIndianMobile(raw);
-    if (norm == null || norm.length != 10) return null;
-    for (final c in _consignors) {
-      if (_selectedConsignor?.id == c.id) continue;
-      if (_normalizeIndianMobile(c.phone ?? '') == norm) return c;
-      if (c.deliveryPhones.any((p) => _normalizeIndianMobile(p) == norm)) return c;
-    }
-    return null;
-  }
-
-  Consignee? _findConsigneeByPhone(String raw) {
-    final norm = _normalizeIndianMobile(raw);
-    if (norm == null || norm.length != 10) return null;
-    for (final c in _consignees) {
-      if (_selectedConsignee?.id == c.id) continue;
-      if (_normalizeIndianMobile(c.phone ?? '') == norm) return c;
-      if (c.deliveryPhones.any((p) => _normalizeIndianMobile(p) == norm)) return c;
-    }
-    return null;
-  }
-
   Widget _buildOwnUsePartyField({required bool isConsignor}) {
     final phoneCtrl = isConsignor ? _senderPhoneController : _receiverPhoneController;
     final nameCtrl = isConsignor ? _ownSenderNameController : _ownReceiverNameController;
@@ -5693,11 +5672,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         ? (_selectedConsignor?.deliveryPhones ?? const <String>[])
         : (_selectedConsignee?.deliveryPhones ?? const <String>[]);
     final String? linkedMasterName = isConsignor ? _selectedConsignor?.name : _selectedConsignee?.name;
-    final bool isAliasLinked = linkedMasterName != null &&
-        nameCtrl.text.trim().isNotEmpty &&
-        linkedMasterName.trim().toUpperCase() != nameCtrl.text.trim().toUpperCase();
-    final matchedPartyName = isConsignor ? _ownSenderPhoneMatch?.name : _ownReceiverPhoneMatch?.name;
-    final matchedPartyCity = isConsignor ? _ownSenderPhoneMatch?.city : _ownReceiverPhoneMatch?.city;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -5719,24 +5693,18 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: isAliasLinked
-                      ? const Color(0xFFFEF3C7)
-                      : (linkedMasterName != null ? const Color(0xFFD1FAE5) : const Color(0xFFEEF2FF)),
+                  color: linkedMasterName != null ? const Color(0xFFD1FAE5) : const Color(0xFFEEF2FF),
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      isAliasLinked
-                          ? 'Linked: $linkedMasterName'
-                          : (linkedMasterName != null ? 'Master: $linkedMasterName' : 'Walk-In (Auto-Save)'),
+                      linkedMasterName != null ? 'Master: $linkedMasterName' : 'Walk-In (Auto-Save)',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: isAliasLinked
-                            ? const Color(0xFF92400E)
-                            : (linkedMasterName != null ? const Color(0xFF065F46) : kIndigo600),
+                        color: linkedMasterName != null ? const Color(0xFF065F46) : kIndigo600,
                       ),
                     ),
                     if (linkedMasterName != null) ...[
@@ -5784,7 +5752,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             if ((sel.city ?? '').trim().isNotEmpty) {
                               _ownSenderCityController.text = sel.city!.trim().toUpperCase();
                             }
-                            _ownSenderPhoneMatch = null;
                             _senderPhoneController.clear();
                           }),
                           fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
@@ -5794,7 +5761,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               _ownSenderNameController.text = val;
                               if (_selectedConsignor != null &&
                                   val.trim().toUpperCase() != _selectedConsignor!.name.trim().toUpperCase()) {
-                                setState(() {});
+                                setState(() => _selectedConsignor = null);
                               }
                             },
                             decoration: const InputDecoration(
@@ -5825,7 +5792,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             if ((sel.city ?? '').trim().isNotEmpty) {
                               _ownReceiverCityController.text = sel.city!.trim().toUpperCase();
                             }
-                            _ownReceiverPhoneMatch = null;
                             _receiverPhoneController.clear();
                           }),
                           fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
@@ -5835,7 +5801,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               _ownReceiverNameController.text = val;
                               if (_selectedConsignee != null &&
                                   val.trim().toUpperCase() != _selectedConsignee!.name.trim().toUpperCase()) {
-                                setState(() {});
+                                setState(() => _selectedConsignee = null);
                               }
                             },
                             decoration: const InputDecoration(
@@ -5865,15 +5831,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           TextFormField(
             controller: phoneCtrl,
             keyboardType: TextInputType.phone,
-            onChanged: (val) {
-              setState(() {
-                if (isConsignor) {
-                  _ownSenderPhoneMatch = _findConsignorByPhone(val);
-                } else {
-                  _ownReceiverPhoneMatch = _findConsigneeByPhone(val);
-                }
-              });
-            },
             decoration: InputDecoration(
               labelText: isConsignor ? 'Sender Mobile' : 'Receiver Mobile',
               hintText: '10-digit mobile',
@@ -5886,59 +5843,6 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ),
           if (deliveryPhones.isNotEmpty)
             _buildDeliveryPhoneChips(phones: deliveryPhones, controller: phoneCtrl),
-          if (matchedPartyName != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.link_rounded, size: 16, color: Color(0xFFD97706)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Phone matches $matchedPartyName${(matchedPartyCity ?? '').isNotEmpty ? ' ($matchedPartyCity)' : ''}. Link analytics to them?',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF78350F)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => setState(() {
-                      if (isConsignor) {
-                        _selectedConsignor = _ownSenderPhoneMatch;
-                        if (_ownSenderNameController.text.trim().isEmpty && _selectedConsignor != null) {
-                          _ownSenderNameController.text = _selectedConsignor!.name;
-                        }
-                        _ownSenderPhoneMatch = null;
-                      } else {
-                        _selectedConsignee = _ownReceiverPhoneMatch;
-                        if (_ownReceiverNameController.text.trim().isEmpty && _selectedConsignee != null) {
-                          _ownReceiverNameController.text = _selectedConsignee!.name;
-                        }
-                        _ownReceiverPhoneMatch = null;
-                      }
-                    }),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFD97706),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      'Link to $matchedPartyName',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (!isConsignor) ...[
             const SizedBox(height: 10),
             InkWell(
