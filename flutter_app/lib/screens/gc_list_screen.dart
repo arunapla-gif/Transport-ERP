@@ -36,6 +36,14 @@ class _GcListScreenState extends State<GcListScreen> {
   String _selectedGodown = 'ALL';
   bool _onlyInGodown = false;
   List<String> _godownOptions = [];
+
+  // Totals for all matching records. Null while loading, or if the server cannot send them.
+  Map<String, dynamic>? _gcSummary;
+  Map<String, dynamic>? _gdmSummary;
+  bool _loadingGcSummary = false;
+  bool _loadingGdmSummary = false;
+  int _gcSummaryRequest = 0;
+  int _gdmSummaryRequest = 0;
   String _sortColumn = 'date'; // 'date', 'gcNo', 'pkgs', 'freight'
   bool _sortAsc = false;
   final Set<String> _selectedGcNumbers = {};
@@ -146,7 +154,108 @@ class _GcListScreenState extends State<GcListScreen> {
     });
   }
 
+  String _ymd(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Same filters as [_applyGcFiltersAndSort] plus the period and search, for the server.
+  Map<String, String> _gcSummaryFilters(String query) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime? from = _period.fromDate;
+    DateTime? to = _period.toDate;
+    void limitTo(DateTime? start, DateTime? end) {
+      if (start != null && (from == null || start.isAfter(from!))) from = start;
+      if (end != null && (to == null || end.isBefore(to!))) to = end;
+    }
+
+    if (_selectedDateFilter == 'TODAY') limitTo(today, today);
+    if (_selectedDateFilter == 'YESTERDAY') {
+      final yesterday = DateTime(now.year, now.month, now.day - 1);
+      limitTo(yesterday, yesterday);
+    }
+    if (_selectedDateFilter == '7D') limitTo(DateTime(now.year, now.month, now.day - 7), null);
+    if (_selectedDateFilter == 'CUSTOM' && _customDate != null) limitTo(_customDate, _customDate);
+
+    return {
+      if (query.isNotEmpty) 'searchQuery': query,
+      if (from != null) 'fromDate': _ymd(from!),
+      if (to != null) 'toDate': _ymd(to!),
+      if (_selectedCompany != 'ALL') 'company': _selectedCompany,
+      if (_selectedFilter != 'ALL') 'payment': _selectedFilter,
+      if (_selectedGodown != 'ALL') 'godown': _selectedGodown,
+      if (_onlyInGodown) 'unloaded': '1',
+    };
+  }
+
+  Map<String, String> _gdmSummaryFilters(String query) {
+    final now = DateTime.now();
+    final days = const {'TODAY': 0, '7D': 7, '30D': 30}[_gdmDateFilter];
+    return {
+      if (query.isNotEmpty) 'searchQuery': query,
+      if (_gdmStatusFilter != 'ALL') 'status': _gdmStatusFilter,
+      if (days != null) 'fromDate': _ymd(DateTime(now.year, now.month, now.day - days)),
+      if (_gdmDateFilter == 'TODAY') 'toDate': _ymd(now),
+    };
+  }
+
+  Future<void> _loadGcSummary() async {
+    final request = ++_gcSummaryRequest;
+    setState(() => _loadingGcSummary = true);
+    Map<String, dynamic>? summary;
+    try {
+      summary = await ApiService.getRegisterSummary('gcs', _gcSummaryFilters(_searchController.text.trim()));
+    } catch (e) {
+      debugPrint('GC totals failed: $e');
+    }
+    if (!mounted || request != _gcSummaryRequest) return; // a newer filter is already loading
+    setState(() {
+      _gcSummary = summary;
+      _loadingGcSummary = false;
+    });
+  }
+
+  Future<void> _loadGdmSummary() async {
+    final request = ++_gdmSummaryRequest;
+    setState(() => _loadingGdmSummary = true);
+    Map<String, dynamic>? summary;
+    try {
+      summary = await ApiService.getRegisterSummary('gdms', _gdmSummaryFilters(_gdmSearchController.text.trim()));
+    } catch (e) {
+      debugPrint('GDM totals failed: $e');
+    }
+    if (!mounted || request != _gdmSummaryRequest) return;
+    setState(() {
+      _gdmSummary = summary;
+      _loadingGdmSummary = false;
+    });
+  }
+
+  void _setGcFilter(VoidCallback change) {
+    setState(change);
+    _loadGcSummary();
+  }
+
+  void _setGdmFilter(VoidCallback change) {
+    setState(change);
+    _loadGdmSummary();
+  }
+
+  /// Shown when the totals cover more records than the list has loaded, or could not be loaded.
+  Widget _buildTotalsNote({required bool loading, required bool available, required int listed, required int total}) {
+    if (loading || (available && total <= listed)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 2),
+      child: Text(
+        available
+            ? 'Totals cover all $total matching records, but only $listed are loaded in this list. Search by number or party to find the others.'
+            : 'Totals cover only the $listed records in this list.',
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+      ),
+    );
+  }
+
   Future<void> _loadGdms({String query = ''}) async {
+    _loadGdmSummary();
     setState(() {
       _isLoadingGdms = true;
       _gdmError = null;
@@ -349,6 +458,7 @@ class _GcListScreenState extends State<GcListScreen> {
         toDate: _period.toDate,
       );
     });
+    _loadGcSummary();
   }
 
   Color _getPaymentColor(String paymentType) {
@@ -829,7 +939,7 @@ class _GcListScreenState extends State<GcListScreen> {
       ),
     );
     if (mounted) {
-      setState(() => _loadGcs());
+      _loadGcs(query: _searchController.text.trim());
     }
   }
 
@@ -1153,21 +1263,29 @@ class _GcListScreenState extends State<GcListScreen> {
                 return const SizedBox.shrink();
               }
               final gcs = _applyGcFiltersAndSort(snapshot.data!);
-              final totalCount = gcs.length;
-              final totalPkgs = gcs.fold<int>(0, (sum, item) => sum + _totalPkgsForGc(item));
-              final totalFreight = gcs.fold<double>(0, (sum, item) => sum + item.freightTotal);
-              final totalBalance = gcs.fold<double>(0, (sum, item) => sum + item.balanceFreight);
+              final sum = _gcSummary;
+              final totalCount = (sum?['totalGcs'] as num?)?.toInt() ?? gcs.length;
+              final totalPkgs = (sum?['totalPackages'] as num?)?.toInt() ??
+                  gcs.fold<int>(0, (acc, item) => acc + _totalPkgsForGc(item));
+              final totalFreight = (sum?['totalFreight'] as num?)?.toDouble() ??
+                  gcs.fold<double>(0, (acc, item) => acc + item.freightTotal);
+              final totalBalance = (sum?['totalBalance'] as num?)?.toDouble() ??
+                  gcs.fold<double>(0, (acc, item) => acc + item.balanceFreight);
+              String show(String value) => _loadingGcSummary ? '…' : value;
 
               return Container(
                 margin: EdgeInsets.only(bottom: isMobile ? 6 : 8),
-                child: isMobile
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    isMobile
                     ? Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              '$totalCount GCs  ·  $totalPkgs Pkgs',
+                              show('$totalCount GCs  ·  $totalPkgs Pkgs'),
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
@@ -1175,7 +1293,7 @@ class _GcListScreenState extends State<GcListScreen> {
                               ),
                             ),
                             Text(
-                              '₹${totalFreight.toStringAsFixed(0)}${totalBalance > 0 ? '  ·  Bal ₹${totalBalance.toStringAsFixed(0)}' : ''}',
+                              show('₹${totalFreight.toStringAsFixed(0)}${totalBalance > 0 ? '  ·  Bal ₹${totalBalance.toStringAsFixed(0)}' : ''}'),
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w900,
@@ -1187,15 +1305,23 @@ class _GcListScreenState extends State<GcListScreen> {
                       )
                     : Row(
                         children: [
-                          _buildStatPill('TOTAL GCs', '$totalCount', Icons.receipt_long_rounded, const Color(0xFF2563EB)),
+                          _buildStatPill('TOTAL GCs', show('$totalCount'), Icons.receipt_long_rounded, const Color(0xFF2563EB)),
                           const SizedBox(width: 10),
-                          _buildStatPill('TOTAL PKGS', '$totalPkgs', Icons.inventory_2_rounded, const Color(0xFF7C3AED)),
+                          _buildStatPill('TOTAL PKGS', show('$totalPkgs'), Icons.inventory_2_rounded, const Color(0xFF7C3AED)),
                           const SizedBox(width: 10),
-                          _buildStatPill('TOTAL FREIGHT', '₹${totalFreight.toStringAsFixed(0)}', Icons.currency_rupee_rounded, const Color(0xFF059669)),
+                          _buildStatPill('TOTAL FREIGHT', show('₹${totalFreight.toStringAsFixed(0)}'), Icons.currency_rupee_rounded, const Color(0xFF059669)),
                           const SizedBox(width: 10),
-                          _buildStatPill('BALANCE DUE', '₹${totalBalance.toStringAsFixed(0)}', Icons.pending_actions_rounded, const Color(0xFFE11D48)),
+                          _buildStatPill('BALANCE DUE', show('₹${totalBalance.toStringAsFixed(0)}'), Icons.pending_actions_rounded, const Color(0xFFE11D48)),
                         ],
                       ),
+                    _buildTotalsNote(
+                      loading: _loadingGcSummary || snapshot.connectionState == ConnectionState.waiting,
+                      available: sum != null,
+                      listed: gcs.length,
+                      total: totalCount,
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -1264,7 +1390,7 @@ class _GcListScreenState extends State<GcListScreen> {
                         _buildR1QuickChip(
                           label: 'All',
                           selected: _selectedFilter == 'ALL' && _selectedCompany == 'ALL' && _selectedDateFilter == 'ALL',
-                          onTap: () => setState(() {
+                          onTap: () => _setGcFilter(() {
                             _selectedFilter = 'ALL';
                             _selectedCompany = 'ALL';
                             _selectedDateFilter = 'ALL';
@@ -1274,37 +1400,37 @@ class _GcListScreenState extends State<GcListScreen> {
                         _buildR1QuickChip(
                           label: 'Today',
                           selected: _selectedDateFilter == 'TODAY',
-                          onTap: () => setState(() => _selectedDateFilter = _selectedDateFilter == 'TODAY' ? 'ALL' : 'TODAY'),
+                          onTap: () => _setGcFilter(() => _selectedDateFilter = _selectedDateFilter == 'TODAY' ? 'ALL' : 'TODAY'),
                         ),
                         const SizedBox(width: 6),
                         _buildR1QuickChip(
                           label: 'AP',
                           selected: _selectedCompany == 'AP',
-                          onTap: () => setState(() => _selectedCompany = _selectedCompany == 'AP' ? 'ALL' : 'AP'),
+                          onTap: () => _setGcFilter(() => _selectedCompany = _selectedCompany == 'AP' ? 'ALL' : 'AP'),
                         ),
                         const SizedBox(width: 6),
                         _buildR1QuickChip(
                           label: 'BELL',
                           selected: _selectedCompany == 'BELL',
-                          onTap: () => setState(() => _selectedCompany = _selectedCompany == 'BELL' ? 'ALL' : 'BELL'),
+                          onTap: () => _setGcFilter(() => _selectedCompany = _selectedCompany == 'BELL' ? 'ALL' : 'BELL'),
                         ),
                         const SizedBox(width: 6),
                         _buildR1QuickChip(
                           label: 'To Pay',
                           selected: _selectedFilter == 'TO_PAY',
-                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'TO_PAY' ? 'ALL' : 'TO_PAY'),
+                          onTap: () => _setGcFilter(() => _selectedFilter = _selectedFilter == 'TO_PAY' ? 'ALL' : 'TO_PAY'),
                         ),
                         const SizedBox(width: 6),
                         _buildR1QuickChip(
                           label: 'Paid',
                           selected: _selectedFilter == 'PAID',
-                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'PAID' ? 'ALL' : 'PAID'),
+                          onTap: () => _setGcFilter(() => _selectedFilter = _selectedFilter == 'PAID' ? 'ALL' : 'PAID'),
                         ),
                         const SizedBox(width: 6),
                         _buildR1QuickChip(
                           label: 'TBB',
                           selected: _selectedFilter == 'TBB',
-                          onTap: () => setState(() => _selectedFilter = _selectedFilter == 'TBB' ? 'ALL' : 'TBB'),
+                          onTap: () => _setGcFilter(() => _selectedFilter = _selectedFilter == 'TBB' ? 'ALL' : 'TBB'),
                         ),
                       ],
                     ),
@@ -1382,7 +1508,7 @@ class _GcListScreenState extends State<GcListScreen> {
                         children: ['ALL', 'AP', 'BELL'].map((c) {
                           final active = _selectedCompany == c;
                           return InkWell(
-                            onTap: () => setState(() => _selectedCompany = c),
+                            onTap: () => _setGcFilter(() => _selectedCompany = c),
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1426,7 +1552,7 @@ class _GcListScreenState extends State<GcListScreen> {
                             selectedColor: const Color(0xFF0F172A),
                             backgroundColor: const Color(0xFFF1F5F9),
                             visualDensity: VisualDensity.compact,
-                            onSelected: (_) => setState(() {
+                            onSelected: (_) => _setGcFilter(() {
                               _selectedDateFilter = entry[0];
                               _customDate = null;
                             }),
@@ -1440,7 +1566,7 @@ class _GcListScreenState extends State<GcListScreen> {
                               lastDate: DateTime.now(),
                             );
                             if (picked != null) {
-                              setState(() {
+                              _setGcFilter(() {
                                 _customDate = picked;
                                 _selectedDateFilter = 'CUSTOM';
                               });
@@ -1514,7 +1640,7 @@ class _GcListScreenState extends State<GcListScreen> {
                         selectedColor: const Color(0xFF2563EB),
                         backgroundColor: const Color(0xFFF1F5F9),
                         visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _selectedFilter = entry[0]),
+                        onSelected: (_) => _setGcFilter(() => _selectedFilter = entry[0]),
                       ),
                     const SizedBox(width: 4),
                     ...['ALL', ..._godownOptions].map((g) {
@@ -1532,7 +1658,7 @@ class _GcListScreenState extends State<GcListScreen> {
                         selectedColor: const Color(0xFF0D9488),
                         backgroundColor: const Color(0xFFF0FDFA),
                         visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _selectedGodown = g),
+                        onSelected: (_) => _setGcFilter(() => _selectedGodown = g),
                       );
                     }),
                     FilterChip(
@@ -1549,7 +1675,7 @@ class _GcListScreenState extends State<GcListScreen> {
                       backgroundColor: const Color(0xFFFFF7ED),
                       checkmarkColor: Colors.white,
                       visualDensity: VisualDensity.compact,
-                      onSelected: (v) => setState(() => _onlyInGodown = v),
+                      onSelected: (v) => _setGcFilter(() => _onlyInGodown = v),
                     ),
                     if (_selectedGcNumbers.isNotEmpty) ...[
                       const SizedBox(width: 6),
@@ -2055,6 +2181,13 @@ class _GcListScreenState extends State<GcListScreen> {
       totalBalance += ((g['balanceAmount'] as num?) ?? 0).toDouble();
     }
 
+    final sum = _gdmSummary;
+    final int totalGdms = (sum?['totalGdms'] as num?)?.toInt() ?? filtered.length;
+    totalGcs = (sum?['totalGcs'] as num?)?.toInt() ?? totalGcs;
+    totalMemo = (sum?['totalMemo'] as num?)?.toDouble() ?? totalMemo;
+    totalBalance = (sum?['totalBalance'] as num?)?.toDouble() ?? totalBalance;
+    String show(String value) => _loadingGdmSummary ? '…' : value;
+
     final bool isMobile = MediaQuery.of(context).size.width < 750;
 
     return Column(
@@ -2065,22 +2198,29 @@ class _GcListScreenState extends State<GcListScreen> {
           padding: EdgeInsets.only(bottom: isMobile ? 8 : 16),
           child: isMobile
               ? _buildMobileKpiStrip([
-                  (label: 'GDMs', value: '${filtered.length}', color: const Color(0xFF059669)),
-                  (label: 'GCs', value: '$totalGcs', color: const Color(0xFF2563EB)),
-                  (label: 'MEMO', value: '₹${totalMemo.toStringAsFixed(0)}', color: const Color(0xFF0F172A)),
-                  (label: 'BAL', value: '₹${totalBalance.toStringAsFixed(0)}', color: const Color(0xFFD97706)),
+                  (label: 'GDMs', value: show('$totalGdms'), color: const Color(0xFF059669)),
+                  (label: 'GCs', value: show('$totalGcs'), color: const Color(0xFF2563EB)),
+                  (label: 'MEMO', value: show('₹${totalMemo.toStringAsFixed(0)}'), color: const Color(0xFF0F172A)),
+                  (label: 'BAL', value: show('₹${totalBalance.toStringAsFixed(0)}'), color: const Color(0xFFD97706)),
                 ])
               : Row(
                   children: [
-                    _buildStatPill('TOTAL GDMS', '${filtered.length}', Icons.local_shipping_rounded, const Color(0xFF059669)),
+                    _buildStatPill('TOTAL GDMS', show('$totalGdms'), Icons.local_shipping_rounded, const Color(0xFF059669)),
                     const SizedBox(width: 14),
-                    _buildStatPill('LOADED GCS', '$totalGcs', Icons.inventory_2_rounded, const Color(0xFF2563EB)),
+                    _buildStatPill('LOADED GCS', show('$totalGcs'), Icons.inventory_2_rounded, const Color(0xFF2563EB)),
                     const SizedBox(width: 14),
-                    _buildStatPill('MEMO FREIGHT', '₹${totalMemo.toStringAsFixed(0)}', Icons.payments_rounded, const Color(0xFF0F172A)),
+                    _buildStatPill('MEMO FREIGHT', show('₹${totalMemo.toStringAsFixed(0)}'), Icons.payments_rounded, const Color(0xFF0F172A)),
                     const SizedBox(width: 14),
-                    _buildStatPill('BALANCE', '₹${totalBalance.toStringAsFixed(0)}', Icons.account_balance_wallet_rounded, const Color(0xFFD97706)),
+                    _buildStatPill('BALANCE', show('₹${totalBalance.toStringAsFixed(0)}'), Icons.account_balance_wallet_rounded, const Color(0xFFD97706)),
                   ],
                 ),
+        ),
+
+        _buildTotalsNote(
+          loading: _loadingGdmSummary || _isLoadingGdms,
+          available: sum != null,
+          listed: filtered.length,
+          total: totalGdms,
         ),
 
         // Search & Filter Bar (Collapsible on mobile)
@@ -2217,7 +2357,7 @@ class _GcListScreenState extends State<GcListScreen> {
                         DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
                       ],
                       onChanged: (v) {
-                        if (v != null) setState(() => _gdmStatusFilter = v);
+                        if (v != null) _setGdmFilter(() => _gdmStatusFilter = v);
                       },
                     ),
                     Wrap(
@@ -2234,7 +2374,7 @@ class _GcListScreenState extends State<GcListScreen> {
                             label: Text(opt.$2, style: TextStyle(fontSize: isMobile ? 11.5 : 12.5)),
                             visualDensity: isMobile ? VisualDensity.compact : VisualDensity.standard,
                             selected: _gdmDateFilter == opt.$1,
-                            onSelected: (_) => setState(() => _gdmDateFilter = opt.$1),
+                            onSelected: (_) => _setGdmFilter(() => _gdmDateFilter = opt.$1),
                           ),
                       ],
                     ),

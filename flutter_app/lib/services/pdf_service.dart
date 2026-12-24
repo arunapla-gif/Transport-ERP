@@ -1440,10 +1440,11 @@ class PdfService {
               ) ??
               0;
           final unitStr = (g['units'] ?? '').toString().toLowerCase();
-          if (unitStr.contains('carton') || unitStr.contains('ctn')) {
-            rowCartons += count;
-          } else if (unitStr.contains('bundle') || unitStr.contains('bdl')) {
+          // "Bundles of Cartons" is a bundle, so check bundle first
+          if (unitStr.contains('bundle') || unitStr.contains('bdl')) {
             rowBundles += count;
+          } else if (unitStr.contains('carton') || unitStr.contains('ctn')) {
+            rowCartons += count;
           } else {
             rowCases += count;
           }

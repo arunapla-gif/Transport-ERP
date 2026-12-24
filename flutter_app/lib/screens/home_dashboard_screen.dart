@@ -18,6 +18,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   int _todayGcCount = 0;
   int _todayPkgs = 0;
   int _inGodownCount = 0;
+  int _onDraftGdmCount = 0;
+  bool _todayKpiFailed = false;
+  bool _godownKpiFailed = false;
 
   @override
   void initState() {
@@ -26,44 +29,38 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   }
 
   Future<void> _loadMobileKpis() async {
+    // Loaded separately so one failure does not blank out the other card
+    await Future.wait([_loadTodayKpi(), _loadGodownKpi()]);
+    if (mounted) setState(() => _loadingKpis = false);
+  }
+
+  Future<void> _loadTodayKpi() async {
     try {
       final now = DateTime.now();
       final today =
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      final branch = AuthService.activeBranch;
-      final branchParam = (branch.isNotEmpty && branch != 'ALL') ? '&branch=$branch' : '';
+      final summary = await ApiService.getRegisterSummary('gcs', {'fromDate': today, 'toDate': today});
+      if (summary == null) throw Exception('Server did not send totals');
+      _todayFreight = (summary['totalFreight'] as num?)?.toDouble() ?? 0;
+      _todayGcCount = (summary['totalGcs'] as num?)?.toInt() ?? 0;
+      _todayPkgs = (summary['totalPackages'] as num?)?.toInt() ?? 0;
+      _todayKpiFailed = false;
+    } catch (e) {
+      debugPrint('Home today KPI failed: $e');
+      _todayKpiFailed = true;
+    }
+  }
 
-      final results = await Future.wait([
-        ApiService.getReportGcs('fromDate=$today&toDate=$today&limit=200$branchParam'),
-        ApiService.getReportGcs('status=Booked&limit=1$branchParam'),
-      ]);
-
-      final todayRes = results[0];
-      final godownRes = results[1];
-      final List<dynamic> todayRows = (todayRes['data'] as List?) ?? [];
-
-      double freightSum = 0;
-      int pkgSum = 0;
-      for (final row in todayRows) {
-        if (row is Map) {
-          freightSum += double.tryParse((row['freightTotal'] ?? 0).toString()) ?? 0;
-          pkgSum += int.tryParse((row['totalQuantity'] ?? row['quantity'] ?? 0).toString()) ?? 0;
-        }
-      }
-
-      if (mounted) {
-        setState(() {
-          _todayFreight = freightSum;
-          _todayGcCount = int.tryParse((todayRes['total'] ?? todayRows.length).toString()) ?? todayRows.length;
-          _todayPkgs = pkgSum;
-          _inGodownCount = int.tryParse((godownRes['total'] ?? 0).toString()) ?? 0;
-          _loadingKpis = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _loadingKpis = false);
-      }
+  Future<void> _loadGodownKpi() async {
+    try {
+      final stock = await ApiService.getGodownStock(includeDrafts: true);
+      int total(String key) => stock.fold<int>(0, (sum, row) => sum + ((row[key] as num?)?.toInt() ?? 0));
+      _inGodownCount = total('totalGCs');
+      _onDraftGdmCount = total('draftGCs');
+      _godownKpiFailed = false;
+    } catch (e) {
+      debugPrint('Home godown KPI failed: $e');
+      _godownKpiFailed = true;
     }
   }
 
@@ -400,7 +397,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
                                 child: Text(
-                                  _loadingKpis ? '—' : _formatInr(_todayFreight),
+                                  _loadingKpis || _todayKpiFailed ? '—' : _formatInr(_todayFreight),
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
@@ -413,6 +410,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                               Text(
                                 _loadingKpis
                                     ? 'Syncing live…'
+                                    : _todayKpiFailed
+                                    ? 'Could not load'
                                     : '$_todayGcCount GCs • $_todayPkgs Pkgs',
                                 style: const TextStyle(
                                   fontSize: 11,
@@ -457,7 +456,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                _loadingKpis ? '—' : '$_inGodownCount',
+                                _loadingKpis || _godownKpiFailed ? '—' : '$_inGodownCount',
                                 style: const TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.w900,
@@ -466,9 +465,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              const Text(
-                                'Ready to load →',
-                                style: TextStyle(
+                              Text(
+                                !_loadingKpis && _godownKpiFailed
+                                    ? 'Could not load'
+                                    : _onDraftGdmCount > 0
+                                    ? '+ $_onDraftGdmCount on draft GDM'
+                                    : 'Ready to load →',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   color: Color(0xFFB45309),

@@ -153,6 +153,11 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                         'Total: ${summary['livePackages'] ?? 0} Pkgs  |  ${summary['liveGcs'] ?? 0} GCs',
                         style: bold,
                       ),
+                      if ((summary['draftPackages'] ?? 0) > 0)
+                        pw.Text(
+                          'Also on draft GDM (not listed): ${summary['draftPackages']} Pkgs  |  ${summary['draftGcs']} GCs',
+                          style: bold,
+                        ),
                     ],
                   ),
                 ],
@@ -352,7 +357,9 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                       _kpiCard(
                         'LIVE STOCK ON FLOOR',
                         '${summary['livePackages'] ?? 0} Pkgs',
-                        '${summary['liveGcs'] ?? 0} GCs across ${summary['activeBays'] ?? 0} bays',
+                        (summary['draftPackages'] ?? 0) > 0
+                            ? '${summary['liveGcs'] ?? 0} GCs  +  ${summary['draftPackages']} pkgs on draft GDM'
+                            : '${summary['liveGcs'] ?? 0} GCs across ${summary['activeBays'] ?? 0} bays',
                         Icons.warehouse_rounded,
                         _teal600,
                       ),

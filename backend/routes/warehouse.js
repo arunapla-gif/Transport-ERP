@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../db');
+const { godownItems, stockState, stockWhere, sumItems, classifyUnit } = require('../utils/godownStock');
 
 // ==============================
 // WAREHOUSE INWARD ENDPOINTS
@@ -207,15 +208,10 @@ router.get('/warehouse-intelligence', async (req, res) => {
       };
     }
 
-    const [godownMaster, liveGcs, periodGcs] = await Promise.all([
+    const [godownMaster, freeGcs, draftGcs, periodGcs] = await Promise.all([
       prisma.godown.findMany({ orderBy: { name: 'asc' } }),
       prisma.gC.findMany({
-        where: {
-          ...whereBase,
-          gdmId: null,
-          status: { notIn: ['Delivered', 'Cancelled'] },
-          NOT: { godown: { equals: 'FACTORY', mode: 'insensitive' } },
-        },
+        where: stockWhere({ branch }),
         select: {
           id: true,
           gcNumber: true,
@@ -230,6 +226,10 @@ router.get('/warehouse-intelligence', async (req, res) => {
         orderBy: { date: 'asc' },
       }),
       prisma.gC.findMany({
+        where: stockWhere({ branch, state: 'draft' }),
+        select: { godown: true, goods: { select: { articleCount: true, godown: true, weight: true } } },
+      }),
+      prisma.gC.findMany({
         where: periodWhere,
         select: {
           id: true,
@@ -237,7 +237,8 @@ router.get('/warehouse-intelligence', async (req, res) => {
           date: true,
           godown: true,
           gdmId: true,
-          gdm: { select: { date: true } },
+          status: true,
+          gdm: { select: { date: true, status: true } },
           consignor: { select: { id: true, name: true, city: true, gstin: true } },
           consignee: { select: { id: true, name: true, city: true, gstin: true } },
           goods: { select: { articleCount: true, units: true, godown: true, weight: true } },
@@ -254,12 +255,10 @@ router.get('/warehouse-intelligence', async (req, res) => {
       return Math.max(0, Math.floor((endMs - startMs) / MS_PER_DAY));
     };
 
-    const classifyUnit = (unitStr) => {
-      const u = (unitStr || '').toLowerCase();
-      if (u.includes('carton') || u.includes('ctn')) return 'cartons';
-      if (u.includes('bundle') || u.includes('bdl')) return 'bundles';
-      return 'cases';
-    };
+    // Goods on a draft GDM are still in the godown, but are not free to load
+    const liveGcs = freeGcs.filter((gc) => godownItems(gc).length > 0);
+    const heldGcs = draftGcs.filter((gc) => godownItems(gc).length > 0);
+    const draftPackages = heldGcs.reduce((sum, gc) => sum + sumItems(godownItems(gc)).articles, 0);
 
     // 1. LIVE BAY-BY-BAY FLOOR MAP & AGING BUCKETS
     const bayMap = {};
@@ -301,9 +300,7 @@ router.get('/warehouse-intelligence', async (req, res) => {
       if (dwellDays > oldestDwellDays) oldestDwellDays = dwellDays;
       if (dwellDays > 7) overdueCount += 1;
 
-      const items = gc.goods && gc.goods.length > 0
-        ? gc.goods
-        : [{ articleCount: 0, units: '', godown: gc.godown, description: '', weight: 0 }];
+      const items = godownItems(gc);
 
       let gcArts = 0;
       let gcWt = 0;
@@ -473,6 +470,7 @@ router.get('/warehouse-intelligence', async (req, res) => {
           totalPackages: 0,
           totalWeight: 0,
           livePackages: 0,
+          draftPackages: 0,
           packageDays: 0,
           maxDwellDays: 0,
           _dwellSum: 0,
@@ -484,7 +482,8 @@ router.get('/warehouse-intelligence', async (req, res) => {
       c.totalGcs += 1;
       c.totalPackages += gcArts;
       c.totalWeight += gcWt;
-      if (gc.gdmId == null) c.livePackages += gcArts;
+      const state = stockState(gc);
+      if (state) c[state === 'draft' ? 'draftPackages' : 'livePackages'] += sumItems(godownItems(gc)).articles;
       c.packageDays += gcArts * effectiveDwell;
       c._dwellSum += dwellDays;
       if (dwellDays > c.maxDwellDays) c.maxDwellDays = dwellDays;
@@ -542,6 +541,8 @@ router.get('/warehouse-intelligence', async (req, res) => {
         livePackages,
         liveWeight: Number(liveWeight.toFixed(1)),
         liveGcs: liveGcs.length,
+        draftPackages,
+        draftGcs: heldGcs.length,
         activeBays: bays.filter((b) => b.totalArticles > 0).length,
         avgLiveDwellDays: liveGcs.length > 0 ? Number((liveDwellSum / liveGcs.length).toFixed(1)) : 0,
         oldestDwellDays,

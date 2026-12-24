@@ -602,6 +602,30 @@ class ApiService {
     }
   }
 
+  /// Totals for every record matching [filters], not only the ones loaded on screen.
+  /// [register] is 'gcs' or 'gdms'. Returns null if the server is too old to send totals.
+  static Future<Map<String, dynamic>?> getRegisterSummary(
+    String register,
+    Map<String, String> filters,
+  ) async {
+    await _ensureAuth();
+    final uri = Uri.parse('$baseUrl/$register').replace(queryParameters: {
+      'branch': activeBranch,
+      ...filters,
+      'page': '1',
+      'limit': '1',
+      'summary': '1',
+    });
+    final response = await _client.get(uri, headers: _headers);
+    _handleUnauthorized(response.statusCode);
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load totals (${response.statusCode})');
+    }
+    final decoded = jsonDecode(response.body);
+    final summary = decoded is Map ? decoded['summary'] : null;
+    return summary is Map ? Map<String, dynamic>.from(summary) : null;
+  }
+
   static Future<Map<String, dynamic>> getReportGdms(String queryParams) async {
     await _ensureAuth();
     final uri = Uri.parse('$baseUrl/gdms?$queryParams');
@@ -1717,9 +1741,11 @@ class ApiService {
   }
 
   // --- Godown Planner & AI ---
-  static Future<List<dynamic>> getGodownStock() async {
+  /// With [includeDrafts], rows also carry draftGCs / draftArticles / draftWeight for goods
+  /// held on a draft GDM. Rows can then have draft goods only (totalGCs == 0).
+  static Future<List<dynamic>> getGodownStock({bool includeDrafts = false}) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/godown-stock');
+    final uri = Uri.parse('$baseUrl/godown-stock${includeDrafts ? '?includeDrafts=1' : ''}');
     final response = await _client.get(uri, headers: _headers);
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);

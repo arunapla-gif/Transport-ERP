@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const systemRoutes = require('./system');
+const { gdmLorryCost } = require('../utils/tripCost');
 
 module.exports = function createAiInsightsRouter(prisma, connectedDevices = new Map()) {
   const router = express.Router();
@@ -131,7 +132,15 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         take: hasCustomRange ? 1500 : 400,
         include: {
           vehicle: { select: { vehicleNumber: true } },
-          trip: { select: { lorryHire: true, advancePaid: true, commissionAmount: true, loadingCharge: true } },
+          trip: {
+            select: {
+              lorryHire: true,
+              advancePaid: true,
+              commissionAmount: true,
+              loadingCharge: true,
+              gdms: { select: { id: true, gcs: { select: { freightTotal: true } } } },
+            },
+          },
           gcs: {
             select: {
               id: true,
@@ -306,9 +315,7 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         const topCity = [...cityCounts.entries()].sort((a, b) => b[1] - a[1])[0];
         routeLabel = topCity ? topCity[0] : 'MIXED ROUTE';
       }
-      const lorryCost = gdm.trip
-        ? (parseFloat(gdm.trip.lorryHire || 0) + parseFloat(gdm.trip.loadingCharge || 0))
-        : (parseFloat(gdm.memoAmount || 0) || parseFloat(gdm.advanceAmount || 0));
+      const lorryCost = gdmLorryCost(gdm);
 
       const rEntry = routeMap.get(routeLabel) || {
         route: routeLabel,
@@ -326,9 +333,10 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
 
     const routeProfitability = [...routeMap.values()]
       .map((r) => {
-        const netMargin = r.freight - r.lorryCost;
+        const lorryCost = Math.round(r.lorryCost * 100) / 100;
+        const netMargin = Math.round((r.freight - lorryCost) * 100) / 100;
         const marginPct = r.freight > 0 ? Math.round((netMargin / r.freight) * 100) : 0;
-        return { ...r, netMargin, marginPct };
+        return { ...r, lorryCost, netMargin, marginPct };
       })
       .sort((a, b) => b.freight - a.freight)
       .slice(0, 8);
