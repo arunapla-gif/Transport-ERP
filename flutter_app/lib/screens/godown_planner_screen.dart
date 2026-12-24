@@ -13,7 +13,9 @@ class GodownPlannerScreen extends StatefulWidget {
 class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
   bool _isLoading = false;
   String? _errorMessage;
-  List<dynamic> _stock = [];
+  List<dynamic> _stock = []; // free to load
+  int _draftGcs = 0; // still in the godown, held on a draft GDM
+  int _draftArticles = 0;
   String _searchQuery = '';
   List<String> _visualFilter = [];
   String _selectedWeightFilter = 'ALL'; // ALL, HEAVY (>500KG), LIGHT (<=500KG)
@@ -47,10 +49,13 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
     });
 
     try {
-      final data = await ApiService.getGodownStock();
+      final data = await ApiService.getGodownStock(includeDrafts: true);
+      int total(String key) => data.fold<int>(0, (sum, row) => sum + ((row[key] as num?)?.toInt() ?? 0));
       if (mounted) {
         setState(() {
-          _stock = data;
+          _stock = data.where((row) => ((row['totalGCs'] as num?) ?? 0) > 0).toList();
+          _draftGcs = total('draftGCs');
+          _draftArticles = total('draftArticles');
           _isLoading = false;
         });
       }
@@ -773,7 +778,7 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
           {
             'label': 'Pending GCs (பில்கள்)',
             'value': '$totalGcs',
-            'sub': 'Awaiting Delivery',
+            'sub': _draftGcs > 0 ? '+ $_draftGcs on draft GDM' : 'Awaiting Delivery',
             'icon': Icons.receipt_long_rounded,
             'color': const Color(0xFFF59E0B),
             'bg': const Color(0xFFFFFBEB),
@@ -782,7 +787,7 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
           {
             'label': 'Total Articles (பார்சல்)',
             'value': '$totalParcels',
-            'sub': 'In Stock Count',
+            'sub': _draftArticles > 0 ? '+ $_draftArticles on draft GDM' : 'In Stock Count',
             'icon': Icons.inventory_2_rounded,
             'color': const Color(0xFF0284C7),
             'bg': const Color(0xFFF0F9FF),

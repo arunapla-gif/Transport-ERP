@@ -4,6 +4,8 @@ const express = require('express');
 const compression = require('compression');
 const cors = require('cors');
 const prisma = require('./db');
+const { godownItems, stockState, stockWhere, sumItems } = require('./utils/godownStock');
+const { gcRegisterFilters, gcSummary, gdmSummary } = require('./utils/registerSummary');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -847,6 +849,11 @@ app.get('/api/gcs', async (req, res) => {
       ];
     }
     
+    const registerFilters = gcRegisterFilters(req.query);
+    if (registerFilters.length > 0) {
+      whereClause.AND = [...(whereClause.AND || []), ...registerFilters];
+    }
+
     if (page) {
       const skip = (page - 1) * limit;
       const [gcs, total] = await Promise.all([
@@ -866,7 +873,9 @@ app.get('/api/gcs', async (req, res) => {
         }),
         prisma.gC.count({ where: whereClause })
       ]);
-      return res.json({ data: gcs, total, page, totalPages: Math.ceil(total / limit) });
+      const result = { data: gcs, total, page, totalPages: Math.ceil(total / limit) };
+      if (req.query.summary === '1') result.summary = await gcSummary(prisma, whereClause, total);
+      return res.json(result);
     }
     
     // Legacy behavior
@@ -1630,7 +1639,9 @@ app.get('/api/gdms', async (req, res) => {
         }),
         prisma.gDM.count({ where: whereClause })
       ]);
-      return res.json({ data: gdms, total, page, totalPages: Math.ceil(total / limit) });
+      const result = { data: gdms, total, page, totalPages: Math.ceil(total / limit) };
+      if (req.query.summary === '1') result.summary = await gdmSummary(prisma, whereClause, total);
+      return res.json(result);
     }
 
     // Legacy behavior
@@ -3993,18 +4004,18 @@ app.get('/api/godown-stock', async (req, res) => {
   try {
     let branch = req.query.branch || req.headers['x-branch-id'];
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
-    const whereClause = {
-      gdmId: null,
-      status: { notIn: ['Delivered', 'Cancelled'] },
-      NOT: { godown: { equals: 'FACTORY', mode: 'insensitive' } },
-      ...(branch && branch !== 'ALL' ? { branch } : {}),
-    };
+    // Opt-in: older apps get free stock only, in the same list format as before
+    const includeDrafts = req.query.includeDrafts === '1';
+    const whereClause = includeDrafts
+      ? { OR: [stockWhere({ branch }), stockWhere({ branch, state: 'draft' })] }
+      : stockWhere({ branch });
     const pendingGcs = await prisma.gC.findMany({
       where: whereClause,
       include: {
         consignor: true,
         consignee: true,
-        goods: true
+        goods: true,
+        ...(includeDrafts ? { gdm: { select: { status: true } } } : {})
       },
       orderBy: { date: 'desc' }
     });
@@ -4012,11 +4023,8 @@ app.get('/api/godown-stock', async (req, res) => {
     // Optional bay-wise stock view: ?groupBy=godown (reads row-level GCItem.godown first)
     if (req.query.groupBy === 'godown') {
       const bayMap = {};
-      pendingGcs.forEach(gc => {
-        const items = (gc.goods && gc.goods.length > 0)
-          ? gc.goods
-          : [{ articleCount: 0, weight: 0, godown: gc.godown, units: '', description: '' }];
-        items.forEach(item => {
+      pendingGcs.filter(gc => stockState(gc) === 'free').forEach(gc => {
+        godownItems(gc).forEach(item => {
           const bay = ((item.godown || gc.godown || 'Unassigned') + '').trim() || 'Unassigned';
           if (!bayMap[bay]) {
             bayMap[bay] = {
@@ -4053,6 +4061,9 @@ app.get('/api/godown-stock', async (req, res) => {
     // Group by Consignee
     const stockMap = {};
     pendingGcs.forEach(gc => {
+      const items = godownItems(gc);
+      if (items.length === 0) return;
+      const { articles, weight } = sumItems(items);
       const cId = gc.consignee?.id || 'unknown';
       if (!stockMap[cId]) {
         stockMap[cId] = {
@@ -4060,19 +4071,17 @@ app.get('/api/godown-stock', async (req, res) => {
           totalGCs: 0,
           totalArticles: 0,
           totalWeight: 0,
-          gcs: []
+          gcs: [],
+          ...(includeDrafts ? { draftGCs: 0, draftArticles: 0, draftWeight: 0 } : {})
         };
       }
-      stockMap[cId].totalGCs += 1;
-      
-      let articles = 0;
-      let weight = 0;
-      if (gc.goods && gc.goods.length > 0) {
-        gc.goods.forEach(item => {
-          articles += (item.articleCount || 0);
-          weight += (item.weight || 0);
-        });
+      if (stockState(gc) === 'draft') {
+        stockMap[cId].draftGCs += 1;
+        stockMap[cId].draftArticles += articles;
+        stockMap[cId].draftWeight += weight;
+        return;
       }
+      stockMap[cId].totalGCs += 1;
       stockMap[cId].totalArticles += articles;
       stockMap[cId].totalWeight += weight;
       stockMap[cId].gcs.push(gc.gcNumber);
