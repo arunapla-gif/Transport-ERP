@@ -20,6 +20,7 @@ class Consignor {
   final List<String> tradeNames;
   final List<String> deliveryPhones;
   final int? parentId;
+  final int ownUseCount;
 
   Consignor({
     required this.id,
@@ -43,6 +44,7 @@ class Consignor {
     this.tradeNames = const [],
     this.deliveryPhones = const [],
     this.parentId,
+    this.ownUseCount = 0,
   });
 
   factory Consignor.fromJson(Map<String, dynamic> json) {
@@ -105,6 +107,7 @@ class Consignor {
       tradeNames: parsedTradeNames,
       deliveryPhones: parsedDeliveryPhones,
       parentId: json['parentId'] != null ? int.tryParse(json['parentId'].toString()) : null,
+      ownUseCount: json['ownUseCount'] is int ? json['ownUseCount'] as int : (int.tryParse(json['ownUseCount']?.toString() ?? '') ?? 0),
     );
   }
 
@@ -131,6 +134,7 @@ class Consignor {
       'tradeNames': tradeNames,
       'deliveryPhones': deliveryPhones,
       'parentId': parentId,
+      'ownUseCount': ownUseCount,
     };
   }
 

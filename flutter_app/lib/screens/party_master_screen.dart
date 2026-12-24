@@ -626,18 +626,25 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
     return g.length == 15 && g != 'URP';
   }
 
-  List<Consignor> get _filteredParties {
-    Iterable<Consignor> list = _parties;
+  List<Consignor> _groupFilteredParties() {
     if (_groupFilter == 'B2B') {
-      list = list.where((c) => c.group?.toUpperCase() != 'OWN_USE');
-    } else if (_groupFilter == 'OWN_USE') {
-      list = list.where((c) => c.group?.toUpperCase() == 'OWN_USE');
+      return _parties.where((c) => c.group?.toUpperCase() != 'OWN_USE').toList();
     }
-    if (_isConsignor || _activeTab == 'ALL') return list.toList();
+    if (_groupFilter == 'OWN_USE') {
+      return _parties.where((c) => c.group?.toUpperCase() == 'OWN_USE' || c.ownUseCount > 0).toList();
+    }
+    return _parties;
+  }
+
+  List<Consignor> get _filteredParties {
+    final list = _groupFilteredParties();
     if (_activeTab == 'GST_VERIFIED') {
       return list.where(_isGstParty).toList();
     }
-    return list.where((c) => !_isGstParty(c)).toList();
+    if (_activeTab == 'RETAIL_URP') {
+      return list.where((c) => !_isGstParty(c)).toList();
+    }
+    return list;
   }
 
   String? _resolveParentName(int? parentId) {
@@ -2369,9 +2376,12 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   }
 
   Widget _buildTableCard() {
+    final groupRows = _groupFilteredParties();
     final rows = _filteredParties;
-    final int gstCount = _parties.where(_isGstParty).length;
-    final int retailUrpCount = _parties.length - gstCount;
+    final int gstCount = groupRows.where(_isGstParty).length;
+    final int urpCount = groupRows.length - gstCount;
+    final int b2bCount = _parties.where((c) => c.group?.toUpperCase() != 'OWN_USE').length;
+    final int ownUseCount = _parties.where((c) => c.group?.toUpperCase() == 'OWN_USE' || c.ownUseCount > 0).length;
 
     return _glassCard(
       padding: EdgeInsets.zero,
@@ -2396,56 +2406,13 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                   spacing: 14,
                   runSpacing: 12,
                   children: [
-                    if (!_isConsignor)
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _tabButton(
-                              label: 'All (${_parties.length})',
-                              selected: _activeTab == 'ALL',
-                              activeColor: const Color(0xFF047857),
-                              onTap: () =>
-                                  setState(() => _activeTab = 'ALL'),
-                            ),
-                            _tabButton(
-                              label: 'GST Verified ($gstCount)',
-                              selected: _activeTab == 'GST_VERIFIED',
-                              activeColor: const Color(0xFF0F766E),
-                              onTap: () =>
-                                  setState(() => _activeTab = 'GST_VERIFIED'),
-                            ),
-                            _tabButton(
-                              label: 'Retail / URP ($retailUrpCount)',
-                              selected: _activeTab == 'RETAIL_URP',
-                              activeColor: const Color(0xFF4338CA),
-                              onTap: () => setState(
-                                  () => _activeTab = 'RETAIL_URP'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Text(
-                        'Showing ${_parties.length} of $_totalRecords consignors',
-                        style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569)),
-                      ),
                     Wrap(
-                      spacing: 8,
+                      spacing: 10,
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(3),
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
                             borderRadius: BorderRadius.circular(10),
@@ -2454,19 +2421,19 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                             spacing: 4,
                             children: [
                               _tabButton(
-                                label: 'B2B',
+                                label: 'B2B ($b2bCount)',
                                 selected: _groupFilter == 'B2B',
                                 activeColor: _accent,
                                 onTap: () => setState(() => _groupFilter = 'B2B'),
                               ),
                               _tabButton(
-                                label: 'Own Use',
+                                label: 'Own Use ($ownUseCount)',
                                 selected: _groupFilter == 'OWN_USE',
                                 activeColor: const Color(0xFF047857),
                                 onTap: () => setState(() => _groupFilter = 'OWN_USE'),
                               ),
                               _tabButton(
-                                label: 'All',
+                                label: 'All (${_parties.length})',
                                 selected: _groupFilter == 'ALL',
                                 activeColor: const Color(0xFF475569),
                                 onTap: () => setState(() => _groupFilter = 'ALL'),
@@ -2474,6 +2441,43 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                             ],
                           ),
                         ),
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Wrap(
+                            spacing: 4,
+                            children: [
+                              _tabButton(
+                                label: 'All (${groupRows.length})',
+                                selected: _activeTab == 'ALL',
+                                activeColor: const Color(0xFF334155),
+                                onTap: () => setState(() => _activeTab = 'ALL'),
+                              ),
+                              _tabButton(
+                                label: 'GST ($gstCount)',
+                                selected: _activeTab == 'GST_VERIFIED',
+                                activeColor: const Color(0xFF0F766E),
+                                onTap: () => setState(() => _activeTab = 'GST_VERIFIED'),
+                              ),
+                              _tabButton(
+                                label: 'URP ($urpCount)',
+                                selected: _activeTab == 'RETAIL_URP',
+                                activeColor: const Color(0xFF4338CA),
+                                onTap: () => setState(() => _activeTab = 'RETAIL_URP'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                         if (_selectedMergeIds.length >= 2)
                           ElevatedButton.icon(
                             onPressed: _showMergeSelectedDialog,

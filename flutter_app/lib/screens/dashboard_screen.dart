@@ -28,7 +28,6 @@ import 'warehouse_statement_screen.dart';
 import 'warehouse_intelligence_screen.dart';
 import 'company_master_screen.dart';
 import 'unit_master_screen.dart';
-import 'retail_gc_entry_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'audit_logs_screen.dart';
 import 'technology_usage_screen.dart';
@@ -61,10 +60,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     if (AuthService.isMobileRetailOnly) {
-      _activeScreenIndex = 23; // Direct to Retail Quick Bill on mobile
+      _activeScreenIndex = 0; // Direct to GC Entry (Regular / Own Use) on mobile
       _loadedIndices
         ..clear()
-        ..add(23);
+        ..add(0);
     }
     _resetInactivityTimer();
     ApiService.onUnauthorized = _handleSessionExpired;
@@ -233,7 +232,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'title': 'Warehouse Statement', 'screen': const WarehouseStatementScreen()}, // 20
       {'title': 'Company Master', 'screen': const CompanyMasterScreen()},     // 21
       {'title': 'Unit Master', 'screen': const UnitMasterScreen()},           // 22
-      {'title': 'Retail Quick Bill', 'screen': const RetailGcEntryScreen()},  // 23
+      {'title': 'Own Use / Quick Bill', 'screen': const GcEntryScreen()},  // 23
       {'title': 'Admin Controls', 'screen': const AdminDashboardScreen()},    // 24
       {'title': 'Audit Trails', 'screen': const AuditLogsScreen()},           // 25
       {'title': 'Tech Usage', 'screen': const TechnologyUsageScreen()},       // 26
@@ -560,7 +559,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         body: KeyedSubtree(
           key: ValueKey('branch_epoch_$_branchReloadEpoch'),
           child: IndexedStack(
-            index: isRetailLocked ? 23 : _activeScreenIndex,
+            index: isRetailLocked ? 0 : _activeScreenIndex,
             children: List.generate(allScreens.length, (i) {
               if (!_loadedIndices.contains(i)) {
                 return const SizedBox.shrink();
@@ -704,7 +703,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         {'title': 'GC Entry', 'icon': Icons.note_add_rounded, 'index': 0},
       {'title': 'Home', 'icon': Icons.home_rounded, 'index': 18},
       {'title': 'Manifest', 'icon': Icons.local_shipping_outlined, 'index': 2},
-      {'title': 'Quick Bill', 'icon': Icons.flash_on_rounded, 'index': 23},
+      {'title': 'GC Entry', 'icon': Icons.note_add_rounded, 'index': 0},
       {'title': 'More', 'icon': Icons.grid_view_rounded, 'index': -1},
     ];
 
@@ -849,11 +848,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   title: 'New GC Billing',
                   icon: Icons.note_add_rounded,
                   index: 0,
-                ),
-                _buildDrawerTile(
-                  title: 'Retail Quick Bill',
-                  icon: Icons.flash_on_rounded,
-                  index: 23,
                 ),
                 _buildDrawerTile(
                   title: 'GDM Manifest',

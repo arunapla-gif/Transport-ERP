@@ -304,7 +304,12 @@ class PdfService {
           .toString()
           .trim()
           .toUpperCase();
-      final cnorGstin = (cnor['gstin'] ?? 'URP').toString().trim().toUpperCase();
+      final cnorGstin = (cnor['gstin']?.toString().trim().isNotEmpty == true
+              ? cnor['gstin']
+              : 'URP')
+          .toString()
+          .trim()
+          .toUpperCase();
       // Print phone ONLY when explicitly typed on this GC (never auto-pull from Party Master)
       final cnorPhone = (gc['senderContactPhone'] ?? gc['senderPhone'] ?? '')
           .toString()
@@ -315,7 +320,12 @@ class PdfService {
               .trim()
               .toUpperCase();
       final cneeAddr = _toTitleAddress(cnee['address'] ?? '');
-      final cneeGstin = (cnee['gstin'] ?? 'URP').toString().trim().toUpperCase();
+      final cneeGstin = (cnee['gstin']?.toString().trim().isNotEmpty == true
+              ? cnee['gstin']
+              : 'URP')
+          .toString()
+          .trim()
+          .toUpperCase();
       final cneePhone = (gc['receiverContactPhone'] ?? gc['receiverPhone'] ?? '')
           .toString()
           .trim();

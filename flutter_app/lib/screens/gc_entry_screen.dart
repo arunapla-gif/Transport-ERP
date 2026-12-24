@@ -113,8 +113,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   final TextEditingController _receiverPhoneController = TextEditingController();
   final TextEditingController _ownSenderNameController = TextEditingController();
   final TextEditingController _ownSenderCityController = TextEditingController(text: 'SIVAKASI');
+  final TextEditingController _ownSenderGstinController = TextEditingController();
+  bool _ownSenderIsUrp = false;
   final TextEditingController _ownReceiverNameController = TextEditingController();
   final TextEditingController _ownReceiverCityController = TextEditingController();
+  final TextEditingController _ownReceiverGstinController = TextEditingController();
+  bool _ownReceiverHasGstin = false;
   final TextEditingController _transhipmentHubController = TextEditingController();
   final TextEditingController _transhipmentTransportController = TextEditingController();
   DateTime _invoiceDate = DateTime.now();
@@ -172,6 +176,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   int? _editingGcId;
   int _partyAutocompleteEpoch = 0;
   String _draftStatus = '';
+  Map<String, dynamic>? _pendingRegularDraft;
+  Map<String, dynamic>? _pendingOwnUseDraft;
   Timer? _autoSaveTimer;
 
   String _formatDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -228,6 +234,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _showSenderPhone = _senderPhoneController.text.trim().isNotEmpty;
       _ownSenderNameController.text = (gc['senderDisplayName'] ?? gc['consignor']?['name'] ?? gc['consignorName'] ?? '').toString();
       _ownSenderCityController.text = (gc['senderCity'] ?? gc['consignor']?['city'] ?? 'SIVAKASI').toString();
+      final initCnorGstin = (gc['consignor']?['gstin'] ?? gc['consignorGstin'] ?? '').toString().trim().toUpperCase();
+      _ownSenderGstinController.text = (initCnorGstin == 'URP') ? '' : initCnorGstin;
+      _ownSenderIsUrp = _ownSenderGstinController.text.isEmpty;
       
       if (gc['consigneeId'] != null) {
         final cneeName = gc['consignee']?['name'] ?? gc['consigneeName'] ?? '';
@@ -246,6 +255,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _showReceiverPhone = _receiverPhoneController.text.trim().isNotEmpty;
       _ownReceiverNameController.text = (gc['receiverDisplayName'] ?? gc['consignee']?['name'] ?? gc['consigneeName'] ?? '').toString();
       _ownReceiverCityController.text = (gc['receiverCity'] ?? gc['consignee']?['city'] ?? '').toString();
+      final initCneeGstin = (gc['consignee']?['gstin'] ?? gc['consigneeGstin'] ?? '').toString().trim().toUpperCase();
+      _ownReceiverGstinController.text = (initCneeGstin == 'URP') ? '' : initCneeGstin;
+      _ownReceiverHasGstin = _ownReceiverGstinController.text.isNotEmpty;
       _isTranshipment = gc['isTranshipment'] == true;
       _transhipmentHubController.text = (gc['transhipmentHub'] ?? '').toString();
       _transhipmentTransportController.text = (gc['transhipmentTransport'] ?? '').toString();
@@ -315,8 +327,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _receiverPhoneController.dispose();
     _ownSenderNameController.dispose();
     _ownSenderCityController.dispose();
+    _ownSenderGstinController.dispose();
     _ownReceiverNameController.dispose();
     _ownReceiverCityController.dispose();
+    _ownReceiverGstinController.dispose();
     _transhipmentHubController.dispose();
     _transhipmentTransportController.dispose();
     _ewbNumberController.dispose();
@@ -329,10 +343,26 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   bool get _isEditing => _editingGcId != null || widget.initialGc != null;
 
+  String _draftKeyForType(String type) {
+    final slot = type == 'Retail' ? 'ownUse' : 'regular';
+    return 'gcDraft_${slot}_${ApiService.activeBranch}';
+  }
+
+  bool _draftHasMeaningfulInput(Map<String, dynamic> draft) {
+    return draft['consignorId'] != null ||
+        draft['consigneeId'] != null ||
+        (draft['ownSenderName'] ?? '').toString().trim().isNotEmpty ||
+        (draft['ownReceiverName'] ?? '').toString().trim().isNotEmpty ||
+        (draft['ewbNumber'] ?? '').toString().trim().isNotEmpty ||
+        (draft['invoiceNumber'] ?? '').toString().trim().isNotEmpty;
+  }
+
   Future<void> _saveDraft() async {
     if (_isEditing || _type == null) return;
     final hasMeaningfulInput = _selectedConsignor != null ||
         _selectedConsignee != null ||
+        _ownSenderNameController.text.trim().isNotEmpty ||
+        _ownReceiverNameController.text.trim().isNotEmpty ||
         _ewbNumberController.text.trim().isNotEmpty ||
         _invoiceNumberController.text.trim().isNotEmpty;
     if (!hasMeaningfulInput) return;
@@ -341,30 +371,44 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       final draft = {
         'companyMode': _companyMode,
         'type': _type,
+        'defaultGodown': _defaultGodown,
         'ewbNumber': _ewbNumberController.text,
         'ewbDetectedCompany': (_fetchedEwbDetails?['detectedCompany'] ?? _fetchedEwbDetails?['company'])?.toString(),
         'invoiceNumber': _invoiceNumberController.text,
         'privateMark': _privateMarkController.text,
         'invoiceValue': _invoiceValueController.text,
+        'freightAmount': _freightController.text,
         'advancePaid': _advancePaidController.text,
+        'remarks': _remarksController.text,
         'senderPhone': _senderPhoneController.text,
         'receiverPhone': _receiverPhoneController.text,
+        'ownSenderName': _ownSenderNameController.text,
+        'ownSenderCity': _ownSenderCityController.text,
+        'ownSenderGstin': _ownSenderGstinController.text,
+        'ownSenderIsUrp': _ownSenderIsUrp,
+        'ownReceiverName': _ownReceiverNameController.text,
+        'ownReceiverCity': _ownReceiverCityController.text,
+        'ownReceiverGstin': _ownReceiverGstinController.text,
+        'ownReceiverHasGstin': _ownReceiverHasGstin,
         'isTranshipment': _isTranshipment,
         'transhipmentHub': _transhipmentHubController.text,
         'transhipmentTransport': _transhipmentTransportController.text,
         'freightType': _freightType,
         'freightFixed': _freightFixed,
         'consignorId': _selectedConsignor?.id,
+        'consignorName': _selectedConsignor?.name,
         'consigneeId': _selectedConsignee?.id,
+        'consigneeName': _selectedConsignee?.name,
         'goods': _itemRows.map((r) => {
           'articles': r.articlesController.text,
           'unitCategory': r.unitCategory,
           'units': r.units,
           'hsn': r.hsnController.text,
+          'godown': r.godownController.text,
           'description': r.descriptionController.text,
         }).toList(),
       };
-      await prefs.setString('gcDraft', jsonEncode(draft));
+      await prefs.setString(_draftKeyForType(_type!), jsonEncode(draft));
       if (mounted) {
         setState(() {
           _draftStatus = 'Draft saved ${TimeOfDay.now().format(context)}';
@@ -375,74 +419,146 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
   }
 
+  Future<Map<String, dynamic>?> _readDraftSlot(SharedPreferences prefs, String type) async {
+    final key = _draftKeyForType(type);
+    final draftStr = prefs.getString(key);
+    if (draftStr == null) return null;
+    final draft = Map<String, dynamic>.from(jsonDecode(draftStr) as Map);
+    if (!_draftHasMeaningfulInput(draft)) {
+      await prefs.remove(key);
+      return null;
+    }
+    return draft;
+  }
+
   Future<void> _loadDraft() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final draftStr = prefs.getString('gcDraft');
-      if (draftStr != null) {
-        final draft = jsonDecode(draftStr);
-        final hasMeaningfulInput = draft['consignorId'] != null ||
-            draft['consigneeId'] != null ||
-            (draft['ewbNumber'] ?? '').toString().trim().isNotEmpty ||
-            (draft['invoiceNumber'] ?? '').toString().trim().isNotEmpty;
-        if (!hasMeaningfulInput) {
-          await prefs.remove('gcDraft');
-          return;
-        }
+      final regDraft = await _readDraftSlot(prefs, 'Regular');
+      final ownDraft = await _readDraftSlot(prefs, 'Retail');
+      if (mounted) {
         setState(() {
-          _companyMode = draft['companyMode'] ?? 'A';
-          _type = draft['type']?.toString();
-          _ewbNumberController.text = draft['ewbNumber'] ?? '';
-          final savedEwbComp = draft['ewbDetectedCompany']?.toString();
-          if (savedEwbComp != null && savedEwbComp.isNotEmpty && _ewbNumberController.text.trim().isNotEmpty) {
-            _fetchedEwbDetails = {
-              'detectedCompany': savedEwbComp,
-              'ewayBillNo': _ewbNumberController.text.trim(),
-            };
-          }
-          _invoiceNumberController.text = draft['invoiceNumber'] ?? '';
-          _privateMarkController.text = draft['privateMark'] ?? '';
-          _invoiceValueController.text = draft['invoiceValue'] ?? '';
-          _advancePaidController.text = draft['advancePaid'] ?? '';
-          _senderPhoneController.text = draft['senderPhone'] ?? '';
-          _receiverPhoneController.text = draft['receiverPhone'] ?? '';
-          _isTranshipment = draft['isTranshipment'] == true;
-          _transhipmentHubController.text = (draft['transhipmentHub'] ?? '').toString();
-          _transhipmentTransportController.text = (draft['transhipmentTransport'] ?? '').toString();
-          _freightType = draft['freightType'] ?? 'To Pay';
-          _freightFixed = draft['freightFixed'] ?? 'Yes';
-          
-          if (draft['goods'] != null && (draft['goods'] as List).isNotEmpty) {
-            for (final r in _itemRows) {
-              r.dispose();
-            }
-            _itemRows.clear();
-            for (var g in (draft['goods'] as List)) {
-              final row = GcEntryItemRow();
-              row.articlesController.text = g['articles'] ?? '10';
-              final rawUnit = g['units']?.toString() ?? 'Cases of Fireworks';
-              String cat = g['unitCategory']?.toString() ?? 'Cases';
-              if (g['unitCategory'] == null) {
-                for (var entry in _unitHierarchy.entries) {
-                  if (entry.value.any((u) => u.description.toLowerCase() == rawUnit.toLowerCase())) {
-                    cat = entry.key;
-                    break;
-                  }
-                }
-              }
-              row.unitCategory = cat;
-              row.units = rawUnit;
-              row.hsnController.text = g['hsn'] ?? '';
-              row.descriptionController.text = g['description'] ?? '';
-              _itemRows.add(row);
-            }
-          }
-          _draftStatus = 'Draft restored';
+          _pendingRegularDraft = regDraft;
+          _pendingOwnUseDraft = ownDraft;
         });
       }
     } catch (e) {
       print('Draft load error: $e');
     }
+  }
+
+  Future<void> _discardPendingDraft(String type) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKeyForType(type));
+    if (mounted) {
+      setState(() {
+        if (type == 'Retail') {
+          _pendingOwnUseDraft = null;
+        } else {
+          _pendingRegularDraft = null;
+        }
+        _draftStatus = '';
+      });
+    }
+  }
+
+  void _applyPendingDraft(String type) {
+    final draft = type == 'Retail' ? _pendingOwnUseDraft : _pendingRegularDraft;
+    if (draft == null) return;
+    final int? cnorId = draft['consignorId'] is int ? draft['consignorId'] as int : int.tryParse(draft['consignorId']?.toString() ?? '');
+    final int? cneeId = draft['consigneeId'] is int ? draft['consigneeId'] as int : int.tryParse(draft['consigneeId']?.toString() ?? '');
+    setState(() {
+      if (type == 'Retail') {
+        _pendingOwnUseDraft = null;
+      } else {
+        _pendingRegularDraft = null;
+      }
+      _companyMode = draft['companyMode'] ?? (type == 'Retail' ? 'B' : 'A');
+      _type = type;
+      _defaultGodown = (draft['defaultGodown'] ?? '').toString();
+      _ewbNumberController.text = draft['ewbNumber'] ?? '';
+      final savedEwbComp = draft['ewbDetectedCompany']?.toString();
+      if (savedEwbComp != null && savedEwbComp.isNotEmpty && _ewbNumberController.text.trim().isNotEmpty) {
+        _fetchedEwbDetails = {
+          'detectedCompany': savedEwbComp,
+          'ewayBillNo': _ewbNumberController.text.trim(),
+        };
+      }
+      _invoiceNumberController.text = draft['invoiceNumber'] ?? '';
+      _privateMarkController.text = draft['privateMark'] ?? '';
+      _invoiceValueController.text = draft['invoiceValue'] ?? '';
+      _freightController.text = draft['freightAmount'] ?? '';
+      _advancePaidController.text = draft['advancePaid'] ?? '';
+      _remarksController.text = draft['remarks'] ?? '';
+      _senderPhoneController.text = draft['senderPhone'] ?? '';
+      _receiverPhoneController.text = draft['receiverPhone'] ?? '';
+      _showSenderPhone = type == 'Retail' || _senderPhoneController.text.trim().isNotEmpty;
+      _showReceiverPhone = type == 'Retail' || _receiverPhoneController.text.trim().isNotEmpty;
+      _ownSenderNameController.text = draft['ownSenderName'] ?? '';
+      if ((draft['ownSenderCity'] ?? '').toString().trim().isNotEmpty) {
+        _ownSenderCityController.text = draft['ownSenderCity'].toString();
+      }
+      _ownSenderGstinController.text = draft['ownSenderGstin'] ?? '';
+      _ownSenderIsUrp = draft['ownSenderIsUrp'] == true;
+      _ownReceiverNameController.text = draft['ownReceiverName'] ?? '';
+      _ownReceiverCityController.text = draft['ownReceiverCity'] ?? '';
+      _ownReceiverGstinController.text = draft['ownReceiverGstin'] ?? '';
+      _ownReceiverHasGstin = draft['ownReceiverHasGstin'] == true;
+      _isTranshipment = draft['isTranshipment'] == true;
+      _transhipmentHubController.text = (draft['transhipmentHub'] ?? '').toString();
+      _transhipmentTransportController.text = (draft['transhipmentTransport'] ?? '').toString();
+      _freightType = draft['freightType'] ?? 'To Pay';
+      _freightFixed = draft['freightFixed'] ?? 'Yes';
+
+      if (cnorId != null) {
+        _selectedConsignor = _consignors.cast<Consignor?>().firstWhere(
+              (c) => c?.id == cnorId,
+              orElse: () => Consignor(
+                id: cnorId,
+                name: (draft['consignorName'] ?? '').toString(),
+              ),
+            );
+      }
+      if (cneeId != null) {
+        _selectedConsignee = _consignees.cast<Consignee?>().firstWhere(
+              (c) => c?.id == cneeId,
+              orElse: () => Consignee(
+                id: cneeId,
+                name: (draft['consigneeName'] ?? '').toString(),
+              ),
+            );
+      }
+      _partyAutocompleteEpoch++;
+
+      if (draft['goods'] != null && (draft['goods'] as List).isNotEmpty) {
+        for (final r in _itemRows) {
+          r.dispose();
+        }
+        _itemRows.clear();
+        for (var g in (draft['goods'] as List)) {
+          final row = GcEntryItemRow();
+          row.articlesController.text = g['articles'] ?? '10';
+          final rawUnit = g['units']?.toString() ?? 'Cases of Fireworks';
+          String cat = g['unitCategory']?.toString() ?? 'Cases';
+          if (g['unitCategory'] == null) {
+            for (var entry in _unitHierarchy.entries) {
+              if (entry.value.any((u) => u.description.toLowerCase() == rawUnit.toLowerCase())) {
+                cat = entry.key;
+                break;
+              }
+            }
+          }
+          row.unitCategory = cat;
+          row.units = rawUnit;
+          row.hsnController.text = g['hsn'] ?? '';
+          row.godownController.text = (g['godown'] ?? _defaultGodown).toString();
+          row.descriptionController.text = g['description'] ?? '';
+          _itemRows.add(row);
+        }
+      }
+      _draftStatus = 'Draft restored';
+    });
+    _fetchNextGcNumber();
   }
 
   Future<void> _fetchNextGcNumber() async {
@@ -472,6 +588,20 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         setState(() {
           _consignors = results[0] as List<Consignor>;
           _consignees = results[1] as List<Consignee>;
+          if (_selectedConsignor != null) {
+            final fullCnor = _consignors.cast<Consignor?>().firstWhere(
+                  (c) => c?.id == _selectedConsignor!.id,
+                  orElse: () => null,
+                );
+            if (fullCnor != null) _selectedConsignor = fullCnor;
+          }
+          if (_selectedConsignee != null) {
+            final fullCnee = _consignees.cast<Consignee?>().firstWhere(
+                  (c) => c?.id == _selectedConsignee!.id,
+                  orElse: () => null,
+                );
+            if (fullCnee != null) _selectedConsignee = fullCnee;
+          }
           final unitsList = results[2] as List<UnitModel>;
           if (unitsList.isNotEmpty) {
             final Map<String, List<UnitModel>> hierarchy = {};
@@ -927,6 +1057,39 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         );
         return;
       }
+      if (!_ownSenderIsUrp) {
+        final sGstin = _ownSenderGstinController.text.trim().toUpperCase();
+        if (sGstin.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please enter Sender GSTIN or tick URP.'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          return;
+        }
+        if (!_isValidGstinChecksum(sGstin)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please enter a valid 15-character Sender GSTIN.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+      }
+      if (_ownReceiverHasGstin) {
+        final rGstin = _ownReceiverGstinController.text.trim().toUpperCase();
+        if (rGstin.isEmpty || !_isValidGstinChecksum(rGstin)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please enter a valid 15-character Receiver GSTIN (or untick GSTIN).'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+      }
     } else if (_selectedConsignor == null || _selectedConsignee == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select Consignor and Consignee'), backgroundColor: Colors.orange),
@@ -1048,11 +1211,15 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         if (_type == 'Retail') 'senderDisplayName': _ownSenderNameController.text.trim(),
         if (_type == 'Retail' && _ownSenderCityController.text.trim().isNotEmpty)
           'senderCity': _ownSenderCityController.text.trim().toUpperCase(),
+        if (_type == 'Retail')
+          'consignorGstin': _ownSenderIsUrp ? 'URP' : _ownSenderGstinController.text.trim().toUpperCase(),
         'consigneeId': _selectedConsignee?.id,
         'receiverContactPhone': cleanReceiverPhone,
         if (_type == 'Retail') 'receiverDisplayName': _ownReceiverNameController.text.trim(),
         if (_type == 'Retail' && _ownReceiverCityController.text.trim().isNotEmpty)
           'receiverCity': _ownReceiverCityController.text.trim().toUpperCase(),
+        if (_type == 'Retail')
+          'consigneeGstin': _ownReceiverHasGstin ? _ownReceiverGstinController.text.trim().toUpperCase() : 'URP',
         'isTranshipment': _isTranshipment,
         'transhipmentHub': _isTranshipment ? _transhipmentHubController.text.trim().toUpperCase() : null,
         'transhipmentTransport': _isTranshipment && _transhipmentTransportController.text.trim().isNotEmpty
@@ -1345,10 +1512,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     );
   }
 
-  Future<void> _clearForm() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('gcDraft');
-    if (!mounted) return;
+  void _clearInMemoryFields() {
     _formKey.currentState?.reset();
     _invoiceNumberController.clear();
     _privateMarkController.clear();
@@ -1359,17 +1523,22 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     _receiverPhoneController.clear();
     _ownSenderNameController.clear();
     _ownSenderCityController.text = 'SIVAKASI';
+    _ownSenderGstinController.clear();
     _ownReceiverNameController.clear();
     _ownReceiverCityController.clear();
+    _ownReceiverGstinController.clear();
     _transhipmentHubController.clear();
     _transhipmentTransportController.clear();
     _ewbNumberController.clear();
     _remarksController.clear();
     setState(() {
       _editingGcId = null;
+      _companyMode = 'A';
       _defaultGodown = '';
       _status = 'Created';
       _type = null;
+      _ownSenderIsUrp = false;
+      _ownReceiverHasGstin = false;
       _freightFixed = 'Yes';
       _freightType = 'To Pay';
       _draftStatus = '';
@@ -1393,6 +1562,23 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _itemRows.clear();
       _itemRows.add(_createDefaultRow());
     });
+  }
+
+  Future<void> _exitToTypeGate() async {
+    await _saveDraft();
+    if (!mounted) return;
+    _clearInMemoryFields();
+    await _loadDraft();
+    _fetchNextGcNumber();
+  }
+
+  Future<void> _clearForm() async {
+    final activeType = _type ?? 'Regular';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_draftKeyForType(activeType));
+    if (!mounted) return;
+    _clearInMemoryFields();
+    await _loadDraft();
     _fetchNextGcNumber();
   }
 
@@ -2620,7 +2806,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                   children: [
                     if (!_isEditing) ...[
                       InkWell(
-                        onTap: () => setState(() => _type = null),
+                        onTap: _exitToTypeGate,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -4825,7 +5011,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
         children: [
           if (!_isEditing) ...[
             InkWell(
-              onTap: () => setState(() => _type = null),
+              onTap: _exitToTypeGate,
               borderRadius: BorderRadius.circular(8),
               child: const Padding(
                 padding: EdgeInsets.all(6),
@@ -5193,6 +5379,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   void _selectGcType(String type) {
     final bool switchToBell = type == 'Retail' && !_isEditing && _fetchedEwbDetails == null && _companyMode != 'B';
+    final bool switchToAp = type == 'Regular' && !_isEditing && _fetchedEwbDetails == null && _companyMode != 'A';
     setState(() {
       _type = type;
       if (type == 'Retail') {
@@ -5204,11 +5391,90 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       } else {
         _showSenderPhone = false;
         _showReceiverPhone = false;
+        if (switchToAp) {
+          _companyMode = 'A';
+        }
       }
     });
-    if (switchToBell) {
+    if (switchToBell || switchToAp) {
       _fetchNextGcNumber();
     }
+  }
+
+  String _formatDraftPreview(Map<String, dynamic> draft, String type) {
+    if (type == 'Retail') {
+      final s = (draft['ownSenderName'] ?? '').toString().trim();
+      final r = (draft['ownReceiverName'] ?? '').toString().trim();
+      final c = (draft['ownReceiverCity'] ?? '').toString().trim();
+      if (s.isNotEmpty || r.isNotEmpty) {
+        final target = [r, if (c.isNotEmpty) '($c)'].where((x) => x.isNotEmpty).join(' ');
+        return '${s.isNotEmpty ? s : 'Sender'} → ${target.isNotEmpty ? target : 'Receiver'}';
+      }
+      return 'Unsaved Own Use draft';
+    }
+    final cnor = (draft['consignorName'] ?? '').toString().trim();
+    final cnee = (draft['consigneeName'] ?? '').toString().trim();
+    if (cnor.isNotEmpty || cnee.isNotEmpty) {
+      return '${cnor.isNotEmpty ? cnor : 'Consignor'} → ${cnee.isNotEmpty ? cnee : 'Consignee'}';
+    }
+    final ewb = (draft['ewbNumber'] ?? '').toString().trim();
+    if (ewb.isNotEmpty) return 'EWB $ewb';
+    final inv = (draft['invoiceNumber'] ?? '').toString().trim();
+    if (inv.isNotEmpty) return 'Inv $inv';
+    return 'Unsaved Regular GC draft';
+  }
+
+  Widget _buildCardDraftPill({
+    required Map<String, dynamic>? draft,
+    required String type,
+    required Color accent,
+  }) {
+    if (draft == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFCD34D)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.restore_rounded, size: 16, color: Color(0xFFD97706)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _formatDraftPreview(draft, type),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF78350F)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _discardPendingDraft(type),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Discard', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E))),
+          ),
+          const SizedBox(width: 4),
+          ElevatedButton(
+            onPressed: () => _applyPendingDraft(type),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              elevation: 0,
+            ),
+            child: const Text('Resume', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGcTypeGate(bool isMobile) {
@@ -5275,23 +5541,43 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
     }
 
     final cards = [
-      gateCard(
-        title: 'Regular GC',
-        badge: 'AP / BELL',
-        desc: 'Commercial & Fireworks B2B shipments with GST parties and E-Way Bill auto-fetch.',
-        icon: Icons.business_rounded,
-        accent: const Color(0xFF2563EB),
-        softBg: const Color(0xFFEFF6FF),
-        onTap: () => _selectGcType('Regular'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          gateCard(
+            title: 'Regular GC',
+            badge: 'AP / BELL',
+            desc: 'Commercial & Fireworks B2B shipments with GST parties and E-Way Bill auto-fetch.',
+            icon: Icons.business_rounded,
+            accent: const Color(0xFF2563EB),
+            softBg: const Color(0xFFEFF6FF),
+            onTap: () => _selectGcType('Regular'),
+          ),
+          _buildCardDraftPill(
+            draft: _pendingRegularDraft,
+            type: 'Regular',
+            accent: const Color(0xFF2563EB),
+          ),
+        ],
       ),
-      gateCard(
-        title: 'Own Use',
-        badge: 'AUTO BELL-',
-        desc: 'Counter & personal parcels. Automatically selects BELL- and shows Receiver Phone.',
-        icon: Icons.inventory_2_rounded,
-        accent: const Color(0xFF059669),
-        softBg: const Color(0xFFECFDF5),
-        onTap: () => _selectGcType('Retail'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          gateCard(
+            title: 'Own Use',
+            badge: 'AUTO BELL-',
+            desc: 'Counter & personal parcels. Automatically selects BELL- and shows Receiver Phone.',
+            icon: Icons.inventory_2_rounded,
+            accent: const Color(0xFF059669),
+            softBg: const Color(0xFFECFDF5),
+            onTap: () => _selectGcType('Retail'),
+          ),
+          _buildCardDraftPill(
+            draft: _pendingOwnUseDraft,
+            type: 'Retail',
+            accent: const Color(0xFF059669),
+          ),
+        ],
       ),
     ];
 
@@ -5353,11 +5639,14 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   }
 
   Widget _buildOwnUseScreen(bool isMobile) {
-    final row = _itemRows.isNotEmpty ? _itemRows.first : null;
     final headerGodownOptions = [
       ..._godownNames,
       if (_defaultGodown.isNotEmpty && !_godownNames.contains(_defaultGodown)) _defaultGodown,
     ];
+    final totalCases = _itemRows.fold<int>(
+      0,
+      (sum, r) => sum + (int.tryParse(r.articlesController.text.trim()) ?? 0),
+    );
     final prefix = _companyMode == 'A' ? 'AP-' : 'BELL-';
     final displayGc = (_gcNumber.startsWith('AP-') || _gcNumber.startsWith('BELL-') || _gcNumber.startsWith('RET-'))
         ? _gcNumber
@@ -5366,9 +5655,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
     return Form(
       key: _formKey,
-      child: Container(
-        color: const Color(0xFFF0FDF4),
-        child: Column(
+      child: FocusTraversalGroup(
+        child: Container(
+          color: const Color(0xFFF0FDF4),
+          child: Column(
           children: [
             // Distinct Emerald Header
             Container(
@@ -5386,7 +5676,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                   children: [
                     if (!_isEditing)
                       InkWell(
-                        onTap: () => setState(() => _type = null),
+                        onTap: _exitToTypeGate,
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -5498,71 +5788,196 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Row(
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Icon(Icons.inventory_2_rounded, size: 17, color: Color(0xFF059669)),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    '2. GODOWN, PARCEL & FREIGHT',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF047857), letterSpacing: 0.6),
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.inventory_2_rounded, size: 17, color: Color(0xFF059669)),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        '2. GODOWN, PARCEL & FREIGHT',
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF047857), letterSpacing: 0.6),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(99),
+                                        ),
+                                        child: Text(
+                                          'Total: $totalCases ${totalCases == 1 ? 'Case' : 'Cases'}${_itemRows.length > 1 ? ' (${_itemRows.length} items)' : ''}',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      OutlinedButton.icon(
+                                        onPressed: () => setState(() => _itemRows.add(_createDefaultRow())),
+                                        icon: const Icon(Icons.add_rounded, size: 15),
+                                        label: const Text('Add Item', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFF047857),
+                                          backgroundColor: const Color(0xFFF0FDF4),
+                                          side: const BorderSide(color: Color(0xFF10B981)),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 14),
-                              Wrap(
-                                spacing: 12,
-                                runSpacing: 12,
-                                children: [
-                                  SizedBox(
-                                    width: isMobile ? double.infinity : 220,
-                                    child: DropdownButtonFormField<String>(
-                                      key: ValueKey('own-godown-$_defaultGodown'),
-                                      initialValue: headerGodownOptions.contains(_defaultGodown) ? _defaultGodown : null,
-                                      hint: const Text('Select Godown *'),
-                                      decoration: const InputDecoration(labelText: 'Godown *', border: OutlineInputBorder(), isDense: true),
-                                      items: headerGodownOptions.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
-                                      onChanged: (v) {
-                                        if (v == null) return;
-                                        setState(() {
-                                          _defaultGodown = v;
-                                          for (final r in _itemRows) {
-                                            r.godownController.text = v;
-                                          }
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                  if (row != null) ...[
-                                    SizedBox(
-                                      width: isMobile ? double.infinity : 260,
-                                      child: TextFormField(
-                                        controller: row.descriptionController,
-                                        decoration: const InputDecoration(labelText: 'Item / Parcel Description', border: OutlineInputBorder(), isDense: true),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: isMobile ? 140 : 130,
-                                      child: TextFormField(
-                                        controller: row.articlesController,
-                                        keyboardType: TextInputType.number,
-                                        decoration: const InputDecoration(labelText: 'Cases / Pkgs *', border: OutlineInputBorder(), isDense: true),
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: isMobile ? 150 : 140,
-                                      child: DropdownButtonFormField<String>(
-                                        key: ValueKey('own-unit-${row.units}'),
-                                        initialValue: row.units,
-                                        decoration: const InputDecoration(labelText: 'Units', border: OutlineInputBorder(), isDense: true),
-                                        items: const ['Case', 'Box', 'Bundle', 'Bag', 'Parcel']
-                                            .map((u) => DropdownMenuItem(value: u, child: Text(u)))
-                                            .toList(),
-                                        onChanged: (v) => setState(() => row.units = v ?? 'Case'),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                              SizedBox(
+                                width: isMobile ? double.infinity : 240,
+                                child: DropdownButtonFormField<String>(
+                                  key: ValueKey('own-godown-$_defaultGodown'),
+                                  initialValue: headerGodownOptions.contains(_defaultGodown) ? _defaultGodown : null,
+                                  hint: const Text('Select Godown *'),
+                                  decoration: const InputDecoration(labelText: 'Default Godown *', border: OutlineInputBorder(), isDense: true),
+                                  items: headerGodownOptions.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+                                  onChanged: (v) {
+                                    if (v == null) return;
+                                    setState(() {
+                                      _defaultGodown = v;
+                                      for (final r in _itemRows) {
+                                        r.godownController.text = v;
+                                      }
+                                    });
+                                  },
+                                ),
                               ),
+                              const SizedBox(height: 12),
+                              for (int idx = 0; idx < _itemRows.length; idx++) ...[
+                                Builder(
+                                  builder: (context) {
+                                    final itemRow = _itemRows[idx];
+                                    final rowGodown = itemRow.godownController.text.trim();
+                                    final rowGodownOptions = [
+                                      ...headerGodownOptions,
+                                      if (rowGodown.isNotEmpty && !headerGodownOptions.contains(rowGodown)) rowGodown,
+                                    ];
+                                    return Container(
+                                      margin: EdgeInsets.only(bottom: idx == _itemRows.length - 1 ? 0 : 8),
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                                      ),
+                                      child: Wrap(
+                                        spacing: 10,
+                                        runSpacing: 10,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          if (_itemRows.length > 1)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFE2E8F0),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                '#${idx + 1}',
+                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF334155)),
+                                              ),
+                                            ),
+                                          SizedBox(
+                                            width: isMobile ? double.infinity : 250,
+                                            child: TextFormField(
+                                              controller: itemRow.descriptionController,
+                                              textInputAction: TextInputAction.next,
+                                              onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                                              decoration: const InputDecoration(
+                                                labelText: 'Item / Parcel Description',
+                                                border: OutlineInputBorder(),
+                                                isDense: true,
+                                                filled: true,
+                                                fillColor: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                          SizedBox(
+                                            width: isMobile ? 130 : 120,
+                                            child: TextFormField(
+                                              controller: itemRow.articlesController,
+                                              keyboardType: TextInputType.number,
+                                              textInputAction: TextInputAction.next,
+                                              onChanged: (_) => setState(() {}),
+                                              onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                                              decoration: const InputDecoration(
+                                                labelText: 'Cases / Pkgs *',
+                                                border: OutlineInputBorder(),
+                                                isDense: true,
+                                                filled: true,
+                                                fillColor: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                          SizedBox(
+                                            width: isMobile ? 140 : 130,
+                                            child: DropdownButtonFormField<String>(
+                                              key: ValueKey('own-unit-$idx-${itemRow.units}'),
+                                              initialValue: const ['Case', 'Box', 'Bundle', 'Bag', 'Parcel'].contains(itemRow.units) ? itemRow.units : 'Case',
+                                              decoration: const InputDecoration(
+                                                labelText: 'Units',
+                                                border: OutlineInputBorder(),
+                                                isDense: true,
+                                                filled: true,
+                                                fillColor: Colors.white,
+                                              ),
+                                              items: const ['Case', 'Box', 'Bundle', 'Bag', 'Parcel']
+                                                  .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                                                  .toList(),
+                                              onChanged: (v) => setState(() => itemRow.units = v ?? 'Case'),
+                                            ),
+                                          ),
+                                          if (_itemRows.length > 1)
+                                            SizedBox(
+                                              width: isMobile ? double.infinity : 170,
+                                              child: DropdownButtonFormField<String>(
+                                                key: ValueKey('own-row-godown-$idx-$rowGodown'),
+                                                initialValue: rowGodownOptions.contains(rowGodown) ? rowGodown : null,
+                                                hint: const Text('Godown *'),
+                                                decoration: const InputDecoration(
+                                                  labelText: 'Row Godown *',
+                                                  border: OutlineInputBorder(),
+                                                  isDense: true,
+                                                  filled: true,
+                                                  fillColor: Colors.white,
+                                                ),
+                                                items: rowGodownOptions.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+                                                onChanged: (v) {
+                                                  if (v == null) return;
+                                                  setState(() => itemRow.godownController.text = v);
+                                                },
+                                              ),
+                                            ),
+                                          if (_itemRows.length > 1)
+                                            IconButton(
+                                              tooltip: 'Remove Item',
+                                              onPressed: () {
+                                                setState(() {
+                                                  final removed = _itemRows.removeAt(idx);
+                                                  removed.dispose();
+                                                });
+                                              },
+                                              icon: const Icon(Icons.delete_outline_rounded, size: 19, color: Color(0xFFE11D48)),
+                                              padding: EdgeInsets.zero,
+                                              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                               const SizedBox(height: 14),
                               Wrap(
                                 spacing: 12,
@@ -5586,7 +6001,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     child: TextFormField(
                                       controller: _freightController,
                                       keyboardType: TextInputType.number,
+                                      textInputAction: TextInputAction.next,
                                       onChanged: (_) => setState(() {}),
+                                      onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                                       decoration: const InputDecoration(
                                         labelText: 'Freight Amount (₹)',
                                         prefixText: '₹ ',
@@ -5599,7 +6016,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                     width: isMobile ? double.infinity : 360,
                                     child: TextFormField(
                                       controller: _remarksController,
-                                      decoration: const InputDecoration(labelText: 'Remarks (Optional)', border: OutlineInputBorder(), isDense: true),
+                                      textInputAction: TextInputAction.done,
+                                      onFieldSubmitted: (_) {
+                                        if (!_isSubmitting) _saveGC();
+                                      },
+                                      decoration: const InputDecoration(labelText: 'Remarks (Enter to Save)', border: OutlineInputBorder(), isDense: true),
                                     ),
                                   ),
                                 ],
@@ -5661,6 +6082,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -5690,38 +6112,93 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                 isConsignor ? 'SENDER (FROM)' : 'RECEIVER (TO)',
                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF64748B), letterSpacing: 0.5),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: linkedMasterName != null ? const Color(0xFFD1FAE5) : const Color(0xFFEEF2FF),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      linkedMasterName != null ? 'Master: $linkedMasterName' : 'Walk-In (Auto-Save)',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: linkedMasterName != null ? const Color(0xFF065F46) : kIndigo600,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => setState(() {
+                      if (isConsignor) {
+                        _ownSenderIsUrp = !_ownSenderIsUrp;
+                        if (_ownSenderIsUrp) _ownSenderGstinController.clear();
+                      } else {
+                        _ownReceiverHasGstin = !_ownReceiverHasGstin;
+                        if (!_ownReceiverHasGstin) _ownReceiverGstinController.clear();
+                      }
+                    }),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: Checkbox(
+                              value: isConsignor ? _ownSenderIsUrp : _ownReceiverHasGstin,
+                              onChanged: (v) => setState(() {
+                                if (isConsignor) {
+                                  _ownSenderIsUrp = v ?? false;
+                                  if (_ownSenderIsUrp) _ownSenderGstinController.clear();
+                                } else {
+                                  _ownReceiverHasGstin = v ?? false;
+                                  if (!_ownReceiverHasGstin) _ownReceiverGstinController.clear();
+                                }
+                              }),
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isConsignor ? 'URP' : 'GSTIN',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: (isConsignor ? _ownSenderIsUrp : _ownReceiverHasGstin)
+                                  ? const Color(0xFF047857)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    if (linkedMasterName != null) ...[
-                      const SizedBox(width: 4),
-                      InkWell(
-                        onTap: () => setState(() {
-                          if (isConsignor) {
-                            _selectedConsignor = null;
-                          } else {
-                            _selectedConsignee = null;
-                          }
-                        }),
-                        child: const Icon(Icons.close, size: 12, color: Color(0xFF64748B)),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: linkedMasterName != null ? const Color(0xFFD1FAE5) : const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          linkedMasterName != null ? 'Master: $linkedMasterName' : 'Walk-In (Auto-Save)',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: linkedMasterName != null ? const Color(0xFF065F46) : kIndigo600,
+                          ),
+                        ),
+                        if (linkedMasterName != null) ...[
+                          const SizedBox(width: 4),
+                          InkWell(
+                            onTap: () => setState(() {
+                              if (isConsignor) {
+                                _selectedConsignor = null;
+                              } else {
+                                _selectedConsignee = null;
+                              }
+                            }),
+                            child: const Icon(Icons.close, size: 12, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -5752,11 +6229,25 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             if ((sel.city ?? '').trim().isNotEmpty) {
                               _ownSenderCityController.text = sel.city!.trim().toUpperCase();
                             }
+                            final g = (sel.gstin ?? '').trim().toUpperCase();
+                            if (g.isNotEmpty && g != 'URP') {
+                              _ownSenderGstinController.text = g;
+                              _ownSenderIsUrp = false;
+                            } else {
+                              _ownSenderGstinController.clear();
+                              _ownSenderIsUrp = true;
+                            }
                             _senderPhoneController.clear();
                           }),
                           fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
                             controller: ctrl,
                             focusNode: focus,
+                            autofocus: _ownSenderNameController.text.trim().isEmpty,
+                            textInputAction: TextInputAction.next,
+                            onFieldSubmitted: (_) {
+                              onSub();
+                              FocusScope.of(ctx).nextFocus();
+                            },
                             onChanged: (val) {
                               _ownSenderNameController.text = val;
                               if (_selectedConsignor != null &&
@@ -5792,11 +6283,24 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                             if ((sel.city ?? '').trim().isNotEmpty) {
                               _ownReceiverCityController.text = sel.city!.trim().toUpperCase();
                             }
+                            final g = (sel.gstin ?? '').trim().toUpperCase();
+                            if (g.isNotEmpty && g != 'URP') {
+                              _ownReceiverGstinController.text = g;
+                              _ownReceiverHasGstin = true;
+                            } else {
+                              _ownReceiverGstinController.clear();
+                              _ownReceiverHasGstin = false;
+                            }
                             _receiverPhoneController.clear();
                           }),
                           fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextFormField(
                             controller: ctrl,
                             focusNode: focus,
+                            textInputAction: TextInputAction.next,
+                            onFieldSubmitted: (_) {
+                              onSub();
+                              FocusScope.of(ctx).nextFocus();
+                            },
                             onChanged: (val) {
                               _ownReceiverNameController.text = val;
                               if (_selectedConsignee != null &&
@@ -5823,6 +6327,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                   labelText: isConsignor ? 'From City' : 'Receiver City (To) *',
                   hintText: isConsignor ? 'SIVAKASI' : 'Any city/town',
                   isDense: true,
+                  textInputAction: TextInputAction.next,
                 ),
               ),
             ],
@@ -5831,6 +6336,8 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           TextFormField(
             controller: phoneCtrl,
             keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.next,
+            onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
             decoration: InputDecoration(
               labelText: isConsignor ? 'Sender Mobile' : 'Receiver Mobile',
               hintText: '10-digit mobile',
@@ -5841,6 +6348,24 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
               fillColor: Colors.white,
             ),
           ),
+          if (isConsignor ? !_ownSenderIsUrp : _ownReceiverHasGstin) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: isConsignor ? _ownSenderGstinController : _ownReceiverGstinController,
+              textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+              decoration: InputDecoration(
+                labelText: isConsignor ? 'Sender GSTIN *' : 'Receiver GSTIN *',
+                hintText: '15-character GSTIN (e.g. 33AAA...)',
+                prefixIcon: const Icon(Icons.verified_user_outlined, size: 17),
+                border: const OutlineInputBorder(),
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+              ),
+            ),
+          ],
           if (deliveryPhones.isNotEmpty)
             _buildDeliveryPhoneChips(phones: deliveryPhones, controller: phoneCtrl),
           if (!isConsignor) ...[
@@ -5901,12 +6426,15 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       labelText: 'Lorry / Hub City *',
                       hintText: 'e.g. HUBBALLI',
                       isDense: true,
+                      textInputAction: TextInputAction.next,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextFormField(
                       controller: _transhipmentTransportController,
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: const InputDecoration(
                         labelText: 'Connecting Transport',
                         hintText: 'e.g. VRL / Self Pickup',

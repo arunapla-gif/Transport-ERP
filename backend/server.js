@@ -1085,10 +1085,12 @@ async function recordPartyDeliveryPhone(partyModel, partyId, rawPhone) {
   }
 }
 
-async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, city, phone, branch }) {
+async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, city, phone, gstin, branch }) {
   const cleanName = String(displayName || '').trim();
   const cleanCity = String(city || '').trim().toUpperCase();
   const cleanPhone = normalizeIndianMobile(phone);
+  const cleanGstinRaw = String(gstin || '').trim().toUpperCase();
+  const cleanGstin = (cleanGstinRaw.length === 15 && cleanGstinRaw !== 'URP') ? cleanGstinRaw : '';
   const parsedId = partyId ? parseInt(partyId, 10) : null;
 
   if (parsedId && Number.isInteger(parsedId)) {
@@ -1119,11 +1121,27 @@ async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, ci
   if (!cleanName) return null;
 
   try {
+    if (cleanGstin) {
+      const matchedByGstin = await partyModel.findFirst({
+        where: { gstin: { equals: cleanGstin, mode: 'insensitive' }, isActive: true },
+        select: { id: true },
+      });
+      if (matchedByGstin) return matchedByGstin.id;
+    }
+
     const matchedByName = await partyModel.findFirst({
       where: { name: { equals: cleanName, mode: 'insensitive' }, isActive: true },
-      select: { id: true },
+      select: { id: true, gstin: true },
     });
-    if (matchedByName) return matchedByName.id;
+    if (matchedByName) {
+      if (cleanGstin && (!matchedByName.gstin || String(matchedByName.gstin).trim().toUpperCase() === 'URP')) {
+        await partyModel.update({
+          where: { id: matchedByName.id },
+          data: { gstin: cleanGstin, migrationType: 'GST', group: null },
+        });
+      }
+      return matchedByName.id;
+    }
 
     if (/^[6-9]\d{9}$/.test(cleanPhone)) {
       const matchedByPhone = await partyModel.findFirst({
@@ -1156,9 +1174,10 @@ async function resolveOrCreateOwnUseParty(partyModel, { partyId, displayName, ci
       data: {
         name: cleanName.toUpperCase(),
         city: cleanCity || null,
+        gstin: cleanGstin || null,
         deliveryPhones: /^[6-9]\d{9}$/.test(cleanPhone) ? [cleanPhone] : [],
-        group: 'OWN_USE',
-        migrationType: 'URP',
+        group: cleanGstin ? null : 'OWN_USE',
+        migrationType: cleanGstin ? 'GST' : 'URP',
         branch: branch || 'MAIN',
       },
       select: { id: true },
@@ -1222,6 +1241,7 @@ app.post('/api/gcs', async (req, res) => {
         displayName: gcData.senderDisplayName,
         city: gcData.senderCity,
         phone: gcData.senderContactPhone,
+        gstin: consignorGstin,
         branch,
       });
     } else if (gcData.consignorId && gcData.senderDisplayName) {
@@ -1237,6 +1257,7 @@ app.post('/api/gcs', async (req, res) => {
         displayName: gcData.receiverDisplayName,
         city: gcData.receiverCity,
         phone: gcData.receiverContactPhone,
+        gstin: consigneeGstin,
         branch,
       });
     } else if (gcData.consigneeId && gcData.receiverDisplayName) {
@@ -1349,6 +1370,7 @@ app.put('/api/gcs/:id', async (req, res) => {
       displayName: gcData.senderDisplayName,
       city: gcData.senderCity,
       phone: gcData.senderContactPhone,
+      gstin: consignorGstin,
       branch: prevGc?.branch || 'MAIN',
     });
     const resolvedConsigneeId = await resolveOrCreateOwnUseParty(prisma.consignee, {
@@ -1356,6 +1378,7 @@ app.put('/api/gcs/:id', async (req, res) => {
       displayName: gcData.receiverDisplayName,
       city: gcData.receiverCity,
       phone: gcData.receiverContactPhone,
+      gstin: consigneeGstin,
       branch: prevGc?.branch || 'MAIN',
     });
 

@@ -43,13 +43,21 @@ router.get('/', cacheMiddleware(3600), async (req, res) => {
       ? { AND: andConditions }
       : (andConditions.length === 1 ? andConditions[0] : {});
 
+    const ownUseGroups = await prisma.gC.groupBy({
+      by: ['consignorId'],
+      where: { type: 'Retail', consignorId: { not: null } },
+      _count: { _all: true },
+    });
+    const ownUseMap = new Map(ownUseGroups.map((g) => [g.consignorId, g._count._all]));
+    const attachOwnUse = (rows) => rows.map((r) => ({ ...r, ownUseCount: ownUseMap.get(r.id) || 0 }));
+
     if (!page) {
       const consignors = await prisma.consignor.findMany({
         where,
         orderBy: { id: 'desc' },
         ...(req.query.limit ? { take: limit } : {})
       });
-      return res.json(consignors);
+      return res.json(attachOwnUse(consignors));
     }
 
     const skip = (page - 1) * limit;
@@ -64,7 +72,7 @@ router.get('/', cacheMiddleware(3600), async (req, res) => {
     ]);
 
     res.json({
-      data: paginatedData,
+      data: attachOwnUse(paginatedData),
       total,
       hasMore: (skip + paginatedData.length) < total,
       nextCursor: (skip + paginatedData.length) < total ? page + 1 : null
