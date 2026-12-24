@@ -90,3 +90,26 @@ test('warehouse intelligence: summary, bays and customers agree', async () => {
   expect(body.customers[0]).toMatchObject({ livePackages: 22, draftPackages: 20 });
   expect(body.bays.map((b) => [b.godown, b.totalArticles, b.bundles])).toEqual([['1', 15, 0], ['2', 7, 7]]);
 });
+
+test('warehouse intelligence ignores a mixed GC whose rows are all FACTORY', async () => {
+  const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const onlyFactoryRows = gc(6, '1, FACTORY', [item(40, 'FACTORY')], { date: old });
+  prisma.godown.findMany.mockResolvedValue([]);
+  prisma.gC.findMany
+    .mockResolvedValueOnce([onlyFactoryRows])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([onlyFactoryRows]);
+
+  const router = require('../routes/warehouse');
+  const layer = router.stack.find((l) => l.route?.path === '/warehouse-intelligence');
+  const body = await new Promise((resolve) => {
+    const res = { status: () => res, json: resolve };
+    layer.route.stack.at(-1).handle({ query: {}, headers: {}, user: { role: 'admin' } }, res);
+  });
+
+  expect(body.summary).toMatchObject({
+    livePackages: 0, liveGcs: 0, overdueCount: 0, oldestDwellDays: 0, avgLiveDwellDays: 0,
+  });
+  expect(body.agingBuckets.reduce((sum, b) => sum + b.gcCount, 0)).toBe(0);
+  expect(body.bays).toEqual([]);
+});
