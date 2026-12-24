@@ -88,15 +88,15 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       buildNumber: webVersion.buildNumber,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       forceUpdate: false,
-      releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
+      releaseNotes: "• Fixed godown stock (excluding FACTORY items & separating draft GDMs)\n• Fixed GC/GDM register totals, mobile home KPIs, GDM unit counts & route profit"
     },
     android: {
-      version: "1.0.138",
-      buildNumber: 139,
+      version: "1.0.139",
+      buildNumber: 140,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Fixed GC Print ('Fireworks Packages' fallback), GDM & Print Hub Own Use display\n• Fixed Trip Settlement, Lorry Hire, Party Master, Cashbook & Reports bugs\n• Hardened API HTTP handling, Auth permissions & backend stability"
+      releaseNotes: "• Fixed godown stock (excluding FACTORY items & separating draft GDMs)\n• Fixed mobile home KPIs, GC/GDM register totals, GDM unit counts & route profit"
     },
     windows: {
       version: winManifest.version,
