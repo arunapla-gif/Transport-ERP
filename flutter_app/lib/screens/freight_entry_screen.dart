@@ -98,7 +98,8 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
           _advancePaidController.text = (gc['advancePaid'] ?? '').toString();
           _freightNoteController.text = (gc['freightNote'] ?? '').toString();
           _freightType = (gc['freightType'] ?? 'To Pay').toString();
-          _freightFixed = (gc['freightFixed'] ?? 'No').toString();
+          final rawFixed = (gc['freightFixed'] ?? 'No').toString().trim();
+          _freightFixed = rawFixed == 'Yes' ? 'Yes' : 'No';
         });
       }
     } catch (e) {
@@ -135,6 +136,7 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
   }
 
   double get _calculatedBalance {
+    if (_freightType == 'Paid') return 0.0;
     final advance = double.tryParse(_advancePaidController.text) ?? 0.0;
     final bal = _calculatedTotalFreight - advance;
     return bal > 0 ? bal : 0.0;
@@ -1606,7 +1608,8 @@ class _FreightEntryScreenState extends State<FreightEntryScreen> {
                                 _advancePaidController.text = (gc['advancePaid'] ?? '').toString();
                                 _freightNoteController.text = (gc['freightNote'] ?? '').toString();
                                 _freightType = type;
-                                _freightFixed = (gc['freightFixed'] ?? 'No').toString();
+                                final rawFixed = (gc['freightFixed'] ?? 'No').toString().trim();
+                                _freightFixed = rawFixed == 'Yes' ? 'Yes' : 'No';
                               });
                             },
                             child: ClipRRect(

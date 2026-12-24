@@ -1505,9 +1505,8 @@ class _AssignedEwbScreenState extends State<AssignedEwbScreen>
                     itemBuilder: (_, i) {
                       final c = _cewbs[i];
                       final cewbNo = (c['cewbNumber'] ?? '').toString();
-                      final dtStr = c['date'] != null
-                          ? _formatNicDate(DateTime.parse(c['date'].toString()).toLocal())
-                          : '-';
+                      final parsedDt = c['date'] != null ? DateTime.tryParse(c['date'].toString()) : null;
+                      final dtStr = parsedDt != null ? _formatNicDate(parsedDt.toLocal()) : '-';
                       return ListTile(
                         leading: Container(
                           padding: const EdgeInsets.all(8),

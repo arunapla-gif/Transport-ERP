@@ -25,11 +25,12 @@ class _ResilientHttpClient extends http.BaseClient {
     try {
       final res = await _inner.send(request).timeout(_defaultTimeout);
       final ct = (res.headers['content-type'] ?? '').toLowerCase();
-      if (res.statusCode >= 502 && res.statusCode <= 504 && !ct.contains('application/json')) {
+      if (res.statusCode >= 400 && !ct.contains('application/json')) {
         await res.stream.drain<void>();
-        final msg = utf8.encode(jsonEncode({
-          'error': 'Server is restarting or temporarily busy (HTTP ${res.statusCode}). Please retry in 5 seconds.',
-        }));
+        final msgText = (res.statusCode >= 502 && res.statusCode <= 504)
+            ? 'Server is restarting or temporarily busy (HTTP ${res.statusCode}). Please retry in 5 seconds.'
+            : 'Request failed (HTTP ${res.statusCode}). Please retry.';
+        final msg = utf8.encode(jsonEncode({'error': msgText}));
         return http.StreamedResponse(
           Stream.value(msg),
           res.statusCode,
@@ -847,8 +848,8 @@ class ApiService {
     final response = await _client.get(uri);
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
-      if (decoded.isNotEmpty && decoded[0]['Status'] == 'Success') {
-        return decoded[0]['PostOffice'] ?? [];
+      if (decoded is List && decoded.isNotEmpty && decoded[0] is Map && decoded[0]['Status'] == 'Success') {
+        return (decoded[0]['PostOffice'] as List?) ?? [];
       }
       return [];
     } else {
@@ -1407,6 +1408,17 @@ class ApiService {
     }
   }
 
+  static Future<bool> checkHealthForUrl(String candidateUrl) async {
+    try {
+      final clean = candidateUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      if (clean.isEmpty) return false;
+      final res = await http.get(Uri.parse('$clean/health')).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> deleteDailyTransaction(int id) async {
     await _ensureAuth();
     final uri = Uri.parse('$baseUrl/daily-transactions/$id');
@@ -1423,7 +1435,9 @@ class ApiService {
     final response = await _client.get(uri, headers: _headers);
     if (response.statusCode == 200) {
       final decoded = jsonDecode(response.body);
-      return decoded is Map<String, dynamic> ? decoded : {'data': decoded, 'hasMore': false, 'total': (decoded as List).length};
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is List) return {'data': decoded, 'hasMore': false, 'total': decoded.length};
+      return {'data': const [], 'hasMore': false, 'total': 0};
     } else {
       throw Exception('Failed to fetch vehicles');
     }

@@ -188,7 +188,7 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
     _netBalance = income - expense;
   }
 
-  Future<void> _handleSave() async {
+  Future<bool> _handleSave() async {
     final amt = double.tryParse(_amountController.text.trim());
     if (amt == null || amt <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -197,10 +197,21 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
           backgroundColor: Color(0xFFEF4444),
         ),
       );
-      return;
+      return false;
+    }
+    final parsedDate = DateTime.tryParse(_dateController.text.trim());
+    if (parsedDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid date format. Please use YYYY-MM-DD (e.g. 2026-12-24).'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return false;
     }
 
     setState(() => _isSaving = true);
+    bool success = false;
     try {
       final payload = {
         'type': _type,
@@ -209,7 +220,7 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
         'paymentMode': _paymentMode,
         'description': _descriptionController.text.trim(),
         'reference': _referenceController.text.trim(),
-        'date': _dateController.text.trim(),
+        'date': parsedDate.toIso8601String().split('T').first,
       };
 
       await ApiService.saveDailyTransaction(payload);
@@ -219,6 +230,7 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
       _referenceController.clear();
 
       await _fetchTransactions(1);
+      success = true;
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -251,6 +263,7 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+    return success;
   }
 
   Future<void> _handleDelete(int id) async {
@@ -1734,9 +1747,10 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
                                   child: Center(
                                     child: _isLoading
                                         ? const CircularProgressIndicator(color: Color(0xFF10B981))
-                                        : const Text(
-                                            'Scroll for older entries',
-                                            style: TextStyle(color: Colors.grey, fontSize: 12),
+                                        : TextButton.icon(
+                                            onPressed: () => _fetchTransactions(_page + 1),
+                                            icon: const Icon(Icons.expand_more_rounded, size: 18),
+                                            label: const Text('Load Older Entries', style: TextStyle(fontWeight: FontWeight.w800)),
                                           ),
                                   ),
                                 );
@@ -2060,6 +2074,31 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                PeriodFilterBar(
+                  selection: _period,
+                  accentColor: const Color(0xFF059669),
+                  onChanged: (next) {
+                    setState(() => _period = next);
+                    _fetchTransactions(1);
+                  },
+                ),
+                if (_period.fromDate != null) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      'Opening (B/F): ₹${_openingBalance.toStringAsFixed(0)} • Closing: ₹${_netBalance.toStringAsFixed(0)}',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -2672,9 +2711,10 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
                               );
                               return;
                             }
-                            setModalState(() {});
-                            await _handleSave();
-                            if (ctx.mounted && !_isSaving) Navigator.pop(ctx);
+                            setModalState(() => _isSaving = true);
+                            final ok = await _handleSave();
+                            if (ctx.mounted) setModalState(() {});
+                            if (ok && ctx.mounted) Navigator.pop(ctx);
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: accent,

@@ -91,12 +91,12 @@ router.get(['/app-version', '/system/app-version'], async (req, res) => {
       releaseNotes: "• Print Hub: Split Consignor & Consignee into side-by-side readable columns\n• GC & GDM Prints: Aligned A.P. Lorry Agencies (Door 363) & The Bell Lorry Agencies (Door 359) with GST data"
     },
     android: {
-      version: "1.0.137",
-      buildNumber: 138,
+      version: "1.0.138",
+      buildNumber: 139,
       minBuildNumber: MIN_SUPPORTED_BUILD,
       downloadUrl: "https://transport-erp-production.up.railway.app/downloads/transport-erp-operator.apk",
       forceUpdate: false,
-      releaseNotes: "• Auto-FY & 01 April GC/GDM Numbering Reset\n• Opening Balance (B/F) + Period Search (FY | Diwali Season | Custom) in Party Accounts & Daily Cashbook\n• Diwali Season & FY filters in Reports & BI, GC Register & AI Insights"
+      releaseNotes: "• Fixed GC Print ('Fireworks Packages' fallback), GDM & Print Hub Own Use display\n• Fixed Trip Settlement, Lorry Hire, Party Master, Cashbook & Reports bugs\n• Hardened API HTTP handling, Auth permissions & backend stability"
     },
     windows: {
       version: winManifest.version,
@@ -573,7 +573,9 @@ router.post(['/system/client-error', '/client-error'], async (req, res) => {
             message: entry.message,
             stack: entry.stack.slice(0, 1500),
           }),
-          userName: entry.user,
+          username: entry.user,
+          userRole: req.user?.role || 'operator',
+          userBranch: entry.branch || 'MAIN',
         },
       });
     } catch (_) {}
@@ -609,7 +611,7 @@ router.get(['/system/client-errors', '/client-errors'], async (req, res) => {
             timestamp: row.createdAt,
             platform: (row.entity || 'unknown').toLowerCase(),
             appVersion: row.entityId || '',
-            user: row.userName || parsed.user || 'anonymous',
+            user: row.username || parsed.user || 'anonymous',
             branch: parsed.branch || '',
             source: parsed.source || 'uncaught',
             context: parsed.context || '',
@@ -637,7 +639,7 @@ router.getLatestPlatformBuilds = async function getLatestPlatformBuilds() {
   const webVersion = getPublishedWebVersion();
   return {
     Web: webVersion.buildNumber,
-    Android: 138,
+    Android: 139,
     Windows: winManifest.buildNumber,
     macOS: macManifest.buildNumber,
   };

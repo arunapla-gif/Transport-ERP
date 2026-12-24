@@ -142,7 +142,8 @@ class _GodownPlannerScreenState extends State<GodownPlannerScreen> {
     try {
       final lower = cleanQuery.toLowerCase();
       final matchedConsignees = _stock.where((s) {
-        final name = (s['consigneeName'] ?? '').toString().toLowerCase();
+        final name = (s['consigneeName'] ?? '').toString().trim().toLowerCase();
+        if (name.isEmpty) return false;
         return name.contains(lower) || lower.contains(name);
       }).map((s) => s['consigneeName'].toString()).toList();
 

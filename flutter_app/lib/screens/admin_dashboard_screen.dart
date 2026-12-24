@@ -898,7 +898,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                       ),
                       child: Center(
                         child: Text(
-                          (user['username'] ?? 'U').toString().isNotEmpty ? user['username'][0].toUpperCase() : 'U',
+                          () {
+                            final uname = (user['username'] ?? '').toString().trim();
+                            return uname.isNotEmpty ? uname[0].toUpperCase() : 'U';
+                          }(),
                           style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 15),
                         ),
                       ),
@@ -1363,8 +1366,10 @@ class _UserModalState extends State<_UserModal> {
     _usernameController = TextEditingController(text: u?['username'] ?? '');
     _pinController = TextEditingController(text: '');
     _role = u?['role']?.toString().toLowerCase() == 'admin' ? 'admin' : 'worker';
-    _branch = u?['branch'] ?? 'MAIN';
-    _status = u?['status'] ?? 'Active';
+    final rawBranch = (u?['branch'] ?? 'MAIN').toString().trim();
+    _branch = const ['MAIN', 'AP_BNG', 'ALL'].contains(rawBranch) ? rawBranch : 'MAIN';
+    final rawStatus = (u?['status'] ?? 'Active').toString().trim();
+    _status = const ['Active', 'Suspended'].contains(rawStatus) ? rawStatus : 'Active';
 
     final perms = u?['permissions'] as Map<String, dynamic>?;
     if (perms != null) {

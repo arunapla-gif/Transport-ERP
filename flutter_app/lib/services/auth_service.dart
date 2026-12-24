@@ -76,7 +76,7 @@ class AuthService {
       return hasModule('gdm');
     }
     // Masters
-    if (index == 10 || index == 11 || index == 13 || index == 14 || index == 21 || index == 22) {
+    if (index == 10 || index == 11 || index == 13 || index == 14 || index == 21 || index == 22 || index == 33) {
       return hasModule('masters');
     }
     // Warehouse

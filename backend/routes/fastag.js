@@ -28,17 +28,18 @@ router.post('/track', async (req, res) => {
       {
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        timeout: 15000
       }
     );
 
-    // The API returns { response: [...], error: "false", ... }
-    if (response.data.error === "true") {
-      return res.status(400).json({ error: response.data.message || 'Error tracking vehicle' });
+    const fastagData = response.data || {};
+    if (fastagData.error === "true") {
+      return res.status(400).json({ error: fastagData.message || 'Error tracking vehicle' });
     }
 
     logApiUsage('FastagTracking', 'FASTAG_TRACK', 'Success', 1.00);
-    res.json({ success: true, data: response.data.response });
+    res.json({ success: true, data: fastagData.response });
   } catch (error) {
     console.error('Error in FASTag API:', error.message);
     res.status(500).json({ error: 'Failed to fetch FASTag data' });
@@ -65,7 +66,7 @@ router.post('/rc', async (req, res) => {
           vehiclenumber: vehicleNumber
         }
       },
-      { headers: { 'Content-Type': 'application/json' } }
+      { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
     );
 
     const payload = response.data || {};
@@ -131,14 +132,15 @@ router.post('/dl', async (req, res) => {
           dob: dob
         }
       },
-      { headers: { 'Content-Type': 'application/json' } }
+      { headers: { 'Content-Type': 'application/json' }, timeout: 15000 }
     );
 
-    if (response.data.error === "true" || !response.data.response || response.data.response.length === 0) {
-      return res.status(400).json({ error: response.data.message || 'Error fetching DL data' });
+    const dlPayload = response.data || {};
+    if (dlPayload.error === "true" || !Array.isArray(dlPayload.response) || dlPayload.response.length === 0) {
+      return res.status(400).json({ error: dlPayload.message || 'Error fetching DL data' });
     }
 
-    const rawData = response.data.response[0]?.response;
+    const rawData = dlPayload.response[0]?.response;
 
     if (!rawData || !rawData.personalInformation?.name) {
       return res.status(400).json({ error: 'DL Not Found in SARATHI database. Please verify the License Number and Date of Birth.' });
@@ -154,7 +156,9 @@ router.post('/dl', async (req, res) => {
       status: rawData.licenseInformation?.status?.toUpperCase() || rawData.status || 'UNKNOWN',
       validity_nt: rawData.licenseInformation?.validity?.nonTransport || rawData.validity_nt || '-',
       validity_tr: rawData.licenseInformation?.validity?.transport || rawData.validity_tr || '-',
-      vehicle_classes: rawData.drivingClasses ? rawData.drivingClasses.map(c => c.class) : (rawData.vehicle_classes || [])
+      vehicle_classes: Array.isArray(rawData.drivingClasses)
+        ? rawData.drivingClasses.map(c => c.class)
+        : (Array.isArray(rawData.vehicle_classes) ? rawData.vehicle_classes : [])
     };
 
     logApiUsage('FastagTracking', 'SARATHI_DL', 'Success', 1.00);

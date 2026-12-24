@@ -344,6 +344,7 @@ class _GcListScreenState extends State<GcListScreen> {
     setState(() {
       _gcsFuture = ApiService.getGcs(
         query: query,
+        limit: 250,
         fromDate: _period.fromDate,
         toDate: _period.toDate,
       );

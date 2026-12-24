@@ -739,6 +739,7 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                 _selectedTrip = t;
                                 _selectedGdmIds.clear();
                                 _allocations.clear();
+                                _quickFillEpoch++;
                                 if (t != null) {
                                   for (final g in (t.gdms ?? [])) {
                                     if (g.id != null) _selectedGdmIds.add(g.id!);
@@ -1005,9 +1006,7 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                     setState(() {
                                       if (isSelected) {
                                         _selectedGdmIds.remove(gdm.id);
-                                        for (final gc in (gdm.gcs ?? [])) {
-                                          if (gc.id != null) _allocations.remove(gc.id);
-                                        }
+                                        _pruneAllocationsForUncheckedGdm();
                                       } else {
                                         _selectedGdmIds.add(gdm.id!);
                                       }
@@ -1037,9 +1036,7 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
                                                 _selectedGdmIds.add(gdm.id!);
                                               } else {
                                                 _selectedGdmIds.remove(gdm.id);
-                                                for (final gc in (gdm.gcs ?? [])) {
-                                                  if (gc.id != null) _allocations.remove(gc.id);
-                                                }
+                                                _pruneAllocationsForUncheckedGdm();
                                               }
                                             });
                                           },
@@ -1871,6 +1868,19 @@ class _TripSettlementScreenState extends State<TripSettlementScreen> {
         ],
       ),
     );
+  }
+
+  void _pruneAllocationsForUncheckedGdm() {
+    final activeConsigneeIds = <String>{};
+    for (final gdm in _gdmsForVehicle) {
+      if (!_selectedGdmIds.contains(gdm.id)) continue;
+      for (final gc in (gdm.gcs ?? [])) {
+        final rawId = gc is Map ? (gc['consigneeId'] ?? gc['consignee']?['id']) : null;
+        if (rawId != null) activeConsigneeIds.add(rawId.toString());
+      }
+    }
+    _allocations.removeWhere((key, _) => !activeConsigneeIds.contains(key));
+    _quickFillEpoch++;
   }
 
   Widget _buildMiniInput(

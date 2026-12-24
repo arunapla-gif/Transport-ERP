@@ -22,6 +22,9 @@ router.get('/warehouse-inward', async (req, res) => {
       const rawDate = date.toString().trim().slice(0, 10);
       const startOfDay = new Date(`${rawDate}T00:00:00+05:30`);
       const endOfDay = new Date(`${rawDate}T23:59:59.999+05:30`);
+      if (isNaN(startOfDay.getTime()) || isNaN(endOfDay.getTime())) {
+        return res.status(400).json({ error: 'Invalid date format. Use YYYY-MM-DD.' });
+      }
       whereClause.createdAt = {
         gte: startOfDay,
         lte: endOfDay
@@ -35,8 +38,10 @@ router.get('/warehouse-inward', async (req, res) => {
       };
     }
 
-    const page = req.query.page ? parseInt(req.query.page) : undefined;
-    const limit = req.query.limit ? parseInt(req.query.limit) : 50;
+    const rawPage = req.query.page ? parseInt(req.query.page, 10) : undefined;
+    const page = (rawPage !== undefined && !isNaN(rawPage) && rawPage > 0) ? rawPage : undefined;
+    const rawLimit = req.query.limit ? parseInt(req.query.limit, 10) : 50;
+    const limit = (!isNaN(rawLimit) && rawLimit > 0) ? Math.min(rawLimit, 500) : 50;
 
     if (page) {
       const skip = (page - 1) * limit;
@@ -120,14 +125,34 @@ router.post('/warehouse-inward', async (req, res) => {
 
 router.put('/warehouse-inward/:id', async (req, res) => {
   try {
-    const { id } = req.params;
-    const { receiptNo, ...allowedUpdates } = req.body; // Protect receiptNo from arbitrary tampering
+    const parsedId = parseInt(req.params.id, 10);
+    if (isNaN(parsedId) || parsedId <= 0) {
+      return res.status(400).json({ error: 'Valid Inward ID is required' });
+    }
+    const {
+      consignorName, consignorPhone, consigneeName, consigneeCity,
+      articles, godownNo, ewayBillNo, remarks, status
+    } = req.body;
+    const updateData = {
+      ...(consignorName !== undefined && { consignorName }),
+      ...(consignorPhone !== undefined && { consignorPhone: consignorPhone || null }),
+      ...(consigneeName !== undefined && { consigneeName }),
+      ...(consigneeCity !== undefined && { consigneeCity: consigneeCity || null }),
+      ...(articles !== undefined && { articles: parseInt(articles, 10) || 1 }),
+      ...(godownNo !== undefined && { godownNo }),
+      ...(ewayBillNo !== undefined && { ewayBillNo: ewayBillNo || null }),
+      ...(remarks !== undefined && { remarks: remarks || null }),
+      ...(status !== undefined && { status }),
+    };
     const inward = await prisma.warehouseInward.update({
-      where: { id: parseInt(id) },
-      data: allowedUpdates
+      where: { id: parsedId },
+      data: updateData
     });
     res.json(inward);
   } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ error: 'Inward entry not found' });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to update inward entry' });
   }

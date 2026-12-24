@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/consignor.dart';
@@ -12,7 +11,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdf/pdf.dart';
-import 'package:printing/printing.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/desktop_scroll_widgets.dart';
@@ -284,6 +282,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       final headerGodown = (gc['godown'] ?? '').toString().trim();
       if (headerGodown.isNotEmpty && !headerGodown.contains(',')) {
         _defaultGodown = headerGodown;
+        _splitGodowns = false;
+        _mobExpandBooking = false;
+      } else if (headerGodown.contains(',')) {
+        _defaultGodown = headerGodown.split(',').first.trim();
+        _splitGodowns = true;
         _mobExpandBooking = false;
       }
       _mobExpandParties = false;
@@ -1119,7 +1122,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
           'units': row.units,
           'hsn': row.hsnController.text,
           'godown': row.godownController.text,
-          'description': row.descriptionController.text.isEmpty ? 'Fireworks Packages' : row.descriptionController.text,
+          'description': row.descriptionController.text.trim(),
         };
       }).toList();
 
@@ -3017,6 +3020,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 focusedBorder: InputBorder.none,
                                 filled: false,
                               ),
+                              onChanged: (val) {
+                                final fetchedNo = (_fetchedEwbDetails?['ewayBillNo'] ?? _fetchedEwbDetails?['ewbNo'])?.toString().trim() ?? '';
+                                if (_fetchedEwbDetails != null && val.trim() != fetchedNo) {
+                                  setState(() => _fetchedEwbDetails = null);
+                                }
+                              },
                               onFieldSubmitted: (_) => _fetchEwbDetails(),
                             ),
                           ),
@@ -3353,11 +3362,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                 value: _financialYear,
                                 decoration: const InputDecoration(labelText: 'Fin. Year *', border: OutlineInputBorder()),
                                 items: {
-                                  '2026-2027',
-                                  '2025-2026',
+                                  ...FiscalCalendar.recentFinancialYears(count: 3),
                                   if (_financialYear.isNotEmpty) _financialYear,
                                 }.map((y) => DropdownMenuItem(value: y, child: Text(y))).toList(),
-                                onChanged: (v) => setState(() => _financialYear = v!),
+                                onChanged: (v) {
+                                  if (v == null) return;
+                                  final changed = v != _financialYear;
+                                  setState(() => _financialYear = v);
+                                  if (changed && !_isEditing) {
+                                    _fetchNextGcNumber();
+                                  }
+                                },
                               );
 
                               if (isMobile) {
@@ -5243,6 +5258,12 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                     ),
+                    onChanged: (val) {
+                      final fetchedNo = (_fetchedEwbDetails?['ewayBillNo'] ?? _fetchedEwbDetails?['ewbNo'])?.toString().trim() ?? '';
+                      if (_fetchedEwbDetails != null && val.trim() != fetchedNo) {
+                        setState(() => _fetchedEwbDetails = null);
+                      }
+                    },
                     onFieldSubmitted: (_) => _fetchEwbDetails(),
                   ),
                 ),
@@ -5399,6 +5420,10 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       if (type == 'Retail') {
         _showSenderPhone = true;
         _showReceiverPhone = true;
+        const ownUnits = ['Case', 'Box', 'Bundle', 'Bag', 'Parcel'];
+        for (final r in _itemRows) {
+          if (!ownUnits.contains(r.units)) r.units = 'Case';
+        }
         if (switchToBell) {
           _companyMode = 'B';
         }
@@ -5831,7 +5856,11 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       OutlinedButton.icon(
-                                        onPressed: () => setState(() => _itemRows.add(_createDefaultRow())),
+                                        onPressed: () => setState(() {
+                                          final row = _createDefaultRow();
+                                          row.units = 'Case';
+                                          _itemRows.add(row);
+                                        }),
                                         icon: const Icon(Icons.add_rounded, size: 15),
                                         label: const Text('Add Item', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
                                         style: OutlinedButton.styleFrom(

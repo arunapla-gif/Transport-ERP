@@ -52,6 +52,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _activeScreenIndex = 18; // Default to Home Dashboard
   final Set<int> _loadedIndices = {18}; // Lazy-mount screens only when visited
   int _branchReloadEpoch = 0;
+  bool _isHandlingUnauthorized = false;
   Timer? _inactivityTimer;
   DateTime? _lastActivityReset;
   static const Duration _inactivityTimeout = Duration(minutes: 30);
@@ -110,6 +111,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _handleSessionExpired() async {
+    if (_isHandlingUnauthorized) return;
+    _isHandlingUnauthorized = true;
     await AuthService.logout();
     if (mounted) {
       Navigator.of(context).pushReplacement(

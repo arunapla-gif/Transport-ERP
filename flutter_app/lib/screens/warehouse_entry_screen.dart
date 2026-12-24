@@ -226,6 +226,7 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
         ApiService.getWarehouseStatement(date: _todayDateParam, page: 1, limit: 100),
       ]);
 
+      if (!mounted) return;
       setState(() {
         final gList = futures[0] as List<dynamic>;
         _godowns = gList.map((e) => Godown.fromJson(e)).toList();
@@ -581,6 +582,7 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
               if (entry.id == null) return;
               try {
                 await ApiService.deleteWarehouseInward(entry.id!);
+                if (!mounted) return;
                 if (_editingInwardId == entry.id) {
                   _cancelEdit();
                 }
@@ -590,14 +592,12 @@ class _WarehouseEntryScreenState extends State<WarehouseEntryScreen> {
                     _recentEntry = _todayInwards.isNotEmpty ? _todayInwards.first : null;
                   }
                 });
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Receipt #${entry.receiptNo} deleted successfully'),
-                      backgroundColor: const Color(0xFF059669),
-                    ),
-                  );
-                }
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Receipt #${entry.receiptNo} deleted successfully'),
+                    backgroundColor: const Color(0xFF059669),
+                  ),
+                );
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/print_helper.dart';
 
@@ -60,11 +59,13 @@ class _WarehouseStatementScreenState extends State<WarehouseStatementScreen> {
       );
 
       final list = res['data'] is List ? res['data'] as List<dynamic> : [];
+      if (!mounted) return;
       setState(() {
         _inwards = list;
         _totalRecords = int.tryParse((res['total'] ?? list.length).toString()) ?? list.length;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Failed to load warehouse statement: $e';
       });

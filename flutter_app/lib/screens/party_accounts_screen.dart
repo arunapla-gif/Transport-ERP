@@ -182,7 +182,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
     }
   }
 
-  Future<void> _handleRecordPayment() async {
+  Future<bool> _handleRecordPayment() async {
     final amt = double.tryParse(_amountController.text);
     if (amt == null || amt <= 0 || _selectedParty == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -191,10 +191,21 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
           backgroundColor: Color(0xFFDC2626),
         ),
       );
-      return;
+      return false;
+    }
+    final parsedDate = DateTime.tryParse(_dateText.trim());
+    if (parsedDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid date format. Please use YYYY-MM-DD (e.g. 2026-12-24).'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return false;
     }
 
     setState(() => _isSavingPayment = true);
+    bool success = false;
     try {
       final payload = {
         'partyType': _partyType.toLowerCase(),
@@ -203,7 +214,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
         'paymentMode': _paymentMode,
         'reference': _referenceController.text.trim(),
         'remarks': _remarksController.text.trim(),
-        'date': _dateText,
+        'date': parsedDate.toIso8601String().split('T').first,
       };
 
       await ApiService.savePartyPayment(payload);
@@ -211,6 +222,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
       _referenceController.clear();
       _remarksController.clear();
       await _fetchLedger(1);
+      success = true;
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -242,6 +254,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
     } finally {
       if (mounted) setState(() => _isSavingPayment = false);
     }
+    return success;
   }
 
   Widget _buildGlassCard({required Widget child, Color? bgColor, Color? borderColor, EdgeInsetsGeometry? padding}) {
@@ -1743,9 +1756,10 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
                               );
                               return;
                             }
-                            setModalState(() {});
-                            await _handleRecordPayment();
-                            if (ctx.mounted && !_isSavingPayment) Navigator.pop(ctx);
+                            setModalState(() => _isSavingPayment = true);
+                            final ok = await _handleRecordPayment();
+                            if (ctx.mounted) setModalState(() {});
+                            if (ok && ctx.mounted) Navigator.pop(ctx);
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF10B981),

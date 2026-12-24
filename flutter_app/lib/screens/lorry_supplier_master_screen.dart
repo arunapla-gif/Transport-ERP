@@ -112,6 +112,7 @@ class _LorrySupplierMasterScreenState extends State<LorrySupplierMasterScreen> {
         },
         id: _editingId,
       );
+      if (!mounted) return;
       _toast(_editingId != null ? 'Lorry Supplier updated' : 'Lorry Supplier added');
       _clearForm();
       await _loadSuppliers();
@@ -141,6 +142,7 @@ class _LorrySupplierMasterScreenState extends State<LorrySupplierMasterScreen> {
     if (confirm != true) return;
     try {
       await ApiService.deleteLorrySupplier(s.id);
+      if (!mounted) return;
       _toast('Deleted "${s.name}"');
       if (_editingId == s.id) _clearForm();
       await _loadSuppliers();

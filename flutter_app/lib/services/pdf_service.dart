@@ -306,7 +306,7 @@ class PdfService {
           .toUpperCase();
       final cnorGstin = (cnor['gstin']?.toString().trim().isNotEmpty == true
               ? cnor['gstin']
-              : 'URP')
+              : (gc['consignorGstin']?.toString().trim().isNotEmpty == true ? gc['consignorGstin'] : 'URP'))
           .toString()
           .trim()
           .toUpperCase();
@@ -322,7 +322,7 @@ class PdfService {
       final cneeAddr = _toTitleAddress(cnee['address'] ?? '');
       final cneeGstin = (cnee['gstin']?.toString().trim().isNotEmpty == true
               ? cnee['gstin']
-              : 'URP')
+              : (gc['consigneeGstin']?.toString().trim().isNotEmpty == true ? gc['consigneeGstin'] : 'URP'))
           .toString()
           .trim()
           .toUpperCase();
@@ -1461,7 +1461,9 @@ class PdfService {
       totalFreight += freight;
 
       final cnorName =
-          (gc['consignor']?['name'] ?? gc['consignorName'] ?? '')
+          (gc['senderDisplayName']?.toString().trim().isNotEmpty == true
+                  ? gc['senderDisplayName']
+                  : (gc['consignor']?['name'] ?? gc['consignorName'] ?? ''))
               .toString()
               .trim()
               .toUpperCase();
@@ -1968,7 +1970,10 @@ class PdfService {
       for (int i = 0; i < gcs.length; i++) {
         final gc = gcs[i] as Map<String, dynamic>;
         final rawEwb = gc['ewbRawData'] as Map<String, dynamic>? ?? {};
-        final ewbNo = (gc['ewbNumber'] ?? gc['privateMark'] ?? '-').toString();
+        final ewbNo = (gc['ewbNumber']?.toString().trim().isNotEmpty == true
+                ? gc['ewbNumber']
+                : '-')
+            .toString();
         final ewbDate = _formatDdMmYyyy(rawEwb['ewayBillDate'] ?? gc['date']);
         final ewbBy =
             (rawEwb['genGstin'] ?? gc['consignor']?['gstin'] ?? '-').toString();

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/print_helper.dart';
 import '../utils/fiscal_calendar.dart';
@@ -734,11 +733,11 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: _selectedAgingKey == buckets[i]['key']
-                            ? bucketColors[i].withValues(alpha: 0.1)
+                            ? bucketColors[i % bucketColors.length].withValues(alpha: 0.1)
                             : Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: _selectedAgingKey == buckets[i]['key'] ? bucketColors[i] : _slate200,
+                          color: _selectedAgingKey == buckets[i]['key'] ? bucketColors[i % bucketColors.length] : _slate200,
                           width: _selectedAgingKey == buckets[i]['key'] ? 2 : 1,
                         ),
                       ),
@@ -747,7 +746,7 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                         children: [
                           Text(
                             '${buckets[i]['label']}',
-                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: bucketColors[i]),
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: bucketColors[i % bucketColors.length]),
                           ),
                           const SizedBox(height: 4),
                           Text(

@@ -1,9 +1,20 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../../db');
-const { cacheMiddleware } = require('../../middleware/cache');
+const { cacheMiddleware, invalidateCache } = require('../../middleware/cache');
 const { enrichPartyWithGstVerification } = require('../../utils/gstAutoVerify');
 const { normalizeCitySync, normalizePartyName, normalizeAddressTitle } = require('../../utils/cityNormalizer');
+
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        invalidateCache('/api/consignors*');
+      }
+    });
+  }
+  next();
+});
 
 router.get('/', cacheMiddleware(3600), async (req, res) => {
   try {

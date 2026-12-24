@@ -336,8 +336,21 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
         _linkedGcs
           ..clear()
           ..addAll(loadedRows);
-        _consigneeMode = 'Multiple Consignee';
-        _selectedConsignee = null;
+        final distinctCneeIds = loadedRows
+            .map((r) => r.gc.consigneeId)
+            .whereType<int>()
+            .toSet();
+        if (distinctCneeIds.length == 1) {
+          _consigneeMode = 'Single Consignee';
+          final targetId = distinctCneeIds.first;
+          _selectedConsignee = _consignees.cast<Consignee?>().firstWhere(
+                (c) => c?.id == targetId,
+                orElse: () => null,
+              );
+        } else {
+          _consigneeMode = 'Multiple Consignee';
+          _selectedConsignee = null;
+        }
         _consigneeAutoEpoch++;
       });
 
@@ -1307,9 +1320,18 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
                               final idx = entry.key;
                               final m = entry.value as Map;
                               final gcNo = (m['gcNumber'] ?? '').toString();
-                              final cnor = (m['consignor']?['name'] ?? m['consignorName'] ?? '—').toString();
-                              final cnee = (m['consignee']?['name'] ?? m['consigneeName'] ?? '—').toString();
-                              final city = (m['consignee']?['city'] ?? m['destination'] ?? '—').toString();
+                              final cnor = (m['senderDisplayName']?.toString().trim().isNotEmpty == true
+                                      ? m['senderDisplayName']
+                                      : (m['consignor']?['name'] ?? m['consignorName'] ?? '—'))
+                                  .toString();
+                              final cnee = (m['receiverDisplayName']?.toString().trim().isNotEmpty == true
+                                      ? m['receiverDisplayName']
+                                      : (m['consignee']?['name'] ?? m['consigneeName'] ?? '—'))
+                                  .toString();
+                              final city = (m['receiverCity']?.toString().trim().isNotEmpty == true
+                                      ? m['receiverCity']
+                                      : (m['consignee']?['city'] ?? m['destination'] ?? '—'))
+                                  .toString();
                               final goods = (m['goods'] as List?) ?? [];
                               int pkgs = 0;
                               for (final g in goods) {

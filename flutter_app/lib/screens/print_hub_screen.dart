@@ -829,7 +829,11 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
                             c,
                             active,
                             const Color(0xFF1D4ED8),
-                            () => setState(() => _companyFilter = c),
+                            () => setState(() {
+                              _companyFilter = c;
+                              _selectedGcs.clear();
+                              _selectedGdms.clear();
+                            }),
                           );
                         }).toList(),
                       ),
@@ -994,21 +998,41 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       child: ListView.separated(
         controller: _gcScrollController,
         padding: EdgeInsets.zero,
-        itemCount: list.length + (_hasMoreGcs && _companyFilter == 'ALL' ? 1 : 0),
+        itemCount: list.length + (_hasMoreGcs ? 1 : 0),
         separatorBuilder: (_, __) => const Divider(height: 1, color: _slate100),
         itemBuilder: (context, index) {
           if (index == list.length) {
-            return const Padding(
-              padding: EdgeInsets.all(14),
-              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: Center(
+                child: _isLoading
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : TextButton.icon(
+                        onPressed: () {
+                          _gcPage++;
+                          _fetchGcs(_gcPage);
+                        },
+                        icon: const Icon(Icons.expand_more_rounded, size: 18),
+                        label: const Text('Load Older GCs', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+              ),
             );
           }
           final gc = list[index] as Map;
           final number = gc['gcNumber']?.toString() ?? '';
           final dateStr = gc['date']?.toString().split('T').first ?? '';
-          final cnor = (gc['consignor']?['name'] ?? gc['consignorName'] ?? '-').toString();
-          final cnee = (gc['consignee']?['name'] ?? gc['consigneeName'] ?? '-').toString();
-          final city = (gc['consignee']?['city'] ?? gc['destination'] ?? '-').toString();
+          final cnor = (gc['senderDisplayName']?.toString().trim().isNotEmpty == true
+                  ? gc['senderDisplayName']
+                  : (gc['consignor']?['name'] ?? gc['consignorName'] ?? '-'))
+              .toString();
+          final cnee = (gc['receiverDisplayName']?.toString().trim().isNotEmpty == true
+                  ? gc['receiverDisplayName']
+                  : (gc['consignee']?['name'] ?? gc['consigneeName'] ?? '-'))
+              .toString();
+          final city = (gc['receiverCity']?.toString().trim().isNotEmpty == true
+                  ? gc['receiverCity']
+                  : (gc['consignee']?['city'] ?? gc['destination'] ?? '-'))
+              .toString();
           final pkgs = _totalPkgsForRawGc(gc);
           final freightVal = double.tryParse((gc['freightTotal'] ?? '0').toString()) ?? 0;
           final isSelected = _selectedGcs.contains(number);
@@ -1163,13 +1187,24 @@ class _PrintHubScreenState extends State<PrintHubScreen> {
       child: ListView.separated(
         controller: _gdmScrollController,
         padding: EdgeInsets.zero,
-        itemCount: list.length + (_hasMoreGdms && _companyFilter == 'ALL' ? 1 : 0),
+        itemCount: list.length + (_hasMoreGdms ? 1 : 0),
         separatorBuilder: (_, __) => const Divider(height: 1, color: _slate100),
         itemBuilder: (context, index) {
           if (index == list.length) {
-            return const Padding(
-              padding: EdgeInsets.all(14),
-              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: Center(
+                child: _isLoading
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : TextButton.icon(
+                        onPressed: () {
+                          _gdmPage++;
+                          _fetchGdms(_gdmPage);
+                        },
+                        icon: const Icon(Icons.expand_more_rounded, size: 18),
+                        label: const Text('Load Older GDMs', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+              ),
             );
           }
           final gdm = list[index] as Map;

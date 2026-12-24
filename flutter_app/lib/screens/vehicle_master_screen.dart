@@ -72,10 +72,16 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     super.initState();
     _fetchVehicles(1);
     _pageScrollController.addListener(_onTableScroll);
+    _vehicleNumberController.addListener(_onVehicleNumChanged);
+  }
+
+  void _onVehicleNumChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _vehicleNumberController.removeListener(_onVehicleNumChanged);
     _searchDebounce?.cancel();
     _pageScrollController.dispose();
     _tableScrollController.dispose();
@@ -203,6 +209,7 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
     try {
       final cleanNo = rawNo.replaceAll(RegExp(r'\s+'), '').toUpperCase();
       final vData = await ApiService.fetchRcDetails(cleanNo);
+      if (!mounted) return;
 
       setState(() {
         _vahanData = vData;
@@ -258,9 +265,11 @@ class _VehicleMasterScreenState extends State<VehicleMasterScreen> {
 
       if (_id != null) {
         await ApiService.updateVehicle(_id!, {...payload, 'id': _id});
+        if (!mounted) return;
         _showToast('Vehicle updated successfully');
       } else {
         await ApiService.createVehicle(payload);
+        if (!mounted) return;
         _showToast('Vehicle created successfully');
       }
 

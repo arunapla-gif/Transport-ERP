@@ -303,10 +303,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               isPinging = true;
                               pingStatus = null;
                             });
-                            final original = ApiService.baseUrl;
-                            ApiService.baseUrl = urlController.text.trim();
-                            final ok = await ApiService.checkHealth();
-                            ApiService.baseUrl = original;
+                            final ok = await ApiService.checkHealthForUrl(urlController.text.trim());
+                            if (!ctx.mounted) return;
                             setModalState(() {
                               isPinging = false;
                               pingStatus = ok ? 'SUCCESS: Connected!' : 'FAILED: Host Unreachable';

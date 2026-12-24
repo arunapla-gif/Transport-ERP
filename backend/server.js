@@ -908,20 +908,22 @@ app.get('/api/gcs/:gcNumber', async (req, res) => {
     };
     
     // Support batch fetching for comma-separated GC numbers
+    const fyWhere = req.query.financialYear ? { financialYear: String(req.query.financialYear).trim() } : {};
     if (gcNumberParam.includes(',')) {
       const gcNumbers = gcNumberParam.split(',').map(n => n.trim()).filter(Boolean);
       const gcs = await prisma.gC.findMany({
-        where: { ...branchWhere, gcNumber: { in: gcNumbers } },
+        where: { ...branchWhere, ...fyWhere, gcNumber: { in: gcNumbers } },
         include: gcInclude,
-        orderBy: { gcNumber: 'asc' }
+        orderBy: [{ gcNumber: 'asc' }, { id: 'desc' }]
       });
       return res.json(gcs);
     }
     
-    // Single fetching (backwards compatibility)
+    // Single fetching (latest FY first if duplicated across years)
     const gc = await prisma.gC.findFirst({
-      where: { ...branchWhere, gcNumber: gcNumberParam },
-      include: gcInclude
+      where: { ...branchWhere, ...fyWhere, gcNumber: gcNumberParam },
+      include: gcInclude,
+      orderBy: { id: 'desc' }
     });
     if (!gc) return res.status(404).json({ error: 'GC not found' });
     res.json(gc);
@@ -1684,9 +1686,11 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
       return res.json(gdms);
     }
     
-    // Single fetching
+    // Single fetching (latest FY first if duplicated across years)
+    const fyWhere = req.query.financialYear ? { financialYear: String(req.query.financialYear).trim() } : {};
     let gdm = await prisma.gDM.findFirst({
-      where: { ...branchWhere, gdmNumber: gdmNumberParam },
+      where: { ...branchWhere, ...fyWhere, gdmNumber: gdmNumberParam },
+      orderBy: { id: 'desc' },
       include: {
         vehicle: true,
         gcs: {
@@ -1702,7 +1706,12 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
 
     if (!gdm && !isNaN(gdmNumberParam)) {
       gdm = await prisma.gDM.findFirst({
-        where: { OR: [{ gdmNumber: `AP-${gdmNumberParam}` }, { gdmNumber: `BELL-${gdmNumberParam}` }] },
+        where: {
+          ...branchWhere,
+          ...fyWhere,
+          OR: [{ gdmNumber: `AP-${gdmNumberParam}` }, { gdmNumber: `BELL-${gdmNumberParam}` }]
+        },
+        orderBy: { id: 'desc' },
         include: {
           vehicle: true,
           gcs: {
@@ -3312,8 +3321,9 @@ app.get('/api/gcs/:gcNumber/lifeline', async (req, res) => {
         consignee: { select: { name: true, city: true } },
         goods: true,
         gdm: { include: { vehicle: { select: { vehicleNumber: true } } } },
-        trackingLogs: { orderBy: { createdAt: 'asc' } },
+        trackingLogs: { orderBy: { timestamp: 'asc' } },
       },
+      orderBy: { id: 'desc' },
     });
     if (!gc) return res.status(404).json({ error: 'GC not found' });
 
@@ -3347,7 +3357,7 @@ app.get('/api/gcs/:gcNumber/lifeline', async (req, res) => {
     // 2. TrackingLogs (EWB fetched, status changes)
     for (const tl of gc.trackingLogs || []) {
       timeline.push({
-        timestamp: tl.createdAt,
+        timestamp: tl.timestamp,
         stage: tl.actionType || 'TRACKING',
         actor: 'System',
         title: tl.actionType || 'Tracking Update',
@@ -3582,7 +3592,7 @@ app.put('/api/trips/:id', async (req, res) => {
     }
 
     const {
-      driverName, driverPhone, lorryHire, advancePaid, balanceAmount,
+      vehicleId, driverName, driverPhone, lorryHire, advancePaid, balanceAmount,
       additions, deductions, remarks, sourcedBy, brokerName,
       loadingPayer, loadingCharge, commissionAmount, commissionDetails
     } = req.body;
@@ -3596,9 +3606,14 @@ app.put('/api/trips/:id', async (req, res) => {
       ? (parseFloat(balanceAmount) || 0)
       : Math.max(0, hire + add - ded - comm - adv);
 
+    const parsedVehicleId = vehicleId !== undefined && vehicleId !== null && vehicleId !== ''
+      ? parseInt(vehicleId, 10)
+      : undefined;
+
     const updated = await prisma.trip.update({
       where: { id: tripId },
       data: {
+        ...(parsedVehicleId && !isNaN(parsedVehicleId) ? { vehicle: { connect: { id: parsedVehicleId } } } : {}),
         ...(driverName !== undefined && { driverName }),
         ...(driverPhone !== undefined && { driverPhone }),
         lorryHire: hire,

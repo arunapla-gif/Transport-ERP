@@ -150,7 +150,7 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         take: hasCustomRange ? 2500 : 800,
       }),
       prisma.auditLog.findMany({
-        where: { createdAt: { gte: since } },
+        where: { createdAt: dateWhere },
         orderBy: { createdAt: 'desc' },
         take: 1500,
       }),

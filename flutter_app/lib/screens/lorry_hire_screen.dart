@@ -229,6 +229,7 @@ class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProv
       _selectedGroupKey = null;
       _checkedGdmIds.clear();
       _editingTrip = null;
+      _tripNumber = 'AUTO';
       _selectedVehicle = null;
       _driverNameController.clear();
       _driverPhoneController.clear();
@@ -255,9 +256,11 @@ class _LorryHireScreenState extends State<LorryHireScreen> with SingleTickerProv
       _selectedVehicle = _vehicles.where((v) => v.id == trip.vehicleId).firstOrNull;
       _driverNameController.text = trip.driverName ?? '';
       _driverPhoneController.text = trip.driverPhone ?? '';
-      _sourcedBy = (trip.sourcedBy ?? 'Direct').isEmpty ? 'Direct' : trip.sourcedBy!;
+      final rawSourced = (trip.sourcedBy ?? 'Direct').trim();
+      _sourcedBy = const ['Direct', 'Broker'].contains(rawSourced) ? rawSourced : 'Direct';
       _brokerNameController.text = trip.brokerName ?? '';
-      _loadingPayer = (trip.loadingPayer ?? 'Transport').isEmpty ? 'Transport' : trip.loadingPayer!;
+      final rawPayer = (trip.loadingPayer ?? 'Transport').trim();
+      _loadingPayer = const ['Transport', 'Lorry Owner', 'Consignor'].contains(rawPayer) ? rawPayer : 'Transport';
       _lorryHireController.text = (trip.lorryHire ?? 0) > 0 ? trip.lorryHire!.toStringAsFixed(0) : '';
       _advancePaidController.text = (trip.advancePaid ?? 0) > 0 ? trip.advancePaid!.toStringAsFixed(0) : '';
       _loadingChargeController.text = (trip.loadingCharge ?? 0) > 0 ? trip.loadingCharge!.toStringAsFixed(0) : '';

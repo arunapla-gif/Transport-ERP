@@ -155,9 +155,11 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
 
       if (_id != null) {
         await ApiService.updateDriver(_id!, {...payload, 'id': _id});
+        if (!mounted) return;
         _showToast('Driver updated successfully');
       } else {
         await ApiService.createDriver(payload);
+        if (!mounted) return;
         _showToast('Driver created successfully');
       }
 
@@ -229,6 +231,7 @@ class _DriverMasterScreenState extends State<DriverMasterScreen> {
     if (confirm != true) return;
     try {
       await ApiService.deleteDriver(d.id);
+      if (!mounted) return;
       if (_id == d.id) _clearForm();
       _showToast('Driver deleted');
       _fetchDrivers(1);

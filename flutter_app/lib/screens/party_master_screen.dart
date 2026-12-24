@@ -185,7 +185,7 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
   }
 
   void _onSearchChanged(String val) {
-    setState(() {});
+    setState(() => _selectedMergeIds.clear());
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 400), () {
       if (!mounted) return;
@@ -2613,6 +2613,10 @@ class _PartyMasterScreenState extends State<PartyMasterScreen> {
                         style: const TextStyle(
                             fontSize: 13.5, color: Color(0xFF64748B)),
                       ),
+                      if (_hasMore) ...[
+                        const SizedBox(height: 16),
+                        _buildLoadMoreFooter(),
+                      ],
                     ],
                   ),
                 )

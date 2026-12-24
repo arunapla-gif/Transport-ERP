@@ -57,8 +57,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
 
     try {
-      final q = StringBuffer('page=$_page&limit=50');
-      if (_branch != 'ALL') q.write('&branch=$_branch');
+      final q = StringBuffer('page=$_page&limit=50&branch=$_branch');
       if (_statusFilter.isNotEmpty) q.write('&status=${Uri.encodeComponent(_statusFilter)}');
       if (_freightTypeFilter.isNotEmpty) q.write('&freightType=${Uri.encodeComponent(_freightTypeFilter)}');
       if (_godownFilter.isNotEmpty) q.write('&godown=${Uri.encodeComponent(_godownFilter)}');
