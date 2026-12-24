@@ -14,6 +14,7 @@ import '../services/print_helper.dart';
 import '../widgets/barcode_scanner_modal.dart';
 import '../widgets/desktop_scroll_widgets.dart';
 import '../widgets/city_autocomplete_field.dart';
+import '../utils/fiscal_calendar.dart';
 
 class _GdmGcRow {
   final Gc gc;
@@ -235,7 +236,10 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
 
   Future<void> _fetchNextGdmNumber() async {
     try {
-      final res = await ApiService.getNextGdmNumber(_gdmCompanyMode);
+      final res = await ApiService.getNextGdmNumber(
+        _gdmCompanyMode,
+        financialYear: FiscalCalendar.financialYearForDate(_date),
+      );
       final prefix = _gdmCompanyMode == 'A' ? 'AP-' : 'BELL-';
       if (mounted) {
         setState(() {
@@ -473,7 +477,14 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null && mounted) setState(() => _date = picked);
+    if (picked != null && mounted) {
+      final oldFy = FiscalCalendar.financialYearForDate(_date);
+      final newFy = FiscalCalendar.financialYearForDate(picked);
+      setState(() => _date = picked);
+      if (oldFy != newFy && _activeGdmId == null) {
+        _fetchNextGdmNumber();
+      }
+    }
   }
 
   Future<void> _pickTime() async {
@@ -707,6 +718,7 @@ class _GdmEntryScreenState extends State<GdmEntryScreen> {
       final memoAmount = _calculateTotalFreight();
       final payload = {
         'gdmNumber': _gdmNumber,
+        'financialYear': FiscalCalendar.financialYearForDate(_date),
         'branch': ApiService.activeBranch,
         'date': _date.toIso8601String(),
         'time': '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',

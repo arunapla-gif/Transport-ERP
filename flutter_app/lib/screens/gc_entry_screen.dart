@@ -17,6 +17,7 @@ import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/desktop_scroll_widgets.dart';
 import '../widgets/city_autocomplete_field.dart';
+import '../utils/fiscal_calendar.dart';
 
 class GcEntryItemRow {
   TextEditingController articlesController = TextEditingController();
@@ -96,7 +97,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   bool _mobExpandRoute = false;
 
   // Core GC Details
-  String _financialYear = '2026-2027';
+  String _financialYear = FiscalCalendar.currentFinancialYear();
   String _companyMode = 'A'; // AP by default
   String _gcNumber = 'Loading...';
   String? _type; // Mandatory choice: 'Regular' or 'Retail' (shown as 'Own Use')
@@ -197,7 +198,9 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
   void _loadInitialGc(Map<String, dynamic> gc) {
     setState(() {
       _editingGcId = gc['id'] is int ? gc['id'] : int.tryParse(gc['id']?.toString() ?? '');
-      _financialYear = gc['financialYear'] ?? '2026-2027';
+      _financialYear = gc['financialYear'] ?? FiscalCalendar.financialYearForDate(
+        gc['date'] != null ? (DateTime.tryParse(gc['date']) ?? DateTime.now()) : DateTime.now(),
+      );
       final rawGcNo = (gc['gcNumber'] ?? '').toString();
       if (rawGcNo.startsWith('BELL-')) {
         _companyMode = 'B';
@@ -563,7 +566,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
 
   Future<void> _fetchNextGcNumber() async {
     try {
-      final num = await ApiService.getNextGcNumber(mode: _companyMode);
+      final num = await ApiService.getNextGcNumber(mode: _companyMode, financialYear: _financialYear);
       if (mounted) setState(() => _gcNumber = num);
     } catch (e) {
       if (mounted) {
@@ -1553,6 +1556,7 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
       _mobExpandParties = true;
       _mobExpandRoute = false;
       _date = DateTime.now();
+      _financialYear = FiscalCalendar.currentFinancialYear();
       _time = TimeOfDay.now();
       _invoiceDate = DateTime.now();
       _partyAutocompleteEpoch++;
@@ -3313,7 +3317,17 @@ class _GcEntryScreenState extends State<GcEntryScreen> {
                               final dateField = InkWell(
                                 onTap: () async {
                                   final picked = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2025), lastDate: DateTime(2030));
-                                  if (picked != null) setState(() => _date = picked);
+                                  if (picked != null) {
+                                    final nextFy = FiscalCalendar.financialYearForDate(picked);
+                                    final fyChanged = nextFy != _financialYear;
+                                    setState(() {
+                                      _date = picked;
+                                      _financialYear = nextFy;
+                                    });
+                                    if (fyChanged && !_isEditing) {
+                                      _fetchNextGcNumber();
+                                    }
+                                  }
                                 },
                                 child: InputDecorator(
                                   decoration: const InputDecoration(labelText: 'Booking Date *', border: OutlineInputBorder()),

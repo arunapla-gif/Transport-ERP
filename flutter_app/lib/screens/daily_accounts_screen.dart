@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../widgets/period_filter_bar.dart';
 
 class DailyTransaction {
   final int id;
@@ -49,9 +50,11 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
   int _page = 1;
   bool _hasMore = true;
 
+  double _openingBalance = 0;
   double _totalIncome = 0;
   double _totalExpense = 0;
   double _netBalance = 0;
+  PeriodFilterSelection _period = PeriodFilterSelection.allTime;
 
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
@@ -124,7 +127,12 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final res = await ApiService.getDailyTransactions(page: pageNum, limit: 50);
+      final res = await ApiService.getDailyTransactions(
+        page: pageNum,
+        limit: 50,
+        fromDate: _period.fromDate,
+        toDate: _period.toDate,
+      );
       final List data = res['data'] ?? [];
       final newItems = data.map((e) => DailyTransaction.fromJson(e)).toList();
 
@@ -139,9 +147,10 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
         _hasMore = (res['hasMore'] == true) || (pageNum < totalPages);
 
         if (res['totalIncome'] != null || res['totalExpense'] != null) {
+          _openingBalance = double.tryParse(res['openingBalance']?.toString() ?? '0') ?? 0;
           _totalIncome = double.tryParse(res['totalIncome']?.toString() ?? '0') ?? 0;
           _totalExpense = double.tryParse(res['totalExpense']?.toString() ?? '0') ?? 0;
-          _netBalance = double.tryParse(res['netBalance']?.toString() ?? '0') ?? (_totalIncome - _totalExpense);
+          _netBalance = double.tryParse(res['netBalance']?.toString() ?? '0') ?? (_openingBalance + _totalIncome - _totalExpense);
         } else if (res['summary'] != null) {
           _totalIncome = double.tryParse(res['summary']['totalIncome']?.toString() ?? '0') ?? 0;
           _totalExpense = double.tryParse(res['summary']['totalExpense']?.toString() ?? '0') ?? 0;
@@ -1509,21 +1518,50 @@ class _DailyAccountsScreenState extends State<DailyAccountsScreen> {
                             ),
                           );
 
-                          final tabsWidget = Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildFilterTab('ALL', 'All (${_transactions.length})'),
-                                _buildFilterTab('EXPENSE', 'Expenses'),
-                                _buildFilterTab('INCOME', 'Income'),
+                          final tabsWidget = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              PeriodFilterBar(
+                                selection: _period,
+                                accentColor: const Color(0xFF059669),
+                                onChanged: (next) {
+                                  setState(() => _period = next);
+                                  _fetchTransactions(1);
+                                },
+                              ),
+                              if (_period.fromDate != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFFFDE68A)),
+                                  ),
+                                  child: Text(
+                                    'Opening Cash Balance (B/F): ₹${_openingBalance.toStringAsFixed(2)}  •  Closing Balance: ₹${_netBalance.toStringAsFixed(2)}',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                                  ),
+                                ),
                               ],
-                            ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _buildFilterTab('ALL', 'All (${_transactions.length})'),
+                                    _buildFilterTab('EXPENSE', 'Expenses'),
+                                    _buildFilterTab('INCOME', 'Income'),
+                                  ],
+                                ),
+                              ),
+                            ],
                           );
 
                           if (isNarrow) {

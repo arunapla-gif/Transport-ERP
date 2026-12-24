@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../widgets/desktop_scroll_widgets.dart';
+import '../widgets/period_filter_bar.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -20,6 +21,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _godownFilter = '';
   DateTime? _fromDate;
   DateTime? _toDate;
+  PeriodFilterSelection _period = PeriodFilterSelection.allTime;
 
   int _page = 1;
   int _totalPages = 1;
@@ -170,6 +172,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _godownFilter = '';
       _fromDate = null;
       _toDate = null;
+      _period = PeriodFilterSelection.allTime;
     });
     _fetchReportData();
   }
@@ -812,60 +815,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-
-                    // From Date
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _fromDate ?? DateTime.now(),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2030),
-                        );
-                        if (picked != null) {
-                          setState(() => _fromDate = picked);
-                          _fetchReportData();
-                        }
+                    PeriodFilterBar(
+                      selection: _period,
+                      accentColor: const Color(0xFF4F46E5),
+                      onChanged: (next) {
+                        setState(() {
+                          _period = next;
+                          _fromDate = next.fromDate;
+                          _toDate = next.toDate;
+                        });
+                        _fetchReportData();
                       },
-                      icon: const Icon(Icons.calendar_today_rounded, size: 14),
-                      label: Text(
-                        _fromDate == null
-                            ? 'From Date'
-                            : '${_fromDate!.day.toString().padLeft(2, '0')}/${_fromDate!.month.toString().padLeft(2, '0')}/${_fromDate!.year}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // To Date
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _toDate ?? DateTime.now(),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2030),
-                        );
-                        if (picked != null) {
-                          setState(() => _toDate = picked);
-                          _fetchReportData();
-                        }
-                      },
-                      icon: const Icon(Icons.event_rounded, size: 14),
-                      label: Text(
-                        _toDate == null
-                            ? 'To Date'
-                            : '${_toDate!.day.toString().padLeft(2, '0')}/${_toDate!.month.toString().padLeft(2, '0')}/${_toDate!.year}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
                     ),
                     const SizedBox(width: 12),
 

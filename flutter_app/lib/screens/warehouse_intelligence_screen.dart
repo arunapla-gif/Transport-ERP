@@ -4,6 +4,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../services/api_service.dart';
 import '../services/print_helper.dart';
+import '../utils/fiscal_calendar.dart';
 
 class WarehouseIntelligenceScreen extends StatefulWidget {
   const WarehouseIntelligenceScreen({super.key});
@@ -310,10 +311,11 @@ class _WarehouseIntelligenceScreenState extends State<WarehouseIntelligenceScree
                           value: _selectedFy,
                           isDense: true,
                           style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _slate900),
-                          items: const [
-                            DropdownMenuItem(value: 'ALL', child: Text('All Time')),
-                            DropdownMenuItem(value: '2026-2027', child: Text('FY 2026-2027')),
-                            DropdownMenuItem(value: '2025-2026', child: Text('FY 2025-2026')),
+                          items: [
+                            const DropdownMenuItem(value: 'ALL', child: Text('All Time')),
+                            ...FiscalCalendar.recentFinancialYears(count: 3).map(
+                              (fy) => DropdownMenuItem(value: fy, child: Text('FY $fy')),
+                            ),
                           ],
                           onChanged: (v) {
                             if (v != null && v != _selectedFy) {

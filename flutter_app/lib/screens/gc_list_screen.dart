@@ -11,6 +11,7 @@ import '../services/auth_service.dart';
 import '../services/pdf_service.dart';
 import '../services/print_helper.dart';
 import '../widgets/desktop_scroll_widgets.dart';
+import '../widgets/period_filter_bar.dart';
 import 'gc_entry_screen.dart';
 
 class GcListScreen extends StatefulWidget {
@@ -31,6 +32,7 @@ class _GcListScreenState extends State<GcListScreen> {
   String _selectedCompany = 'ALL'; // 'ALL', 'AP', 'BELL'
   String _selectedDateFilter = 'ALL'; // 'ALL', 'TODAY', 'YESTERDAY', '7D', 'CUSTOM'
   DateTime? _customDate;
+  PeriodFilterSelection _period = PeriodFilterSelection.allTime;
   String _selectedGodown = 'ALL';
   bool _onlyInGodown = false;
   List<String> _godownOptions = [];
@@ -340,7 +342,11 @@ class _GcListScreenState extends State<GcListScreen> {
 
   void _loadGcs({String query = ''}) {
     setState(() {
-      _gcsFuture = ApiService.getGcs(query: query);
+      _gcsFuture = ApiService.getGcs(
+        query: query,
+        fromDate: _period.fromDate,
+        toDate: _period.toDate,
+      );
     });
   }
 
@@ -1306,6 +1312,15 @@ class _GcListScreenState extends State<GcListScreen> {
                 if (!isMobile || _showMobileGcFilters) ...[
                   if (isMobile) const SizedBox(height: 8),
                   // Row 1: Search (desktop) + Company Toggle + Date Filter + Export CSV
+                  PeriodFilterBar(
+                    selection: _period,
+                    accentColor: const Color(0xFF2563EB),
+                    onChanged: (next) {
+                      setState(() => _period = next);
+                      _loadGcs(query: _searchController.text.trim());
+                    },
+                  ),
+                  const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,

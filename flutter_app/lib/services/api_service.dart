@@ -491,9 +491,12 @@ class ApiService {
   }
 
   // --- GOODS CONSIGNMENT (GC) ---
-  static Future<String> getNextGcNumber({String mode = 'A'}) async {
+  static Future<String> getNextGcNumber({String mode = 'A', String? financialYear}) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/gcs/next-number?mode=$mode&branch=$activeBranch');
+    final fyParam = (financialYear != null && financialYear.trim().isNotEmpty)
+        ? '&financialYear=${Uri.encodeComponent(financialYear.trim())}'
+        : '';
+    final uri = Uri.parse('$baseUrl/gcs/next-number?mode=$mode&branch=$activeBranch$fyParam');
     final response = await _client.get(uri, headers: _headers);
     _handleUnauthorized(response.statusCode);
 
@@ -505,15 +508,35 @@ class ApiService {
     throw Exception('Failed to fetch next GC number from server (${response.statusCode})');
   }
 
-  static Future<List<Gc>> getGcs({String query = '', int page = 1, int limit = 50}) async {
-    final raw = await getGcsRaw(query: query, page: page, limit: limit);
+  static Future<List<Gc>> getGcs({
+    String query = '',
+    int page = 1,
+    int limit = 50,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
+    final raw = await getGcsRaw(
+      query: query,
+      page: page,
+      limit: limit,
+      fromDate: fromDate,
+      toDate: toDate,
+    );
     return raw.map((json) => Gc.fromJson(json)).toList();
   }
 
-  static Future<List<dynamic>> getGcsRaw({String query = '', int page = 1, int limit = 50}) async {
+  static Future<List<dynamic>> getGcsRaw({
+    String query = '',
+    int page = 1,
+    int limit = 50,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
     await _ensureAuth();
+    final fromParam = fromDate != null ? '&fromDate=${fromDate.toIso8601String().split('T')[0]}' : '';
+    final toParam = toDate != null ? '&toDate=${toDate.toIso8601String().split('T')[0]}' : '';
     final uri = Uri.parse(
-      '$baseUrl/gcs?branch=$activeBranch&page=$page&limit=$limit&searchQuery=${Uri.encodeComponent(query)}',
+      '$baseUrl/gcs?branch=$activeBranch&page=$page&limit=$limit&searchQuery=${Uri.encodeComponent(query)}$fromParam$toParam',
     );
     final response = await _client.get(uri, headers: _headers);
     _handleUnauthorized(response.statusCode);
@@ -685,9 +708,12 @@ class ApiService {
   }
 
   // --- GDMs ---
-  static Future<Map<String, dynamic>> getNextGdmNumber(String companyMode) async {
+  static Future<Map<String, dynamic>> getNextGdmNumber(String companyMode, {String? financialYear}) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/gdms/next-number?branch=$activeBranch&mode=$companyMode');
+    final fyParam = (financialYear != null && financialYear.trim().isNotEmpty)
+        ? '&financialYear=${Uri.encodeComponent(financialYear.trim())}'
+        : '';
+    final uri = Uri.parse('$baseUrl/gdms/next-number?branch=$activeBranch&mode=$companyMode$fyParam');
     final response = await _client.get(uri, headers: _headers);
     _handleUnauthorized(response.statusCode);
     if (response.statusCode == 200) {
@@ -1105,9 +1131,18 @@ class ApiService {
 
 
   // --- Party Accounts ---
-  static Future<Map<String, dynamic>> getPartyLedger(String partyType, String partyId, {int page = 1, int limit = 50}) async {
+  static Future<Map<String, dynamic>> getPartyLedger(
+    String partyType,
+    String partyId, {
+    int page = 1,
+    int limit = 50,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/party-ledger/$partyType/$partyId?page=$page&limit=$limit');
+    final fromParam = fromDate != null ? '&fromDate=${fromDate.toIso8601String().split('T')[0]}' : '';
+    final toParam = toDate != null ? '&toDate=${toDate.toIso8601String().split('T')[0]}' : '';
+    final uri = Uri.parse('$baseUrl/party-ledger/$partyType/$partyId?page=$page&limit=$limit$fromParam$toParam');
     final response = await _client.get(uri, headers: _headers);
     if (response.statusCode == 200) {
       return jsonDecode(response.body) ?? {};
@@ -1344,9 +1379,16 @@ class ApiService {
 
 
   // --- Daily Accounts ---
-  static Future<Map<String, dynamic>> getDailyTransactions({int page = 1, int limit = 50}) async {
+  static Future<Map<String, dynamic>> getDailyTransactions({
+    int page = 1,
+    int limit = 50,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/daily-transactions?page=$page&limit=$limit');
+    final fromParam = fromDate != null ? '&fromDate=${fromDate.toIso8601String().split('T')[0]}' : '';
+    final toParam = toDate != null ? '&toDate=${toDate.toIso8601String().split('T')[0]}' : '';
+    final uri = Uri.parse('$baseUrl/daily-transactions?page=$page&limit=$limit$fromParam$toParam');
     final response = await _client.get(uri, headers: _headers);
     if (response.statusCode == 200) {
       return jsonDecode(response.body) ?? {};
@@ -1807,9 +1849,15 @@ class ApiService {
   }
 
   // --- AI Insights & Operator Audit (Admin Only) ---
-  static Future<Map<String, dynamic>> getAiInsightsSummary({int days = 7}) async {
+  static Future<Map<String, dynamic>> getAiInsightsSummary({
+    int days = 7,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
     await _ensureAuth();
-    final uri = Uri.parse('$baseUrl/ai-insights/summary?days=$days');
+    final fromParam = fromDate != null ? '&fromDate=${fromDate.toIso8601String().split('T')[0]}' : '';
+    final toParam = toDate != null ? '&toDate=${toDate.toIso8601String().split('T')[0]}' : '';
+    final uri = Uri.parse('$baseUrl/ai-insights/summary?days=$days$fromParam$toParam');
     final response = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 25));
     _handleUnauthorized(response.statusCode);
     final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};

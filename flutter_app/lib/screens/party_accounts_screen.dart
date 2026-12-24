@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/desktop_scroll_widgets.dart';
 import '../services/api_service.dart';
+import '../widgets/period_filter_bar.dart';
 
 class Party {
   final String id;
@@ -62,6 +63,8 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
 
   List<LedgerEntry> _ledgerData = [];
   double _currentBalance = 0;
+  double _openingBalance = 0;
+  PeriodFilterSelection _period = PeriodFilterSelection.allTime;
   bool _isLoadingLedger = false;
   int _page = 1;
   bool _hasMore = true;
@@ -140,7 +143,14 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
 
     try {
       final endpoint = _partyType == 'Consignee' ? 'consignees' : 'consignors';
-      final res = await ApiService.getPartyLedger(endpoint, _selectedParty!.id, page: pageNum, limit: 20);
+      final res = await ApiService.getPartyLedger(
+        endpoint,
+        _selectedParty!.id,
+        page: pageNum,
+        limit: 20,
+        fromDate: _period.fromDate,
+        toDate: _period.toDate,
+      );
       final List data = res['ledger'] ?? [];
       final newEntries = data.map((e) => LedgerEntry.fromJson(e)).toList();
 
@@ -151,6 +161,7 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
           } else {
             _ledgerData.addAll(newEntries);
           }
+          _openingBalance = double.tryParse(res['openingBalance']?.toString() ?? '0') ?? 0;
           _currentBalance = double.tryParse(res['currentBalance']?.toString() ?? '0') ?? 0;
           _page = pageNum;
           final totalPages = int.tryParse(res['totalPages']?.toString() ?? '1') ?? 1;
@@ -705,6 +716,37 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
                                   ],
                                 ),
                               ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    PeriodFilterBar(
+                                      selection: _period,
+                                      accentColor: _themePrimary,
+                                      onChanged: (next) {
+                                        setState(() => _period = next);
+                                        if (_selectedParty != null) _fetchLedger(1);
+                                      },
+                                    ),
+                                    if (_selectedParty != null && _period.fromDate != null) ...[
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFFFBEB),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFFDE68A)),
+                                        ),
+                                        child: Text(
+                                          'Opening Balance (B/F): ₹${_openingBalance.abs().toStringAsFixed(2)} ${_openingBalance >= 0 ? 'DR' : 'CR'}',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                               
                               if (_selectedParty == null)
                                 Padding(
@@ -1037,6 +1079,15 @@ class _PartyAccountsScreenState extends State<PartyAccountsScreen> {
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                PeriodFilterBar(
+                  selection: _period,
+                  accentColor: _themePrimary,
+                  onChanged: (next) {
+                    setState(() => _period = next);
+                    if (_selectedParty != null) _fetchLedger(1);
+                  },
                 ),
               ],
             ),

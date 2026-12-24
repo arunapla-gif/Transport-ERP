@@ -212,7 +212,7 @@ model GC {
   
   trackingLogs   GcTrackingLog[]
   
-  @@unique([gcNumber, branch])
+  @@unique([gcNumber, branch, financialYear])
   @@index([consignorId])
   @@index([consigneeId])
   @@index([gdmId])
@@ -254,6 +254,7 @@ model GDM {
   id            Int       @id @default(autoincrement())
   gdmNumber     String
   branch        String?   @default("MAIN")
+  financialYear String?
   date          DateTime?
   time          String?
   status        String?   @default("Created")
@@ -282,7 +283,7 @@ model GDM {
   tripId        Int?
   trip          Trip?     @relation(fields: [tripId], references: [id])
   
-  @@unique([gdmNumber, branch])
+  @@unique([gdmNumber, branch, financialYear])
   @@index([vehicleId])
   @@index([tripId])
   @@index([date])

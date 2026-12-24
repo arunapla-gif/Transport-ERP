@@ -99,19 +99,25 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
     return 0;
   }
 
-  async function computeLiveAnalytics(days = 7) {
-    const safeDays = Math.min(Math.max(parseInt(days, 10) || 7, 1), 90);
+  async function computeLiveAnalytics(days = 7, fromDateRaw = null, toDateRaw = null) {
+    const safeDays = Math.min(Math.max(parseInt(days, 10) || 7, 1), 366);
     const now = new Date();
-    const since = new Date(now.getTime() - safeDays * 24 * 60 * 60 * 1000);
+    const parsedFrom = fromDateRaw ? new Date(`${String(fromDateRaw).slice(0, 10)}T00:00:00.000Z`) : null;
+    const parsedTo = toDateRaw ? new Date(`${String(toDateRaw).slice(0, 10)}T23:59:59.999Z`) : null;
+    const hasCustomRange = parsedFrom && !Number.isNaN(parsedFrom.getTime());
+    const since = hasCustomRange ? parsedFrom : new Date(now.getTime() - safeDays * 24 * 60 * 60 * 1000);
+    const dateWhere = (hasCustomRange && parsedTo && !Number.isNaN(parsedTo.getTime()))
+      ? { gte: parsedFrom, lte: parsedTo }
+      : { gte: since };
     const churnPriorStart = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
     const churnRecentCutoff = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
     const stuckCutoff = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
 
     const [gcs, gdms, cashTxns, auditLogs, stuckGcs, churnWindowGcs] = await Promise.all([
       prisma.gC.findMany({
-        where: { date: { gte: since } },
+        where: { date: dateWhere },
         orderBy: { date: 'desc' },
-        take: 1500,
+        take: hasCustomRange ? 5000 : 1500,
         include: {
           consignor: { select: { id: true, name: true, city: true, gstin: true } },
           consignee: { select: { id: true, name: true, city: true, gstin: true } },
@@ -120,9 +126,9 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         },
       }),
       prisma.gDM.findMany({
-        where: { date: { gte: since } },
+        where: { date: dateWhere },
         orderBy: { date: 'desc' },
-        take: 400,
+        take: hasCustomRange ? 1500 : 400,
         include: {
           vehicle: { select: { vehicleNumber: true } },
           trip: { select: { lorryHire: true, advancePaid: true, commissionAmount: true, loadingCharge: true } },
@@ -139,9 +145,9 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
         },
       }),
       prisma.dailyTransaction.findMany({
-        where: { date: { gte: since } },
+        where: { date: dateWhere },
         orderBy: { date: 'desc' },
-        take: 800,
+        take: hasCustomRange ? 2500 : 800,
       }),
       prisma.auditLog.findMany({
         where: { createdAt: { gte: since } },
@@ -504,11 +510,11 @@ module.exports = function createAiInsightsRouter(prisma, connectedDevices = new 
     };
   }
 
-  // GET /api/ai-insights/summary?days=7
+  // GET /api/ai-insights/summary?days=7&fromDate=...&toDate=...
   router.get('/summary', async (req, res) => {
     try {
       const days = parseInt(req.query.days, 10) || 7;
-      const analytics = await computeLiveAnalytics(days);
+      const analytics = await computeLiveAnalytics(days, req.query.fromDate, req.query.toDate);
 
       // Build deterministic fallback summary first
       const parts = [];

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../widgets/connected_devices_list.dart';
+import '../utils/fiscal_calendar.dart';
 
 class AiInsightsScreen extends StatefulWidget {
   const AiInsightsScreen({super.key});
@@ -11,6 +12,9 @@ class AiInsightsScreen extends StatefulWidget {
 
 class _AiInsightsScreenState extends State<AiInsightsScreen> {
   int _selectedDays = 7;
+  String _periodMode = 'DAYS'; // 'DAYS' | 'FY' | 'DIWALI'
+  DateTime? _fromDate;
+  DateTime? _toDate;
   int _activeTab = 0; // 0 = Operator Audit, 1 = Business Intelligence, 2 = Ask My ERP
   bool _isLoading = true;
   String? _error;
@@ -54,7 +58,11 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       _error = null;
     });
     try {
-      final res = await ApiService.getAiInsightsSummary(days: _selectedDays);
+      final res = await ApiService.getAiInsightsSummary(
+        days: _selectedDays,
+        fromDate: _fromDate,
+        toDate: _toDate,
+      );
       if (mounted) {
         setState(() {
           _data = res;
@@ -212,7 +220,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                     ],
                   ),
                 ),
-                // Days Selector
+                // Days / FY / Diwali Selector
                 Container(
                   padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
@@ -221,33 +229,100 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [7, 14, 30].map((d) {
-                      final active = _selectedDays == d;
-                      return InkWell(
+                    children: [
+                      ...[7, 14, 30].map((d) {
+                        final active = _periodMode == 'DAYS' && _selectedDays == d;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(7),
+                          onTap: () {
+                            if (!active) {
+                              setState(() {
+                                _periodMode = 'DAYS';
+                                _selectedDays = d;
+                                _fromDate = null;
+                                _toDate = null;
+                              });
+                              _loadInsights();
+                            }
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: isMobile ? 7 : 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: active ? const Color(0xFF6366F1) : Colors.transparent,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              '${d}D',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: active ? Colors.white : const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                      InkWell(
                         borderRadius: BorderRadius.circular(7),
                         onTap: () {
-                          if (_selectedDays != d) {
-                            setState(() => _selectedDays = d);
-                            _loadInsights();
-                          }
+                          final r = FiscalCalendar.dateRangeForFinancialYear(FiscalCalendar.currentFinancialYear());
+                          if (r == null) return;
+                          setState(() {
+                            _periodMode = 'FY';
+                            _fromDate = r.start;
+                            _toDate = r.end;
+                          });
+                          _loadInsights();
                         },
                         child: Container(
                           padding: EdgeInsets.symmetric(horizontal: isMobile ? 7 : 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: active ? const Color(0xFF6366F1) : Colors.transparent,
+                            color: _periodMode == 'FY' ? const Color(0xFF6366F1) : Colors.transparent,
                             borderRadius: BorderRadius.circular(7),
                           ),
                           child: Text(
-                            '${d}D',
+                            'FY',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: active ? Colors.white : const Color(0xFFCBD5E1),
+                              color: _periodMode == 'FY' ? Colors.white : const Color(0xFFCBD5E1),
                             ),
                           ),
                         ),
-                      );
-                    }).toList(),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(7),
+                        onTap: () {
+                          final seasons = FiscalCalendar.diwaliSeasons();
+                          final now = DateTime.now();
+                          final activeSeason = seasons.firstWhere(
+                            (s) => !now.isBefore(s.startDate) && !now.isAfter(s.endDate),
+                            orElse: () => seasons.last,
+                          );
+                          setState(() {
+                            _periodMode = 'DIWALI';
+                            _fromDate = activeSeason.startDate;
+                            _toDate = activeSeason.endDate;
+                          });
+                          _loadInsights();
+                        },
+                        child: Container(
+                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 7 : 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: _periodMode == 'DIWALI' ? const Color(0xFFD97706) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            'Diwali',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: _periodMode == 'DIWALI' ? Colors.white : const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),

@@ -12,6 +12,7 @@ const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
 const xlsx = require('xlsx');
 const { resolveStateCode } = require('./utils/stateCodeHelper');
+const { getFinancialYear, getDiwaliSeasons } = require('./utils/fiscalCalendar');
 const { startHealthLogger } = require('./services/healthLogger');
 const { cacheMiddleware, invalidateCache, redisConnected, redis } = require('./middleware/cache');
 const { Queue, Worker } = require('bullmq');
@@ -734,10 +735,18 @@ async function mapGstResponse(data, originalGstin, res) {
 // ==============================
 
 // Endpoint to calculate the next GC Number for a specific company mode
+app.get('/api/fiscal-calendar', (req, res) => {
+  res.json({
+    currentFinancialYear: getFinancialYear(new Date()),
+    diwaliSeasons: getDiwaliSeasons(),
+  });
+});
+
 app.get('/api/gcs/next-number', async (req, res) => {
   try {
     const mode = (req.query.mode || 'A').toString().toUpperCase();
     const branch = req.query.branch || 'MAIN';
+    const financialYear = (req.query.financialYear || getFinancialYear(new Date())).toString().trim();
     let prefix = 'AP-';
     let startNumber = 5000;
 
@@ -749,11 +758,16 @@ app.get('/api/gcs/next-number', async (req, res) => {
       startNumber = 1001;
     }
     
-    // Find recent GC numbers starting with the prefix for this branch
+    // Find recent GC numbers starting with the prefix for this branch & financial year
+    const fyFilter = financialYear === '2026-2027'
+      ? { OR: [{ financialYear }, { financialYear: null }] }
+      : { financialYear };
+
     const gcs = await prisma.gC.findMany({
       where: {
         branch,
-        gcNumber: { startsWith: prefix }
+        gcNumber: { startsWith: prefix },
+        ...fyFilter,
       },
       select: { gcNumber: true },
       orderBy: { id: 'desc' },
@@ -1230,6 +1244,7 @@ app.post('/api/gcs', async (req, res) => {
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
+    gcData.financialYear = (gcData.financialYear || getFinancialYear(gcData.date)).toString().trim();
     gcData.senderDisplayName = (gcData.senderDisplayName || '').toString().trim() || null;
     gcData.senderCity = (gcData.senderCity || '').toString().trim().toUpperCase() || null;
     gcData.receiverDisplayName = (gcData.receiverDisplayName || '').toString().trim() || null;
@@ -1355,6 +1370,7 @@ app.put('/api/gcs/:id', async (req, res) => {
     // Apply strict server-side calculation & consistency rules
     recalculateAndValidateGcFinancials(gcData, normalizedGoods);
 
+    gcData.financialYear = (gcData.financialYear || getFinancialYear(gcData.date)).toString().trim();
     gcData.senderDisplayName = (gcData.senderDisplayName || '').toString().trim() || null;
     gcData.senderCity = (gcData.senderCity || '').toString().trim().toUpperCase() || null;
     gcData.receiverDisplayName = (gcData.receiverDisplayName || '').toString().trim() || null;
@@ -1518,12 +1534,17 @@ app.get('/api/gdms/next-number', async (req, res) => {
   try {
     const branch = req.query.branch || 'MAIN';
     const mode = req.query.mode || 'A'; // 'A' or 'B'
+    const financialYear = (req.query.financialYear || getFinancialYear(new Date())).toString().trim();
     const prefix = mode === 'A' ? 'AP-' : 'BELL-';
+    const fyFilter = financialYear === '2026-2027'
+      ? { OR: [{ financialYear }, { financialYear: null }] }
+      : { financialYear };
 
     const gdms = await prisma.gDM.findMany({
       where: {
         branch,
-        gdmNumber: { startsWith: prefix }
+        gdmNumber: { startsWith: prefix },
+        ...fyFilter,
       },
       select: { gdmNumber: true }
     });
@@ -1702,11 +1723,12 @@ app.get('/api/gdms/:gdmNumber', async (req, res, next) => {
 app.post('/api/gdms', async (req, res) => {
   try {
     let {
-      gdmNumber, date, time, vehicleId, driverName, driverPhone, startKm, 
+      gdmNumber, financialYear, date, time, vehicleId, driverName, driverPhone, startKm, 
       transportThrough, supplierName, supplierPhone,
       destination, fromLocation, toName, deliveryAt, memoAmount, advanceAmount, balanceAmount, gcIds, branch = 'MAIN', dlData, status
     } = req.body;
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
+    const resolvedFy = (financialYear || getFinancialYear(date)).toString().trim();
 
     // Auto-Build Driver Profile
     if (dlData && dlData.licenseNumber) {
@@ -1741,6 +1763,7 @@ app.post('/api/gdms', async (req, res) => {
       data: {
         gdmNumber,
         branch,
+        financialYear: resolvedFy,
         date: date ? new Date(date) : null,
         time: time || null,
         vehicleId: vehicleId ? parseInt(vehicleId) : null,
@@ -3871,7 +3894,7 @@ app.get('/api/party-ledger/:partyType/:partyId', async (req, res) => {
     // 3. Sort chronologically
     ledgerEntries.sort((a, b) => new Date(a.date) - new Date(b.date));
 
-    // 4. Calculate running balance
+    // 4. Calculate running balance across full history
     let runningBalance = 0;
     const ledgerWithBalance = ledgerEntries.map(entry => {
       if (entry.type === 'DEBIT') runningBalance += entry.amount;
@@ -3879,18 +3902,61 @@ app.get('/api/party-ledger/:partyType/:partyId', async (req, res) => {
       return { ...entry, balance: runningBalance };
     });
 
+    // Optional period filter with Opening Balance Brought Forward
+    const fromDateRaw = req.query.fromDate ? new Date(`${String(req.query.fromDate).slice(0, 10)}T00:00:00.000Z`) : null;
+    const toDateRaw = req.query.toDate ? new Date(`${String(req.query.toDate).slice(0, 10)}T23:59:59.999Z`) : null;
+    const hasFrom = fromDateRaw && !Number.isNaN(fromDateRaw.getTime());
+    const hasTo = toDateRaw && !Number.isNaN(toDateRaw.getTime());
+
+    let openingBalance = 0;
+    let periodRows = ledgerWithBalance;
+    if (hasFrom || hasTo) {
+      if (hasFrom) {
+        for (const entry of ledgerWithBalance) {
+          if (new Date(entry.date) < fromDateRaw) {
+            openingBalance = entry.balance;
+          } else {
+            break;
+          }
+        }
+      }
+      periodRows = ledgerWithBalance.filter(entry => {
+        const d = new Date(entry.date);
+        if (hasFrom && d < fromDateRaw) return false;
+        if (hasTo && d > toDateRaw) return false;
+        return true;
+      });
+      if (hasFrom) {
+        periodRows = [
+          {
+            id: 'opening-balance',
+            date: fromDateRaw,
+            type: openingBalance >= 0 ? 'DEBIT' : 'CREDIT',
+            amount: Math.abs(openingBalance),
+            balance: openingBalance,
+            reference: 'Opening Balance (B/F)',
+            remarks: 'Balance carried forward before selected period',
+          },
+          ...periodRows,
+        ];
+      }
+    }
+
+    const closingBalance = periodRows.length > 0 ? periodRows[periodRows.length - 1].balance : openingBalance;
+
     // 5. In-Memory Pagination
     const page = req.query.page ? parseInt(req.query.page) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit) : undefined;
     
-    const total = ledgerWithBalance.length;
+    const total = periodRows.length;
     
     if (page && limit) {
       const skip = (page - 1) * limit;
-      const paginatedLedger = ledgerWithBalance.slice(skip, skip + limit);
+      const paginatedLedger = periodRows.slice(skip, skip + limit);
       return res.json({ 
         ledger: paginatedLedger, 
-        currentBalance: runningBalance,
+        openingBalance,
+        currentBalance: closingBalance,
         total,
         page,
         totalPages: Math.ceil(total / limit)
@@ -3898,7 +3964,7 @@ app.get('/api/party-ledger/:partyType/:partyId', async (req, res) => {
     }
 
     // Fallback for unpaginated requests
-    res.json({ ledger: ledgerWithBalance, currentBalance: runningBalance, total });
+    res.json({ ledger: periodRows, openingBalance, currentBalance: closingBalance, total });
   } catch (error) {
     console.error('Ledger Error:', error);
     res.status(500).json({ error: 'Failed to fetch ledger' });
@@ -4230,7 +4296,35 @@ app.get('/api/daily-transactions', async (req, res) => {
     const limit = req.query.limit ? parseInt(req.query.limit) : undefined;
     let branch = req.query.branch || req.headers['x-branch-id'];
     if (req.user && req.user.role !== 'admin') branch = req.user.branch;
-    const whereClause = (branch && branch !== 'ALL') ? { branch } : {};
+    const baseWhere = (branch && branch !== 'ALL') ? { branch } : {};
+    const fromDateRaw = req.query.fromDate ? new Date(`${String(req.query.fromDate).slice(0, 10)}T00:00:00.000Z`) : null;
+    const toDateRaw = req.query.toDate ? new Date(`${String(req.query.toDate).slice(0, 10)}T23:59:59.999Z`) : null;
+    const hasFrom = fromDateRaw && !Number.isNaN(fromDateRaw.getTime());
+    const hasTo = toDateRaw && !Number.isNaN(toDateRaw.getTime());
+
+    const whereClause = { ...baseWhere };
+    if (hasFrom || hasTo) {
+      whereClause.date = {
+        ...(hasFrom ? { gte: fromDateRaw } : {}),
+        ...(hasTo ? { lte: toDateRaw } : {}),
+      };
+    }
+
+    let openingBalance = 0;
+    if (hasFrom) {
+      const priorAggregates = await prisma.dailyTransaction.groupBy({
+        by: ['type'],
+        where: { ...baseWhere, date: { lt: fromDateRaw } },
+        _sum: { amount: true },
+      });
+      let priorIn = 0;
+      let priorOut = 0;
+      priorAggregates.forEach(agg => {
+        if (agg.type === 'INCOME') priorIn = agg._sum.amount || 0;
+        if (agg.type === 'EXPENSE') priorOut = agg._sum.amount || 0;
+      });
+      openingBalance = priorIn - priorOut;
+    }
 
     // Calculate branch-scoped totals regardless of pagination
     const allAggregates = await prisma.dailyTransaction.groupBy({
@@ -4261,9 +4355,10 @@ app.get('/api/daily-transactions', async (req, res) => {
       
       return res.json({
         data: transactions,
+        openingBalance,
         totalIncome,
         totalExpense,
-        netBalance: totalIncome - totalExpense,
+        netBalance: openingBalance + totalIncome - totalExpense,
         total,
         page,
         totalPages: Math.ceil(total / limit)
@@ -4277,9 +4372,10 @@ app.get('/api/daily-transactions', async (req, res) => {
     });
     res.json({
        data: transactions,
+       openingBalance,
        totalIncome,
        totalExpense,
-       netBalance: totalIncome - totalExpense,
+       netBalance: openingBalance + totalIncome - totalExpense,
        total: transactions.length
     });
   } catch (error) {
