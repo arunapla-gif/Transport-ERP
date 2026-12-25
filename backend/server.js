@@ -7,6 +7,7 @@ const prisma = require('./db');
 const { godownItems, stockState, stockWhere, sumItems } = require('./utils/godownStock');
 const { gcRegisterFilters, gcSummary, gdmSummary } = require('./utils/registerSummary');
 const { applyGcEditRules } = require('./utils/gcEdit');
+const { createEwbSafeguard } = require('./utils/ewbSafeguard');
 const { Prisma } = require('@prisma/client');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const http = require('http');
@@ -1311,7 +1312,8 @@ app.post('/api/gcs', async (req, res) => {
             amount: item.amount ? parseFloat(item.amount) : null,
           }))
         },
-        ...(gcData.ewbNumber ? {
+        // Only claim a stored copy when there is one; the safeguard logs its own later.
+        ...(gcData.ewbNumber && gcData.ewbRawData ? {
           trackingLogs: {
             create: [{
               actionType: 'EWB_FETCHED',
@@ -1335,6 +1337,7 @@ app.post('/api/gcs', async (req, res) => {
       await recordPartyDeliveryPhone(prisma.consignee, gc.consigneeId, gc.receiverContactPhone);
     }
     res.json(gc);
+    ewbSafeguard.check(gc.id); // not awaited: saving never waits for NIC
   } catch (error) {
     console.error("Error creating GC:", error);
     if (error.code === 'P2002') {
@@ -1452,6 +1455,8 @@ app.put('/api/gcs/:id', async (req, res) => {
       }
     }
     res.json(gc);
+    const numberChanged = String(gc.ewbNumber ?? '').trim() !== String(prevGc?.ewbNumber ?? '').trim();
+    ewbSafeguard.check(gc.id, { numberChanged });
   } catch (error) {
     console.error("Error updating GC:", error);
     if (error.code === 'P2002') {
@@ -2485,79 +2490,95 @@ app.get('/api/ewaybill/reports', async (req, res) => {
   }
 });
 
+// Fetches one E-Way Bill from NIC, trying the preferred company first.
+async function fetchEwbFromNic(ewaybillno, priorityIsBell) {
+  // Credentials
+  const clientId = process.env.WHITEBOOKS_CLIENT_ID?.trim();
+  const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
+  const email = process.env.WHITEBOOKS_EMAIL?.trim();
+  
+  if (!clientId || !clientSecret || !email) {
+    throw new Error(`Missing WhiteBooks Core Credentials`);
+  }
+
+  async function attemptFetch(isBell) {
+    const comp = isBell ? 'BELL' : 'AP';
+    const { gstin, username } = getWhitebooksAuth(comp);
+
+    // 1. Ensure WhiteBooks NIC session is active (5h cached)
+    const session = await ensureWhitebooksSession(comp);
+    if (!session.ok) {
+      throw new Error(`WhiteBooks Auth Failed for ${comp}: ${session.message}`);
+    }
+
+    const callGetEwb = async () => {
+      const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${ewaybillno}`;
+      const headers = {
+        "Content-Type": "application/json",
+        "client_id": clientId,
+        "client_secret": clientSecret,
+        "gstin": gstin,
+        "ip_address": "127.0.0.1"
+      };
+      if (username) headers["user_name"] = username;
+      const response = await fetch(ewbUrl, { method: "GET", headers });
+      let data = {};
+      try { data = await response.json(); } catch (_) { data = {}; }
+      return { response, data };
+    };
+
+    // 2. Fetch E-Way Bill (auto-retry once if token expired)
+    let { response, data } = await callGetEwb();
+    const firstDesc = String(data.status_desc || data.message || '').toLowerCase();
+    if ((!response.ok || data.status_cd === "0" || data.status_cd === 0) && firstDesc.includes('token')) {
+      const reAuth = await ensureWhitebooksSession(comp, { force: true });
+      if (reAuth.ok) {
+        ({ response, data } = await callGetEwb());
+      }
+    }
+
+    if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
+      const reason = data.status_desc || data.error?.message || data.message || `HTTP ${response.status}`;
+      throw new Error(`EWB Fetch Failed for ${comp}: ${reason}`);
+    }
+    logApiUsage('WhiteBooks', 'Fetch E-Way Bill (NIC)', 'Success', 0.10); // Log only on success
+    return { ewb: data.data || data, detectedCompany: isBell ? 'B' : 'A' };
+  }
+
+  let result;
+  try {
+    // 1. Try the company they already selected in the UI first (Fastest)
+    result = await attemptFetch(priorityIsBell);
+  } catch (firstErr) {
+    console.log(`Primary Fetch Failed (${priorityIsBell ? 'BELL' : 'AP'}):`, firstErr.message);
+    try {
+      // 2. Auto-fallback to the other company if the first one failed
+      result = await attemptFetch(!priorityIsBell);
+    } catch (secondErr) {
+      console.log(`Fallback Fetch Failed (${!priorityIsBell ? 'BELL' : 'AP'}):`, secondErr.message);
+      throw new Error("Could not retrieve E-Way bill from either AP or BELL. Please check the E-Way bill number.");
+    }
+  }
+
+  return result;
+}
+
+const ewbSafeguard = createEwbSafeguard({ prisma, fetchEwb: fetchEwbFromNic });
+setInterval(() => { ewbSafeguard.sweep(); }, 60 * 60 * 1000).unref();
+
+// Used by bulk heal: the stored details belong to the old bill, so drop them and fetch the new ones.
+async function saveHealedEwb(gcId, ewbNumber) {
+  await prisma.gC.update({
+    where: { id: gcId },
+    data: { ewbNumber, privateMark: ewbNumber, ...(ewbNumber ? { ewbRawData: Prisma.DbNull } : {}) }
+  });
+  if (ewbNumber) ewbSafeguard.check(gcId, { numberChanged: true });
+}
+
 app.get('/api/ewaybill/:ewaybillno', paidApiLimiter, async (req, res) => {
   try {
     const ewaybillno = req.params.ewaybillno?.replace(/\s+/g, '');
-    const priorityIsBell = req.query.company === 'BELL';
-    
-    // Credentials
-    const clientId = process.env.WHITEBOOKS_CLIENT_ID?.trim();
-    const clientSecret = process.env.WHITEBOOKS_CLIENT_SECRET?.trim();
-    const email = process.env.WHITEBOOKS_EMAIL?.trim();
-    
-    if (!clientId || !clientSecret || !email) {
-      throw new Error(`Missing WhiteBooks Core Credentials`);
-    }
-
-    async function attemptFetch(isBell) {
-      const comp = isBell ? 'BELL' : 'AP';
-      const { gstin, username } = getWhitebooksAuth(comp);
-
-      // 1. Ensure WhiteBooks NIC session is active (5h cached)
-      const session = await ensureWhitebooksSession(comp);
-      if (!session.ok) {
-        throw new Error(`WhiteBooks Auth Failed for ${comp}: ${session.message}`);
-      }
-
-      const callGetEwb = async () => {
-        const ewbUrl = `https://api.whitebooks.in/ewaybillapi/v1.03/ewayapi/getewaybill?email=${encodeURIComponent(email)}&ewbNo=${ewaybillno}`;
-        const headers = {
-          "Content-Type": "application/json",
-          "client_id": clientId,
-          "client_secret": clientSecret,
-          "gstin": gstin,
-          "ip_address": "127.0.0.1"
-        };
-        if (username) headers["user_name"] = username;
-        const response = await fetch(ewbUrl, { method: "GET", headers });
-        let data = {};
-        try { data = await response.json(); } catch (_) { data = {}; }
-        return { response, data };
-      };
-
-      // 2. Fetch E-Way Bill (auto-retry once if token expired)
-      let { response, data } = await callGetEwb();
-      const firstDesc = String(data.status_desc || data.message || '').toLowerCase();
-      if ((!response.ok || data.status_cd === "0" || data.status_cd === 0) && firstDesc.includes('token')) {
-        const reAuth = await ensureWhitebooksSession(comp, { force: true });
-        if (reAuth.ok) {
-          ({ response, data } = await callGetEwb());
-        }
-      }
-
-      if (!response.ok || data.status_cd === "0" || data.status_cd === 0) {
-        const reason = data.status_desc || data.error?.message || data.message || `HTTP ${response.status}`;
-        throw new Error(`EWB Fetch Failed for ${comp}: ${reason}`);
-      }
-      logApiUsage('WhiteBooks', 'Fetch E-Way Bill (NIC)', 'Success', 0.10); // Log only on success
-      return { ewb: data.data || data, detectedCompany: isBell ? 'B' : 'A' };
-    }
-
-    let result;
-    try {
-      // 1. Try the company they already selected in the UI first (Fastest)
-      result = await attemptFetch(priorityIsBell);
-    } catch (firstErr) {
-      console.log(`Primary Fetch Failed (${priorityIsBell ? 'BELL' : 'AP'}):`, firstErr.message);
-      try {
-        // 2. Auto-fallback to the other company if the first one failed
-        result = await attemptFetch(!priorityIsBell);
-      } catch (secondErr) {
-        console.log(`Fallback Fetch Failed (${!priorityIsBell ? 'BELL' : 'AP'}):`, secondErr.message);
-        throw new Error("Could not retrieve E-Way bill from either AP or BELL. Please check the E-Way bill number.");
-      }
-    }
-
+    const result = await fetchEwbFromNic(ewaybillno, req.query.company === 'BELL');
     const { ewb, detectedCompany } = result;
 
     // Check if actual consignor (fromGstin) already exists in Consignor Master (zero extra API cost)
@@ -2945,7 +2966,7 @@ if (redisConnected && redis) {
              if (!genRes.ok) throw new Error(genData.error || 'Generate Failed');
              
              currentEwb = genData.ewayBillNo;
-             await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+             await saveHealedEwb(gc.id, currentEwb);
           } 
           else if (gc.ewbAge > 15) {
              const regRes = await fetch(`http://127.0.0.1:${serverPort}/api/ewaybill/regenerate?company=${companyStr}`, {
@@ -2957,7 +2978,7 @@ if (redisConnected && redis) {
              if (!regRes.ok) throw new Error(regData.error || 'Regenerate Failed');
              
              currentEwb = regData.ewayBillNo;
-             await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+             await saveHealedEwb(gc.id, currentEwb);
           }
           else {
              const updRes = await fetch(`http://127.0.0.1:${serverPort}/api/ewaybill/update-part-b?company=${companyStr}`, {
@@ -2979,7 +3000,7 @@ if (redisConnected && redis) {
                    if (!regRes.ok) throw new Error(regData.error || 'Regenerate Fallback Failed');
                    
                    currentEwb = regData.ewayBillNo;
-                   await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+                   await saveHealedEwb(gc.id, currentEwb);
                 } else {
                    throw new Error(updData.error || 'Part B Update Failed');
                 }
@@ -3077,7 +3098,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
            if (!genRes.ok) throw new Error(genData.error || 'Generate Failed');
            
            currentEwb = genData.ewayBillNo;
-           await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+           await saveHealedEwb(gc.id, currentEwb);
         } 
         else if (gc.ewbAge > 15) {
            // BUCKET 2: Regenerate
@@ -3090,7 +3111,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
            if (!regRes.ok) throw new Error(regData.error || 'Regenerate Failed');
            
            currentEwb = regData.ewayBillNo;
-           await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+           await saveHealedEwb(gc.id, currentEwb);
         }
         else {
            // BUCKET 1: Update Part B
@@ -3114,7 +3135,7 @@ app.post('/api/ewaybill/bulk-heal', paidApiLimiter, async (req, res) => {
                  if (!regRes.ok) throw new Error(regData.error || 'Regenerate Fallback Failed');
                  
                  currentEwb = regData.ewayBillNo;
-                 await prisma.gC.update({ where: { id: gc.id }, data: { ewbNumber: currentEwb, privateMark: currentEwb } });
+                 await saveHealedEwb(gc.id, currentEwb);
               } else {
                  throw new Error(updData.error || 'Part B Update Failed');
               }
