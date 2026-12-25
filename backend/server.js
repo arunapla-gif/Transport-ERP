@@ -6,6 +6,8 @@ const cors = require('cors');
 const prisma = require('./db');
 const { godownItems, stockState, stockWhere, sumItems } = require('./utils/godownStock');
 const { gcRegisterFilters, gcSummary, gdmSummary } = require('./utils/registerSummary');
+const { applyGcEditRules } = require('./utils/gcEdit');
+const { Prisma } = require('@prisma/client');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -1389,7 +1391,7 @@ app.put('/api/gcs/:id', async (req, res) => {
 
     const prevGc = await prisma.gC.findUnique({
       where: { id: parseInt(req.params.id) },
-      select: { gcNumber: true, freightTotal: true, type: true, branch: true }
+      select: { gcNumber: true, freightTotal: true, type: true, branch: true, ewbNumber: true }
     });
 
     const resolvedConsignorId = await resolveOrCreateOwnUseParty(prisma.consignor, {
@@ -1412,7 +1414,7 @@ app.put('/api/gcs/:id', async (req, res) => {
     const gc = await prisma.gC.update({
       where: { id: parseInt(req.params.id) },
       data: {
-        ...gcData,
+        ...applyGcEditRules(gcData, prevGc, Prisma.DbNull),
         ...(resolvedConsignorId ? { consignor: { connect: { id: resolvedConsignorId } } } : {}),
         ...(resolvedConsigneeId ? { consignee: { connect: { id: resolvedConsigneeId } } } : {}),
         goods: {
